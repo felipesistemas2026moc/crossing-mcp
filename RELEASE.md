@@ -1,7 +1,10 @@
-# Crossing MCP 0.1.0-beta.9
+# Crossing MCP 0.1.0-beta.10
 
 [Install on Windows or Linux](https://github.com/felipesistemas2026moc/crossing-mcp#install) · [Português](https://github.com/felipesistemas2026moc/crossing-mcp/blob/main/README.pt-BR.md)
 
+- Combine 3D performances and reuse character profiles across shots. The action library now covers 20 actions and eight responses. Schedule seven kinds of effects with a separate energy budget for each actor.
+- Choose automatic camera coverage, orbit the set or cut from an impact to the reaction. The forest responds to wind and contact. Enable stereo ambience and action cues with `som_ambiente=true`.
+- Export an editable Blender forest with a directed camera. Split redraw jobs at shot boundaries across operator-approved ComfyUI workers. Optional RIFE interpolation requires a compatible ONNX export. Tests used simulated inference for these two integrations.
 - [Plan each stage](https://github.com/felipesistemas2026moc/crossing-mcp/blob/main/GUIDE.en.md#production-checks) with CPU, intensive CPU, distributed CPU and configured ComfyUI profiles. A completed 3D or redraw pilot can estimate the duration of a longer run.
 - [Direct a 3D fight](https://github.com/felipesistemas2026moc/crossing-mcp/blob/main/ponte/PERFORMANCE.md) with revised foot planting, guards, landings and motion smoothing. Check the timing, framing, clothing and visibility of each performer.
 - Inspect a draft before export, pin a reviewed preview and get structured failure or retry details. Three fixed regression scenes exercise choreography, dialogue with timed captions, and transitions.

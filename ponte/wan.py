@@ -239,7 +239,8 @@ def diagnostico(fluxo='wan-foto-5b'):
             stats=resposta(http,'/system_stats',tempo=2,limite=256*1024)
             ativos=_placas(stats)['dispositivos']
             if not ativos:
-                return dict(disponivel=False,motivo='ComfyUI sem dispositivo de aceleração ativo.')
+                return dict(checar(http,fluxo),dispositivo='CPU ou dispositivo não reportado',
+                            vram_mib=0,livre_mib=0,aviso='Sem GPU anunciada. Teste uma tomada curta.')
             gpu=max(ativos,key=lambda d:d['livre_mib'] or 0)
             nome=stats['devices'][gpu['ordem']].get('name')
             if not isinstance(nome,str) or not re.fullmatch(r'[\w ():.,+\-]{1,120}',nome):

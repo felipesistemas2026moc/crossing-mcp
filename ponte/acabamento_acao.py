@@ -18,11 +18,12 @@ def conferir(op):
     with path.open('rb') as arquivo:
         if arquivo.read(12)[4:8]!=b'ftyp':raise ValueError('Use um contêiner MP4.')
     if op['fps'] not in (24,25,30,50,60) or not 0<=op['desfoque']<=1:raise ValueError('Configuração de fluidez inválida.')
-    if len(op['preservar'])>240 or not all(0<=s<=30 for s in op['preservar']):raise ValueError('Indique até 240 instantes de proteção entre 0 e 30 s.')
+    if op.get('motor','fluxo') not in ('fluxo','rife'):raise ValueError('Motor de interpolação desconhecido.')
+    if len(op['preservar'])>960 or not all(0<=s<=120 for s in op['preservar']):raise ValueError('Indique até 960 instantes de proteção entre 0 e 120 s.')
     info=midia.sondar(path)
-    if (not 0<info['duracao']<=30.04 or info['largura']*info['altura']>3840*2160 or
+    if (not 0<info['duracao']<=120.04 or info['largura']*info['altura']>3840*2160 or
             max(info['largura'],info['altura'])>4096 or (info['largura']|info['altura'])%2):
-        raise ValueError('Use MP4 de até 30 s com dimensões pares até UHD.')
+        raise ValueError('Use MP4 de até 120 s com dimensões pares até UHD.')
     return path,info
 
 
@@ -82,14 +83,20 @@ def executar(op,progress,cancel):
     try:
         fps=gravacao.get(cv.CAP_PROP_FPS)
         n=int(gravacao.get(cv.CAP_PROP_FRAME_COUNT))
-        if not 1<=fps<=destino+.01 or not 2<=n<=1801 or n/fps>30.05:
-            raise ValueError('Use uma taxa de saída igual ou maior que a entrada e até 30 segundos de vídeo.')
+        if not 1<=fps<=destino+.01 or not 2<=n<=7201 or n/fps>120.05:
+            raise ValueError('Use uma taxa de saída igual ou maior que a entrada e até 120 segundos de vídeo.')
         ok,a=gravacao.read()
         if not ok:raise ValueError('Primeiro quadro inválido.')
         h,w=a.shape[:2]
         if h*w!=info['largura']*info['altura']:raise ValueError('Dimensões divergentes.')
         alvo=round(n*destino/fps)
-        if alvo*w*h>5_400_000_000:raise ValueError('Divida a tomada em blocos de até 5,4 bilhões de pixels de saída.')
+        rede=None
+        if op.get('motor')=='rife':
+            import rife3d
+            rede=rife3d.carregar()
+            if rede.meio and abs(destino-2*fps)>.001:
+                raise ValueError('Este modelo só admite duplicar a cadência.')
+        inferencias=0
         protecao=set()
         for segundo in op['preservar']:
             i=math.floor(segundo*fps)
@@ -123,7 +130,13 @@ def executar(op,progress,cancel):
                     while k<alvo and k*fps/destino<i+1-1e-7:
                         if cancel():raise InterruptedError()
                         u=max(0.,k*fps/destino-i)
-                        frame=sintetizar(a,b,dados,u,op['desfoque'],grade)
+                        if rede is not None:
+                            frame=a
+                            if dados is not None and u>1e-6:
+                                frame=rede.quadro(a,b,u)
+                                inferencias+=1
+                        else:
+                            frame=sintetizar(a,b,dados,u,op['desfoque'],grade)
                         proc.stdin.write(np.ascontiguousarray(frame).data)
                         k+=1
                     a=b
@@ -139,7 +152,7 @@ def executar(op,progress,cancel):
                 raise ValueError('Verifique o tempo da imagem e do áudio no clipe.')
             if cancel():raise InterruptedError()
             fonte=midia.publicar(arq,f.pasta('gerados')/('fluido-'+f.uid()+'.mp4'))
-            return dict(fonte=fonte,quadros=alvo,fps=destino,fps_origem=fps,pares=counts,
+            return dict(fonte=fonte,quadros=alvo,fps=destino,fps_origem=fps,pares=counts,motor=op.get('motor','fluxo'),inferencias=inferencias,
                         duracao=alvo/destino,com_audio=checar['audio'],
                         aviso='Nos cortes, pausas, oclusões extensas e trechos protegidos, mantém o quadro de origem.')
     finally:gravacao.release()

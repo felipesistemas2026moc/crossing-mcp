@@ -3,11 +3,20 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from functools import lru_cache
-from math import cos, sin, pi, sqrt, exp, ceil
+from math import cos, sin, pi, sqrt, exp, ceil, radians, hypot
 
 
 ACOES = ('jab','direto','gancho','chute','giratorio','voadora','joelhada')
 RESPOSTAS = ('contato','bloqueio','esquiva')
+# The original actions have a contact test for every legacy response.
+# Travel, feints and acrobatics deliberately do not generate strike events.
+DESLOCAMENTOS = ('corrida','salto','mortal','estrela')
+ESPECIAIS = ('uppercut','cotovelada','rasteira','martelo','espada','estocada',
+             'tecnica','arremesso','aereo')
+EVASIVAS = ('esquiva','esquerda','direita','recuo','rolamento')
+LONGAS = ('giratorio','voadora','mortal','estrela','arremesso','salto','aereo','corrida')
+TODAS_ACOES = ACOES+ESPECIAIS+DESLOCAMENTOS
+TODAS_RESPOSTAS = RESPOSTAS+EVASIVAS[1:]+('queda',)
 PADRAO = (
     (.60,0,'jab','esquiva',.85),
     (1.22,1,'direto','bloqueio',1.08),
@@ -112,10 +121,15 @@ class _Acao:
     fim:float=0.
     impacto:float|None=None
     impulso:float=0.
+    x:float|None=None
+    z:float|None=None
+    rumo:float|None=None
+    altura:float|None=None
+    piso:float=0.
 
     @property
     def perna(self):
-        return self.acao in ('chute','giratorio','voadora','joelhada')
+        return self.acao in ('chute','giratorio','voadora','joelhada','rasteira','martelo','aereo')
 
 
 def _planejar(golpes):
@@ -128,18 +142,30 @@ def _planejar(golpes):
         for entrada in golpes:
             if hasattr(entrada,'model_dump'):
                 entrada = entrada.model_dump()
-            if not isinstance(entrada,dict) or set(entrada)-{'acao','ator','segundo','resposta','intensidade'}:
+            if not isinstance(entrada,dict) or set(entrada)-{'acao','ator','segundo','resposta','intensidade','x','z','rumo','altura'}:
                 raise ValueError('Campos de golpe inválidos.')
             t,ator,nome = (entrada.get(k) for k in ('segundo','ator','acao'))
             resposta = entrada.get('resposta','contato')
             forca = entrada.get('intensidade',1.)
             if (type(t) not in (float,int) or not .55<=t<=29.2 or type(ator) is not int or ator not in (0,1)
-                    or nome not in ACOES or resposta not in RESPOSTAS or type(forca) not in (int,float)
+                    or nome not in TODAS_ACOES or resposta not in TODAS_RESPOSTAS or type(forca) not in (int,float)
                     or not .5<=forca<=1.5):
                 raise ValueError('Tempo, atleta, ação, defesa ou intensidade fora do intervalo.')
-            seq.append(_Acao(float(t),ator,nome,resposta,float(forca)))
+            trajeto = {k:entrada.get(k) for k in ('x','z','rumo')}
+            for k,v in trajeto.items():
+                if v is not None and (type(v) not in (int,float) or not abs(v)<=(360 if k=='rumo' else 30)):
+                    raise ValueError('Use x/z entre -30 e 30 metros e rumo entre -360 e 360 graus.')
+            altura = entrada.get('altura')
+            if altura is not None and (type(altura) not in (int,float) or not 0<=altura<=10):
+                raise ValueError('Altura do apoio de 0 a 10 metros.')
+            seq.append(_Acao(float(t),ator,nome,resposta,float(forca),altura=altura,**trajeto))
     for n,m in enumerate(seq):
-        longo = m.acao in ('giratorio','voadora')
+        m.piso = seq[n-1].altura if n else 0.
+        if m.altura is None:
+            m.altura = m.piso
+        elif m.altura!=m.piso and m.acao not in ('salto','mortal','estrela'):
+            raise ValueError('Mude a altura de apoio com salto, mortal ou estrela.')
+        longo = m.acao in LONGAS
         if n:
             anterior = seq[n-1]
             dt = m.segundo-anterior.segundo
@@ -152,6 +178,13 @@ def _planejar(golpes):
         else:
             m.inicio = max(0.,m.segundo-.58)
         m.fim = m.segundo+.6
+    # Reserve the free interval for a wind-up, a landing or getting up,
+    # respecting both neighbouring actions even when the tempo is dense.
+    for n,m in enumerate(seq):
+        if m.acao in DESLOCAMENTOS+('aereo',) or m.resposta=='rolamento':
+            m.inicio=max(0. if not n else seq[n-1].fim,m.segundo-.82)
+        if m.acao=='arremesso' or m.resposta=='queda':
+            m.fim=min(seq[n+1].inicio if n+1<len(seq) else m.segundo+.78,m.segundo+1.15)
     return seq
 
 
@@ -204,7 +237,7 @@ def _base(m,t,i,inerte=False):
     salto,fase = _voo(m,t) if ataque else (0.,0.)
     giro = ataque and m.acao=='giratorio'
     cruzado = m.acao not in ('jab','gancho')
-    esquiva = guarda if not ataque and not inerte and m.resposta=='esquiva' else 0.
+    esquiva = guarda if not ataque and not inerte and m.resposta in EVASIVAS else 0.
     impulso,recuo = _reacao(m,t) if not ataque and not inerte else (0.,0.)
     signo = 1-2*i
     ritmo = 2*pi*(1.42*t+.24*i)
@@ -248,6 +281,49 @@ def _base(m,t,i,inerte=False):
         if m.acao=='gancho':
             y -= .097*carga
             flex -= .26*acao
+        if m.acao in ('arremesso','cotovelada'):
+            dx += .183*acao
+            y -= .104*carga
+            yaw -= .31*acao
+        elif m.acao=='uppercut':
+            y -= .185*carga
+            incl -= .27*acao
+            dx += .146*acao
+        elif m.acao=='rasteira':
+            y -= .31*acao
+            incl += .68*acao
+            flex += .23*acao
+        elif m.acao=='martelo':
+            incl -= .40*acao
+            dx += .071*acao
+        elif m.acao=='aereo':
+            incl -= .45*acao
+            dx += .071*acao
+        elif m.acao=='espada':
+            yaw += .88*carga-.41*acao
+            flex -= .18*acao
+        elif m.acao=='estocada':
+            y -= .084*acao
+            dx += .15*acao
+        elif m.acao=='tecnica':
+            yaw -= .36*acao
+            incl -= .29*acao
+        elif m.acao in DESLOCAMENTOS:
+            dx = .014*sin(ritmo)
+            y = .861-.139*carga
+            yaw,bacia = .49+.079*sin(ritmo*.63),.21
+            incl = .168+.047*cos(ritmo)+.33*carga+(.22*acao if m.acao=='corrida' else 0.)
+            lateral=.023*sin(ritmo)
+            if m.acao!='corrida':
+                a,b=_ar_salto(m)
+                if a<=t<=b:
+                    y=.824
+                    dx=0.
+                else:
+                    s=_sat((t-m.inicio)/(a-m.inicio) if t<a else (m.fim-t)/(m.fim-b))
+                    w=s*s*(3-2*s)
+                    y+=w*(.824-y)-.074*sin(pi*w)
+                    dx*=1-w
         if m.acao=='voadora':
             a,b = _intervalo_voo(m)
             if salto:
@@ -268,15 +344,29 @@ def _base(m,t,i,inerte=False):
                 y += w*(.829-y)-h*.5*G*(b-a)-.035*sin(pi*w)
                 dx += w*(.322-dx)+h*.274/(b-a)
     elif not inerte:
-        dx += -.16*esquiva-impulso-.17*_janela(u,.14,.52,.52,.96)*(m.resposta=='contato')
+        dx += -.16*esquiva-impulso-.17*_janela(u,.14,.52,.52,.96)*(m.resposta in ('contato','queda'))
         y -= .318*esquiva+.034*guarda+.31*recuo
         lateral -= .142*esquiva
         flex -= .67*esquiva+.84*recuo
         incl += .46*esquiva-2.76*recuo
         yaw -= .92*esquiva+2.64*recuo
+        if m.resposta in ('esquerda','direita'):
+            lado=1 if m.resposta=='esquerda' else -1
+            lateral += (.142+.412*lado)*esquiva
+            y += .181*esquiva
+            flex += (.67+.39*lado)*esquiva
+            incl -= .41*esquiva
+        elif m.resposta=='recuo':
+            dx -= .21*esquiva
+            y += .212*esquiva
+            incl -= .98*esquiva
+            flex += .63*esquiva
+        elif m.acao in ('arremesso','cotovelada') and not esquiva:
+            dx += .125*guarda
+            incl += .17*guarda
         if m.acao=='joelhada' and not esquiva:
             incl += .32*guarda
-            dx += .157*guarda if m.resposta=='contato' else .026*guarda
+            dx += .157*guarda if m.resposta in ('contato','queda') else .026*guarda
     _,lh = _eixos(i,bacia)
     ft,lt = _eixos(i,yaw)
     # A altura do quadril respeita o alcance da perna que suporta o peso.
@@ -326,8 +416,14 @@ def _extremos(m,t,i,p,apoio,eixos,livre,salto,fase,esquiva):
         mao = _eixo(p['head'],f,l,.235+.044*k,-.102+.046*k,.141*k)
         if golpe:
             se_prepara = k==(1 if m.acao in ('jab','gancho') else -1)
-            if se_prepara and not m.perna:
+            if se_prepara and not m.perna and m.acao not in DESLOCAMENTOS:
                 mao = _mix(mao,_eixo(om,f,l,.115,-.06,.222*k),abrir)
+            if m.acao in ('arremesso','tecnica'):
+                mao = _mix(mao,_eixo(om,f,l,.56,-.036,.021*k),cobrir)
+            elif m.acao=='espada' and k<0:
+                mao = _mix(mao,_eixo(om,f,l,.04,.51,-.21),abrir)
+            elif m.acao=='uppercut' and k<0:
+                mao = _mix(mao,_eixo(om,f,l,.20,-.46,-.063),abrir)
             if m.perna:
                 dist = .388 if k<0 else -.25
                 alvo = _eixo(om,ft,lt,dist,-.108+.11*k,.266*k)
@@ -338,9 +434,9 @@ def _extremos(m,t,i,p,apoio,eixos,livre,salto,fase,esquiva):
                 mao = _mix(mao,alvo,livre)
         elif m.resposta=='bloqueio':
             lado = -.078 if k<0 else .065
-            alvo = _eixo(p['head'],f,l,.212,-.348 if m.acao in ('chute','joelhada') else -.054, lado)
+            alvo = _eixo(p['head'],f,l,.212,-.348 if m.acao in ('chute','joelhada','rasteira') else -.054, lado)
             mao = _mix(mao,alvo,cobrir)
-        elif m.resposta=='contato':
+        elif m.resposta in ('contato','queda'):
             # A defesa chega tarde. Uma mão abre lateralmente e a outra
             # recolhe junto à costela, liberando a trajetória do adversário.
             aberto = k==(1 if m.acao=='direto' else -1) or m.perna or m.acao=='gancho'
@@ -353,6 +449,8 @@ def _extremos(m,t,i,p,apoio,eixos,livre,salto,fase,esquiva):
         cot,mao = _ik(om,mao,polo,BRACO,ANTEBRACO)
         p['elbow_'+suf],p['wrist_'+suf] = cot,mao
         pe = apoio[suf]
+        if not golpe and m.acao=='rasteira' and m.resposta in EVASIVAS and k>0:
+            pe = _eixo(pe,f,l,-.21*esquiva,.37*esquiva,.08*esquiva)
         if k<0 and livre:
             dobrar = _eixo(hip,f,l,-.26,-.47,-.12)
             x,_,z = _mix(pe,dobrar,_curva(.03,1.,livre))
@@ -383,6 +481,10 @@ def _arco(u):
 def _alvo(m,rival):
     if m.resposta=='bloqueio':
         return 'wrist_l',rival['wrist_l'],.086
+    if m.acao=='rasteira':
+        return 'ankle_l',rival['ankle_l'],.072
+    if m.acao in ('estocada','tecnica','arremesso','cotovelada'):
+        return 'chest',rival['chest'],.148
     if m.acao in ('chute','joelhada'):
         return 'chest',_mix(rival['chest'],rival['pelvis'],.29),.183
     return 'head',rival['head'],.127
@@ -400,17 +502,22 @@ def _resolver(m,t,limitar=True):
     rival = atletas[1-m.ator]
     nome,centro,raio = _alvo(m,rival)
     alvo = centro
-    if m.resposta=='esquiva':
+    if m.resposta in EVASIVAS:
         # O alvo foi escolhido antes da esquiva. O atacante não rastreia
         # magicamente a cabeça de quem saiu do alcance.
-        alvo = _alvo(m,_base(m,t,1-m.ator,True)[0])[1]
+        neutro,apoios,*_= _base(m,t,1-m.ator,True)
+        neutro['ankle_l']=apoios['l']
+        alvo = _alvo(m,neutro)[1]
     u = _fase(m,t)
     f,l = _eixos(m.ator)
     golpe = m.acao
+    if golpe in DESLOCAMENTOS:
+        return atletas,float('inf'),p['pelvis'],'pelvis','pelvis'
     gancho = golpe=='gancho'
     suf = 'l' if golpe in ('jab','gancho') else 'r'
     lado = 1 if suf=='l' else -1
-    ponto = 'knee_r' if golpe=='joelhada' else 'ankle_r' if m.perna else 'wrist_'+suf
+    ponto = ('knee_r' if golpe=='joelhada' else 'elbow_r' if golpe=='cotovelada'
+             else 'ankle_r' if m.perna else 'wrist_'+suf)
     # O punho desenhado inclui a mão além da articulação do pulso.
     raio_ponta = .101 if m.perna else .104
     distancia = raio+raio_ponta
@@ -432,8 +539,16 @@ def _resolver(m,t,limitar=True):
         desejado = _mais(desejado,l,.318*sin(pi*fase)*(-1 if u>0 else 1))
     if golpe=='giratorio':
         desejado = _mais(desejado,l,.53*sin(pi*fase)*(-1 if u>0 else 1))
-    if golpe=='joelhada':
-        bruto = _mais(raiz,_unit(_dif(desejado,raiz)),COXA)
+    if golpe=='uppercut':
+        desejado = _mais(desejado,ACIMA,-.32*sin(pi*fase))
+    elif golpe=='martelo':
+        desejado = _mais(desejado,ACIMA,.65*sin(pi*fase))
+    elif golpe=='rasteira':
+        desejado = _mais(desejado,l,-.47*sin(pi*fase))
+    elif golpe=='espada':
+        desejado = _eixo(desejado,ACIMA,l,.22*sin(pi*fase),0.,(-.46 if u<0 else .42)*sin(pi*fase))
+    if golpe in ('joelhada','cotovelada'):
+        bruto = _mais(raiz,_unit(_dif(desejado,raiz)),COXA if m.perna else BRACO)
     else:
         bruto = _alcance(raiz,desejado,COXA,CANELA) if m.perna else _alcance(raiz,desejado,BRACO,ANTEBRACO)
     contato = _dif(bruto,centro)
@@ -442,7 +557,13 @@ def _resolver(m,t,limitar=True):
     alvo_real = _mais(centro,normal,distancia) if gap<0 and limitar else bruto
     if fase>0:
         eixo_pe = _dif(p['toe_r'],p['ankle_r'])
-        if golpe=='joelhada':
+        if golpe=='cotovelada':
+            if gap<0 and limitar:
+                alvo_real,_ = _ik(raiz,centro,_dif(p[ponto],raiz),BRACO,distancia)
+            dif=_mix(_dif(p['wrist_r'],p[ponto]),_eixo((0.,0.,0.),f,l,-.16,.14,.20),fase)
+            p[ponto]=alvo_real
+            p['wrist_r']=_mais(alvo_real,_unit(dif),ANTEBRACO)
+        elif golpe=='joelhada':
             # A rótula percorre a esfera do quadril. Em contato, o círculo
             # de interseção com o tronco limita a flexão sem alongar a coxa.
             if gap<0 and limitar:
@@ -468,6 +589,11 @@ def _resolver(m,t,limitar=True):
 
 def _colisao(m):
     """Busca o primeiro toque na trajetória contínua antes da reação."""
+    if m.acao in DESLOCAMENTOS:
+        p=_resolver(m,m.segundo)[2]
+        return dict(segundo=m.segundo,apice=m.segundo,ator=m.ator,acao=m.acao,
+                    resposta=m.resposta,contato=False,alvo='pelvis',membro='pelvis',ponto=list(p),
+                    intensidade=m.intensidade,impulso=0.)
     n = 48
     dt = (m.segundo-m.inicio)*.71/n
     anterior = m.segundo-n*dt
@@ -508,16 +634,40 @@ def _percurso(seq):
     # Instante de plantio, liberação, centro X/Z, giro, afastamento inicial.
     chaves = [(0.,0.,-.14,-.19,-.20,.52)]
     x,z,ang = 0.,0.,0.
+    guiado = False
     for i,m in enumerate(seq):
-        if i:
+        if m.acao in DESLOCAMENTOS or any(v is not None for v in (m.x,m.z,m.rumo)):
+            guiado = True
+        if guiado:
+            if m.rumo is not None:
+                ang += (radians(m.rumo)-ang+pi)%(2*pi)-pi
+            if m.x is not None or m.z is not None:
+                x = x if m.x is None else m.x
+                z = z if m.z is None else m.z
+            elif m.acao in DESLOCAMENTOS:
+                d = (1-2*m.ator)*(2.7 if m.acao=='corrida' else 1.32)
+                x,z = x+d*cos(ang),z+d*sin(ang)
+        elif i:
             anterior = seq[i-1]
             forca = (1-2*anterior.ator)*(.228+min(.176,anterior.impulso*.006))
             x = max(-.88,min(.88,x*.71+forca+.18*cos(i*1.21)))
             z = .28*sin(1.29*i-.16)
             ang = .225*sin(1.14*i)
-        chaves.append((m.segundo-.155,m.segundo+.036,x,z,ang,0.))
+        if m.acao in ('salto','mortal','estrela'):
+            # Move between supports only in flight. Bodies share the landing surface.
+            a,b=_ar_salto(m)
+            prev=chaves[-1]
+            chaves.append((max(prev[1],a),max(prev[1],a),*prev[2:]))
+            chaves.append((b,b,x,z,ang,0.))
+        elif m.acao=='corrida':
+            chaves.append((m.segundo,m.segundo,x,z,ang,0.))
+        else:
+            chaves.append((m.segundo-.155,m.segundo+.036,x,z,ang,0.))
     m = seq[-1]
-    chaves.append((m.segundo+.72,m.segundo+.8,x+.247*(1-2*m.ator),z-.16,-.18,.28))
+    if guiado:
+        chaves.append((m.segundo+.72,m.segundo+.8,x,z,ang,.08))
+    else:
+        chaves.append((m.segundo+.72,m.segundo+.8,x+.247*(1-2*m.ator),z-.16,-.18,.28))
     return chaves
 
 
@@ -526,7 +676,7 @@ def _passada(t,chaves):
         a,b = chaves[n-1],chaves[n]
         if t<=b[1]:
             break
-    u = _sat((t-a[1])/(b[0]-a[1]))
+    u = _sat((t-a[1])/(b[0]-a[1])) if b[0]>a[1] else float(t>=b[0])
     return a,b,u,n
 
 
@@ -621,6 +771,152 @@ def _palco(p,i,seq,passada):
     return q
 
 
+def _ar_salto(m):
+    antes = min(.41,.77*(m.segundo-m.inicio))
+    depois = min(.41,.77*(m.fim-m.segundo))
+    return m.segundo-antes,m.segundo+depois
+
+
+def _altura(m,t):
+    if m.acao not in ('salto','mortal','estrela','aereo'):
+        return m.piso,0.,0.
+    a,b = _ar_salto(m)
+    u = _sat((t-a)/(b-a))
+    return (m.piso+(m.altura-m.piso)*u, .5*G*(b-a)**2*u*(1-u),u)
+
+
+def _rotacionar(p,f,l,angulo,altura,frente=0.,lado=0.,lateral=False):
+    """Rigid pitch or roll around the pelvis, preserving every segment."""
+    c,s=cos(angulo),sin(angulo)
+    eixo=l if lateral else f
+    raiz=p['pelvis']
+    delta=_eixo((0.,0.,0.),f,l,frente,altura,lado)
+    for chave,v in p.items():
+        x = _dot(_dif(v,raiz),eixo)
+        y = v[1]-raiz[1]
+        p[chave]=_mais(_mais(_sum(v,delta),eixo,x*(c-1)+y*s),ACIMA,y*(c-1)-x*s)
+
+
+def _livrar_piso(p):
+    # Conservative joint clearances in metres for rolls, falls and inversions.
+    delta=max((.141 if k=='head' else .096 if k in ('pelvis','chest') else
+               .088 if k.startswith('ankle') else .0417 if k.startswith('toe') else .063)
+              -v[1] for k,v in p.items())
+    if delta>0:
+        for k in p:p[k]=_mais(p[k],ACIMA,delta)
+
+
+def _dobrar(p,f,l,nome,alvo,peso,sinal):
+    perna=nome.startswith('ankle')
+    raiz,junta,a,b=(('hip','knee',COXA,CANELA) if perna else ('shoulder','elbow',BRACO,ANTEBRACO))
+    suf=nome[-2:]
+    origem=p[raiz+suf]
+    pole=_eixo((0.,0.,0.),f,l,.88 if perna else -.48,-.18 if perna else -.73,.35*sinal)
+    pole=_mix(_unit(_dif(p[junta+suf],origem)),pole,peso)
+    antigo=p[nome]
+    p[junta+suf],p[nome]=_ik(origem,_mix(antigo,alvo,peso),pole,a,b)
+    if perna:
+        p['toe'+suf]=_sum(p['toe'+suf],_dif(p[nome],antigo))
+
+
+def _articular(p,m,t,i,ang):
+    """Secondary whole-body action in world space, after the planted-foot solve."""
+    f,l=_eixos(i,ang)
+    piso,ar,u=_altura(m,t)
+    ataque=i==m.ator
+    if ar and (ataque or m.altura!=m.piso or m.acao=='aereo'):
+        peso=sin(pi*u)**1.2
+        if m.acao!='aereo':
+            estrela=ataque and m.acao=='estrela'
+            for suf,k in LADOS:
+                hip,om=p['hip_'+suf],p['shoulder_'+suf]
+                # Tuck through the pitch, split legs and reach down in a cartwheel.
+                tornozelo=(_eixo(hip,f,l,.02,-.48,k*.65) if estrela else
+                           _eixo(hip,f,l,.27*k,-.35-.12*k,k*.12))
+                mao=(_eixo(om,f,l,.04,.59,k*.18) if estrela else
+                     _eixo(om,f,l,.30,-.33 if m.acao=='mortal' else .21*k,k*.15))
+                _dobrar(p,f,l,'ankle_'+suf,tornozelo,peso,k)
+                _dobrar(p,f,l,'wrist_'+suf,mao,peso,k)
+            giro=2*pi*_curva(0.,1.,u) if ataque and m.acao in ('estrela','mortal') else .19*peso
+            _rotacionar(p,f,l,giro,ar-(.96*peso if estrela else 0.),lateral=estrela)
+        else:
+            _rotacionar(p,f,l,0.,ar)
+    if not ataque and m.resposta=='rolamento':
+        u=_fase(m,t)
+        peso=_janela(u,-.88,-.32,.21,.97)
+        if -.99<u<1.:
+            for suf,k in LADOS:
+                _dobrar(p,f,l,'ankle_'+suf,_eixo(p['hip_'+suf],f,l,.19,-.32,k*.17),peso,k)
+                _dobrar(p,f,l,'wrist_'+suf,_eixo(p['shoulder_'+suf],f,l,.24,-.26,k*.06),peso,k)
+            # Rock onto the shoulders, tucking the soles before the turn.
+            # Lift starts before crossing the contact plane and ends after it.
+            despejar=_janela(u,-.99,-.78,.84,1.)*(1.-_janela(u,-.43,-.23,.20,.42))
+            _rotacionar(p,f,l,2*pi*_curva(-.88,.97,u),-.38*peso+.41*despejar,-.22*peso,.69*peso,True)
+    if m.impacto is not None and t>m.impacto and m.resposta!='bloqueio' and (
+            m.acao=='arremesso' or m.resposta=='queda'):
+        u=_sat((t-m.impacto)/(m.fim-m.impacto))
+        projecao=m.acao=='arremesso'
+        if ataque and projecao:
+            for suf,k in LADOS:
+                alvo=_eixo(p['shoulder_'+suf],f,l,.42,.38,.05*k)
+                _dobrar(p,f,l,'wrist_'+suf,alvo,_janela(u,0.,.22,.29,.65),k)
+        elif not ataque:
+            cair=_janela(u,0.,.5,.61,1.)
+            voo = _sat(u/.53)
+            arco = .5*G*((m.fim-m.impacto)*.53)**2*voo*(1-voo) if projecao else 0.
+            deslocamento=(.55+min(.43,.017*m.impulso)) if projecao else .39
+            for suf,k in LADOS:
+                _dobrar(p,f,l,'ankle_'+suf,_eixo(p['hip_'+suf],f,l,.14,-.68,.16*k),cair,k)
+                _dobrar(p,f,l,'wrist_'+suf,_eixo(p['shoulder_'+suf],f,l,.11,-.31,.40*k),cair,k)
+            angulo=-1.68*cair
+            if projecao:angulo+=2*pi*_curva(.03,.56,u)
+            transferir=.17*_janela(u,0.,.15,.20,.36)+.15*_janela(u,.60,.76,.85,1.)
+            _rotacionar(p,f,l,angulo,arco-.69*cair+transferir,-deslocamento*_janela(u,0.,.51,.66,1.))
+    _livrar_piso(p)
+    if piso:
+        for k in p:p[k]=_mais(p[k],ACIMA,piso)
+    return p
+
+
+def _trajeto(p,i,m,t,seq,passada):
+    a,b,u,n=passada
+    n=1+sum(mov.segundo<a[1]+1.e-8 for mov in seq)
+    passada=a,b,u,n
+    d=hypot(b[2]-a[2],b[3]-a[3])
+    passos=max(1,ceil((d+.58*abs(b[4]-a[4]))/.69))
+    ang=a[4]+(b[4]-a[4])*_curva(0.,1.,u)
+    if (i==m.ator or m.altura!=m.piso) and m.acao in ('salto','mortal','estrela') and _ar_salto(m)[0]<t<_ar_salto(m)[1]:
+        # The centre of mass keeps its horizontal momentum in free flight.
+        q={chave:_local(pt,a,b,u,i) for chave,pt in p.items()}
+        ang=a[4]+(b[4]-a[4])*u
+    else:
+        if passos>1:
+            # Split long displacements into timed gait cycles. Each contact is
+            # locked to a world-space anchor, even while changing heading.
+            passo=min(passos-1,int(passos*u))
+            def ponto(j):return tuple(x+(y-x)*j/passos for x,y in zip(a,b))
+            passada=(ponto(passo),ponto(passo+1),passos*u-passo,n)
+        q=_palco(p,i,seq,passada)
+        if passos>1 and 0<u<1 and d>.6:
+            f,l=_eixos(i,ang)
+            fase=2*pi*passos*u
+            entrar=sin(pi*u)**.6
+            if n<=len(seq) and seq[n-1].acao=='corrida':
+                # During a run both feet leave the ground at each transfer.
+                # Duration follows the stride, with a low rhythmic head bob.
+                ciclo=(2*passos*u)%1.
+                voo=_sat((ciclo-.38)/.48)
+                salto=.5*G*min(.22,.48*(b[0]-a[1])/(2*passos))**2*voo*(1-voo)
+                salto+=.055*sin(pi*voo)**2
+                for nome in q:q[nome]=_mais(q[nome],ACIMA,salto*entrar)
+            for suf,k in LADOS:
+                oscilacao = -k*cos(fase)
+                alvo=_eixo(q['shoulder_'+suf],f,l,.16+.33*oscilacao,-.24+.19*oscilacao,k*.115)
+                fator=entrar*(1.-_janela(_fase(m,t),-.62,-.28,.32,.61) if m.acao not in DESLOCAMENTOS else 1.)
+                _dobrar(q,f,l,'wrist_'+suf,alvo,fator,k)
+    return _articular(q,m,t,i,ang)
+
+
 def _media(amostras,chave):
     x=y=z=0.
     for p,w in amostras:
@@ -688,9 +984,13 @@ def criar(fps=30,golpes=None):
     seq = _planejar(golpes)
     eventos = [_colisao(m) for m in seq]
     chaves = _percurso(seq)
-    for e in eventos:
+    expandida=any(m.acao not in ACOES or m.resposta not in RESPOSTAS or
+                  any(v is not None for v in (m.x,m.z,m.rumo)) for m in seq)
+    for m,e in zip(seq,eventos):
         a,b,u,_ = _passada(e['segundo'],chaves)
-        e['ponto'] = list(_local(e['ponto'],a,b,_curva(0.,1.,u),e['ator']))
+        piso,ar,_=_altura(m,e['segundo'])
+        k=u if m.acao in ('salto','mortal','estrela') else _curva(0.,1.,u)
+        e['ponto'] = list(_mais(_local(e['ponto'],a,b,k,e['ator']),ACIMA,piso+ar))
     n = ceil((seq[-1].segundo+.8)*fps-1.e-8)
     quadros = []
     @lru_cache(maxsize=64)
@@ -698,6 +998,8 @@ def criar(fps=30,golpes=None):
         m = next((x for x in reversed(seq) if t>=x.inicio),seq[0])
         atletas = _resolver(m,t)[0]
         passo = _passada(t,chaves)
+        if expandida:
+            return [_trajeto(p,idx,m,t,seq,passo) for idx,p in enumerate(atletas)],m
         return [_palco(p,idx,seq,passo) for idx,p in enumerate(atletas)],m
 
     for i in range(n):
@@ -712,8 +1014,11 @@ def criar(fps=30,golpes=None):
         if m.acao=='voadora':
             a,b = _intervalo_voo(m)
             voo = _janela(t,max(a-.1,m.inicio),a,b,min(b+.1,m.fim))
+        elif m.acao in ('salto','mortal','estrela','aereo'):
+            a,b=_ar_salto(m)
+            voo=_janela(t,max(a-.10,m.inicio),a,b,min(b+.10,m.fim))
         quadros.append([_continuidade(p,[(q[idx],w*escala) for q,w in janela],livre,
-                                      voo if idx==m.ator else 0.)
+                                      voo if idx==m.ator or m.acao=='aereo' or m.altura!=m.piso else 0.)
                         for idx,p in enumerate(atletas)])
     amostra.cache_clear()
     return dict(fps=fps,quadros=quadros,eventos=eventos)

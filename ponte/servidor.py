@@ -45,7 +45,7 @@ mcp=FastMCP('Crossing',log_level='ERROR',instructions=(
     'Use revisar_continuidade e montar_dialogo para múltiplos atores. Para vídeo neural use recomendar_fluxo. '
     'Para animação e captura comece com recursos_acao. Para vídeo guia use capturar_movimento ou importar_poses, '
     'montar_poses e animar_poses. Use planejar_3d para passes e Blender, estilizar_video apenas com o fluxo disponível. '
-    'Para combate prefira coreografar_3d ou capturar_3d, avaliar_atores_3d, filmar_3d em câmera fixa, depois dirija câmera e expressoes. '
+    'Para combate prefira coreografar_3d ou capturar_3d, avaliar_atores_3d, filmar_3d em câmera fixa, depois use planejar_camera_3d ou direcao cinema. Para floresta viva use ambiente floresta, som_ambiente=true, vento e impacto. Varie x, z, rumo, altura ou use combinar_movimentos_3d. Grave elenco original em salvar_elenco_3d e ative técnicas por ator. '
     'Use exportar_rig_3d para edição no Blender e redesenhar_video para acabamento neural disponível. Para espadas use preparar_duelo. '
     'Use os geradores do cliente para arte e áudio, importar_midia por arquivo, '
     'montar_efeitos, criar_duelo, previa, exportar e revisar_fluidez. Faça alternativas com mixar_som. '

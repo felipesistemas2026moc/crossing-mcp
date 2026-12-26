@@ -155,6 +155,16 @@ class Neural(unittest.TestCase):
         self.assertEqual(g['crossing_lora']['inputs']['model'],['1',0])
         self.assertNotIn(str(self.raiz),json.dumps(g))
 
+    def test_vram_estimativa_nao_impede_experimento(self):
+        self.devices=[dict(type='cpu')]
+        self.video(n._wan(False))
+        rel=next(i for i in n.diagnostico()['fluxos'] if i['id']==self.op['fluxo'])
+        self.assertTrue(rel['instalado'])
+        self.assertFalse(rel['disponivel'])
+        with self.assertRaisesRegex(ValueError,'GPU ativa'):
+            self.executar(dict(self.op,experimentar=False))
+        self.assertEqual(self.executar(dict(self.op,experimentar=True))['quadros'],49)
+
     def test_triagem_vram_por_fluxo(self):
         self.devices[0]['vram_total']=4096*n.MIB
         self.assertFalse(n.diagnostico()['disponivel'])

@@ -70,7 +70,9 @@ class Foto(unittest.TestCase):
         self.assertEqual(r['recomendado'],'tooncrafter-512')
         self.assertEqual(neural.recomendar(texto='panorâmica para a direita')['recomendado'],'cameractrl-pan')
         self.devices=[dict(type='cuda',name='Pequena',vram_total=4*1024**3)]*3
-        self.assertFalse(neural.recomendar(referencia=self.ref)['recomendado'])
+        trial=neural.recomendar(referencia=self.ref)
+        self.assertFalse(trial['recomendado'])
+        self.assertEqual(trial['experimental'],'svd-xt')
         self.assertNotIn('/prompt',self.chamadas)
 
     def test_controles_invalidos(self):

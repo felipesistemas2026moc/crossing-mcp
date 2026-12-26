@@ -12,10 +12,14 @@ FPS=Literal[24,25,30,50,60]
 def recursos_acao() -> dict:
     """Leia antes de dirigir uma ação. Detecta aceleradores, modelos, câmera e entradas. Não inicia serviços nem baixa modelos."""
     import captura,bloqueio,neural,redesenho
+    import rede_planos, rife3d, luta3d
     hw=capacidade.hardware()
-    return dict(hardware=hw,captura=captura.diagnostico(),previsao=bloqueio.diagnostico(),
+    return dict(hardware=hw,cinema=dict(acoes=luta3d.TODAS_ACOES,respostas=luta3d.TODAS_RESPOSTAS,
+                perfis='salvar_elenco_3d',estilos_camera=['manual','cinema','orbita'],
+                ambientes=['estudio','lago','terraco','floresta'],rife=rife3d.estado(),
+                nos_redesenho=len(rede_planos.portas())),captura=captura.diagnostico(),previsao=bloqueio.diagnostico(),
                 neural=neural.diagnostico(),redesenho=redesenho.diagnostico(),estilo_onnx=redesenho.diagnostico_onnx(),
-                palco_3d='coreografar_3d ou capturar_3d → avaliar_atores_3d → filmar_3d. Teste primeiro com câmera fixa, depois edite as curvas. exportar_rig_3d requer Blender. Para pintura neural, redesenhar_video com ComfyUI configurado.',
+                palco_3d='coreografar_3d ou capturar_3d → avaliar_atores_3d → filmar_3d. Teste em câmera fixa, depois use ambiente floresta, direcao cinema e som_ambiente=true. Grave fichas em salvar_elenco_3d. Para poses externas use combinar_movimentos_3d. exportar_rig_3d requer Blender. Para pintura neural, redesenhar_video com ComfyUI configurado.',
                 cpu=['coreografar_3d','capturar_3d','avaliar_atores_3d','filmar_3d','animar_imagem','revisar_continuidade','montar_dialogo','criar_duelo','poses_duelo','importar_poses','montar_poses','animar_poses','planejar_3d','finalizar_movimento'],
                 direcao='Use criar_duelo com direcao para os dois personagens nativos. Para coreografia livre, capture ou importe poses. Para fala use voz externa e teste a interpretação.',
                 controle='Use animar_poses com passe esqueleto para controle por pose. Para profundidade use planejar_3d. Use as dimensões, a cadência e os arquivos do fluxo escolhido.',
@@ -86,23 +90,24 @@ def recomendar_fluxo(referencia:f.Arquivo|None=None,final:f.Arquivo|None=None,gu
 
 def estilizar_video(fluxo:str,texto:str='',negativo:str='',referencia:f.Arquivo|None=None,
                     final:f.Arquivo|None=None,guia:f.Arquivo|None=None,pose:f.Arquivo|None=None,
-                    profundidade:f.Arquivo|None=None,lora:str|None=None,forca_lora:f.Ganho=1.,semente:int=0,movimento:f.Ponto|None=None) -> dict:
-    """Executa só um fluxo autorizado do ComfyUI detectado por recursos_acao. Use o ID e as entradas exatas. Não envia para nuvem."""
+                    profundidade:f.Arquivo|None=None,lora:str|None=None,forca_lora:f.Ganho=1.,semente:int=0,movimento:f.Ponto|None=None,
+                    experimentar:bool=True) -> dict:
+    """Executa só um fluxo autorizado do ComfyUI detectado por recursos_acao. Use o ID e as entradas exatas. experimentar=true permite testar nós e pesos presentes apesar da estimativa de memória. Sem envio automático para nuvem."""
     import neural
     op=dict(fluxo=fluxo,texto=texto,negativo=negativo,referencia=referencia,final=final,guia=guia,
-            pose=pose,profundidade=profundidade,lora=lora,forca_lora=forca_lora,semente=semente,movimento=movimento)
+            pose=pose,profundidade=profundidade,lora=lora,forca_lora=forca_lora,semente=semente,movimento=movimento,experimentar=experimentar)
     atual=next((x for x in neural.diagnostico()['fluxos'] if x['id']==fluxo),None)
     if not atual:raise ValueError('Fluxo ausente. Consulte recursos_acao.')
-    if not atual['disponivel'] and not atual.get('preparavel'):raise ValueError('Indisponível. Confira '+', '.join(atual['ausentes'][:8]))
+    if not atual['disponivel'] and not atual.get('preparavel') and not (experimentar and atual.get('instalado')):raise ValueError('Indisponível. Confira '+', '.join(atual['ausentes'][:8]))
     neural._pedido(op,neural._catalogo())
     return tarefas.iniciar('guiado',op)
 
 
 def finalizar_movimento(video:f.Arquivo,fps:FPS=60,desfoque:f.Ponto=.22,
-                        preservar:list[float]|None=None) -> dict:
-    """Converte um MP4 curto de cadência constante com fluxo óptico bidirecional. preservar contém segundos de cortes ou pausas intencionais."""
+                        preservar:list[float]|None=None,motor:Literal['fluxo','rife']='fluxo') -> dict:
+    """Converte um MP4 curto de cadência constante com fluxo óptico bidirecional ou RIFE ONNX instalado pelo operador. preservar contém segundos de cortes ou pausas intencionais."""
     import acabamento_acao
-    op=dict(video=video,fps=fps,desfoque=desfoque,preservar=preservar or [])
+    op=dict(video=video,fps=fps,desfoque=desfoque,preservar=preservar or [],motor=motor)
     acabamento_acao.conferir(op)
     return tarefas.iniciar('fluido',op)
 

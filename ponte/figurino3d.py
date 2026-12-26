@@ -100,7 +100,7 @@ class Chain:
         return p.copy()
 
 
-def expression(t,idx,events,controls):
+def expression(t,idx,events,controls,perfil=None):
     # Curves drive the actual eyelids, iris, brows and jaw, independently per actor.
     anger=.34
     jaw=flinch=0.
@@ -114,6 +114,13 @@ def expression(t,idx,events,controls):
             jaw+=.75*exp(-((dt-.082)/.15)**2)
     result=dict(sobrancelhas=min(1.,anger),boca=min(1.,jaw),piscar=min(1.,flinch+exp(-(((t+.35*idx)%2.7-1.27)/.046)**2)),
                 olhar_x=.1*sin(t*6.5+idx),olhar_y=.06*cos(t*4),sorriso=0.,virar=0.,inclinar=0.)
+    if perfil is not None:
+        # Character acting is the baseline. Authored acting curves always win.
+        bias,voice,smile,tilt={'sereno':(-.22,.38,.1,-.012),'focado':(.05,.72,0.,-.035),
+                              'feroz':(.34,1.45,-.38,.02),'audaz':(-.06,.94,.69,.05)}[perfil.temperamento]
+        result.update(sobrancelhas=max(0.,min(1.,anger+bias)),boca=min(1.,jaw*voice),
+                      sorriso=smile*(1-result['piscar']),inclinar=tilt-.12*result['piscar'])
+        result['olhar_y']+=tilt
     for name in result:
         seq=[(k['segundo'],k[name]) for k in controls if k['ator']==idx and k.get(name) is not None]
         if seq:
@@ -122,10 +129,52 @@ def expression(t,idx,events,controls):
     return result
 
 
+def weapon_frame(p,weapon,post='_r'):
+    """Common palm / tip coordinates for the mesh and technique emitter."""
+    shoulder=p['shoulder_l']-p['shoulder_r']
+    front=unit(cross(shoulder,p['chest']-p['pelvis']),X)
+    fore=unit(p['wrist'+post]-p['elbow'+post],front)
+    hand=p['wrist'+post]+.052*fore
+    axis=unit(.91*fore+.56*front+.43*UP,front)
+    radius={'espada':.93,'adagas':.36,'bastao':.83}[weapon]
+    if weapon=='bastao':
+        # Keep the staff clear of the ground even in a crouching guard.
+        axis=unit(front*.56+fore*.59+UP,UP)
+    vertical=np.clip(axis[1],-(hand[1]-.03)/radius,
+                     (hand[1]-.03)/radius if weapon=='bastao' else 1.)
+    if vertical!=axis[1]:
+        flat=unit(axis-axis[1]*UP,X)
+        axis=flat*max(0.,1-vertical**2)**.5+vertical*UP
+    return hand,axis,hand+radius*axis
+
+
+def _weapon(m,p,weapon,post,trim,ink,cloth):
+    grip,d,end=weapon_frame(p,weapon,post)
+    side=unit(cross(d,UP),Z)
+    normal=cross(side,d)
+    if weapon=='bastao':
+        m.rod(2*grip-end,end,.021,ink,10)
+        for direction in (d,-d):
+            m.rod(grip+.61*direction,grip+.83*direction,[.023,.034,.025],trim,10)
+            m.rod(grip+.66*direction,grip+.74*direction,.033,cloth)
+        return
+    guard=grip+.083*d
+    m.rod(grip-.112*d,guard,.021,ink)
+    m.oval(grip-.11*d,(.023,.023,.023),trim)
+    m.rod(guard-.089*side,guard+.089*side,[.012,.025,.012],trim)
+    m.loft([guard,guard+.06*d,.24*guard+.76*end,end],
+           [(.026,.009),(.037,.014),(.022,.009),(.0001,.0001)],side,normal,0xd2e7f0,4)
+    m.rod(guard+.018*normal,end,[.006,.001],trim,5)
+
+
 class Actor:
-    def __init__(self,idx):
+    def __init__(self,idx,perfil=None):
         self.idx=idx
         self.chains={}
+        self.perfil=perfil
+        if isinstance(perfil,dict):
+            from elenco3d import Perfil
+            self.perfil=Perfil.model_validate(perfil)
 
     def chain(self,name,root,direction,n,length,dt,force,obs,wind):
         if name not in self.chains:self.chains[name]=Chain(root,direction,n,length)
@@ -136,7 +185,15 @@ class Actor:
         idx=self.idx
         pal=((0x171f39,0x313a54,0xdc3725,0xffae45,0xffc695,0x18223a),
              (0x172336,0x21405b,0x078d9f,0x7cfce7,0xcb8766,0xd0e5f1))[idx]
+        profile=self.perfil
+        build=profile.porte if profile else 1.
+        outfit=profile.traje if profile else 'faixa'
+        style=profile.cabelo if profile else ('tranca' if idx else 'curto')
+        accessory=profile.acessorio if profile else 'nenhum'
+        if profile:
+            pal=profile.paleta.cores(pal)
         base,light,cloth,trim,skin,hair=pal
+        iris=int(profile.paleta.iris[1:],16) if profile and profile.paleta.iris else cloth
         ink=0x101326
         bone=0xf4f2db
         pelvis,chest,neck,head=[p[k] for k in ('pelvis','chest','neck','head')]
@@ -149,24 +206,44 @@ class Actor:
         m.loft([pelvis-.095*up,pelvis,pelvis+.23*spine,pelvis+.55*spine,
                 chest-.044*up,chest+.035*up,neck,neck+.014*up],
                [(.081,.063),(.157,.104),(.126,.082),(.142,.095),(.194,.119),
-                (.186,.108),(.076,.073),(.02,.02)],side,front,base,16)
+                (.186,.108),(.076,.073),(.02,.02)],side*build,front,base,16)
         m.rod(neck-.057*up,head,.059,skin,12)
         def band(a,b,ra,rb,col):
-            m.loft([a,b],[ra,rb],side,front,col,16)
+            m.loft([a,b],[ra,rb],side*build,front,col,16)
         band(pelvis+.048*up,pelvis+.115*up,(.16,.107),(.146,.101),cloth)
         band(pelvis+.068*up,pelvis+.077*up,(.16,.108),(.158,.108),trim)
         band(neck-.086*up,neck+.014*up,(.144,.128),(.11,.101),cloth)
         band(neck+.009*up,neck+.022*up,(.112,.103),(.095,.094),trim)
+        if outfit=='armadura':
+            for j in range(4):
+                pivot=chest-up*(.018+j*.074)
+                radius=.208-j*.015
+                band(pivot-.078*up,pivot,(radius,.139-.007*j),(radius+.012,.143-.007*j),light)
+                band(pivot-.078*up,pivot-.07*up,(radius+.003,.145-.007*j),(radius+.005,.145-.007*j),trim)
+            m.oval(chest+.145*front-.067*up,(.036,.051,.014),cloth,6,(side,up,front))
+        if outfit=='manto':
+            # Three strips share a shoulder yoke, independently constrained by the legs.
+            for j in (-1,0,1):
+                root=neck-.106*front+.115*j*side
+                cable=self.chain('mantle'+str(j),root,unit(-up-.5*front),9,.97,dt,
+                                 -UP*10-front*8+side*j*2,[(chest,.196),(pelvis,.226),
+                                 (p['hip_l'],.158),(p['hip_r'],.158)],wind*3.5)
+                m.loft(cable,[(.088+.008*k,.012) for k in range(10)],side,front,
+                       cloth if j==0 else light,8)
+                m.rod(cable[-1]-.15*side,cable[-1]+.15*side,.01,trim)
         for sign,post in [(1,'_l'),(-1,'_r')]:
             shoulder,elbow,wrist,hip,knee,ankle,toe=[p[j+post] for j in ('shoulder','elbow','wrist','hip','knee','ankle','toe')]
             s=side*sign
             m.rod(chest+.053*front-.141*up+.061*front,shoulder+.068*front,.013,cloth)
             m.rod(chest+.112*front-.161*up,shoulder+.045*front,.005,trim)
-            m.oval(shoulder,(.094,.097,.096),light,12)
+            m.oval(shoulder,(.094*build,.097,.096*build),light,12)
+            if outfit=='armadura':
+                m.oval(shoulder+.034*up,(.137,.103,.125),light,12,(s,up,front))
+                m.rod(shoulder+.007*up,shoulder+.021*up,.132,trim,12,front)
             upper=elbow-shoulder
-            m.rod(shoulder,elbow,[.09,.096,.087,.079,.067,.059],base,12,front)
-            m.rod(shoulder+.37*upper,shoulder+.61*upper,[.095,.084],cloth,12,front)
-            m.rod(shoulder+.38*upper,shoulder+.43*upper,[.097,.094],trim,12,front)
+            m.rod(shoulder,elbow,[r*build for r in (.09,.096,.087,.079,.067,.059)],base,12,front)
+            m.rod(shoulder+.37*upper,shoulder+.61*upper,[.095*build,.084*build],cloth,12,front)
+            m.rod(shoulder+.38*upper,shoulder+.43*upper,[.097*build,.094*build],trim,12,front)
             m.oval(elbow,(.062,.062,.062),base)
             fore=wrist-elbow
             d=unit(fore)
@@ -186,6 +263,8 @@ class Actor:
                 m.rod(root,bend,[.014,.012],skin,6)
                 m.rod(bend,bend-.032*d+.015*b,[.012,.009],skin,6)
             m.rod(palm-.039*a,palm+.014*a+.039*b+.025*d,[.021,.013],skin)
+            if profile and (profile.arma=='adagas' or profile.arma!='nenhuma' and post=='_r'):
+                _weapon(m,p,profile.arma,post,trim,ink,cloth)
             m.oval(hip,(.093,.094,.096),base,10)
             thigh=knee-hip
             m.rod(hip,knee,[.09,.105,.103,.096,.079,.064],base,14,front)
@@ -217,11 +296,11 @@ class Actor:
         # A long narrow silk scarf and a separate braid spring in different winds.
         anchor=neck-.108*front-.016*up
         obs=[(neck,.098),(head,.142),(chest,.19),(head+front*.075,.109)]
-        for j in range(2):
+        for j in range(2 if outfit=='faixa' else 0):
             tail=self.chain('silk'+str(j),anchor+side*.031*(2*j-1),-front,10,.83-.24*j,dt,
                 -front*(11+4*j)+UP*(-5+4*sin(7*t+j)),obs,wind*4*cos(6*t+j))
             m.loft(tail,[(.044*(1-k/22),.009) for k in range(11)],up,side,cloth if not j else trim,6)
-        e=expression(t,idx,events,controls)
+        e=expression(t,idx,events,controls,profile)
         face=unit(p['nose']-head,front)
         face=unit(face*cos(e['virar'])+side*sin(e['virar'])+UP*e['inclinar'],front)
         a=unit(cross(UP,face),side)
@@ -249,6 +328,9 @@ class Actor:
             m.count+=len(vals)
         for sign in [-1,1]:
             m.oval(point(sign*.088,-.024,-.002),(.012,.025,.018),skin,8,basis)
+            if accessory=='brincos':
+                m.rod(point(sign*.094,-.043,.0),point(sign*.1,-.098,.01),.0027,trim,6)
+                m.oval(point(sign*.1,-.099,.01),(.008,.018,.009),trim,6,basis)
             x=.037*sign
             blink=1-e['piscar']
             frown=e['sobrancelhas']
@@ -260,7 +342,7 @@ class Actor:
             xx=x+.025*sign*u
             high,low=lids(u)
             patch(xx,high,low,.002,0xfff7df)
-            for width,lift,col in ((.009,.003,ink),(.007,.004,cloth),(.004,.005,ink)):
+            for width,lift,col in ((.009,.003,ink),(.007,.004,iris),(.004,.005,ink)):
                 xx2=x+.011*e['olhar_x']+width*u
                 hi,lo=lids((xx2-x)*sign/.025)
                 yt=-.01+.009*e['olhar_y']
@@ -276,8 +358,16 @@ class Actor:
         m.oval(point(0,-.073+.007*jaw,.099),(.016,.003*jaw+.0001,.002),bone,10,basis)
         for j in [-1,1]:
             m.rod(point(.014*j,-.073,.098),point(.032*j,-.073+.011*e['sorriso'],.091),.0018,0x4e2031,6)
+        if accessory=='mascara':
+            m.loft([point(0,y,z) for y,z in [(-.126,.043),(-.094,.034),(-.042,.021),(-.03,.018)]],
+                   [(.027,.029),(.073,.082),(.091,.106),(.092,.104)],a,face,base,18)
+            for j in (-1,1):
+                m.rod(point(0,-.095,.117),point(.076*j,-.048,.084),.0035,trim,6)
+        elif accessory=='viseira':
+            m.loft([head-.025*b,head+.011*b],[ (.097,.104),(.099,.107)],a,face,ink,18)
+            m.rod(point(-.066,-.009,.097),point(.066,-.009,.097),[.003,.009,.003],trim)
         m.oval(point(0,.042,-.023),(.111,.118,.116),hair,16,basis)
-        for i in range(17):
+        for i in range(17 if style in ('curto','tranca') else 0):
             phi=i*2*pi/17
             radial=a*cos(phi)+face*sin(phi)
             root=head+.054*b+.077*radial
@@ -287,7 +377,16 @@ class Actor:
         for i in range(7):
             x=(i-3)*.026
             m.rod(point(x,.091,.065),point(x-.022,.032+.021*cos(i*4),.103-abs(x)*.34),[.026,.019,.0005],hair,7,a)
-        if idx:
+        if style=='coque':
+            m.oval(point(0,.125,-.104),(.078,.081,.074),hair,14,basis)
+            m.rod(point(-.125,.135,-.086),point(.125,.153,-.112),.006,trim)
+            m.oval(point(.125,.153,-.112),(.016,.016,.016),trim,8,basis)
+        elif style=='longo':
+            for j in (-1,0,1):
+                locks=self.chain('lock'+str(j),point(.066*j,.074,-.081),-face,8,.52-.116*abs(j),dt,
+                                 -UP*8-face*3+a*j*2,obs,wind*3)
+                m.loft(locks,[(.066*(1-i/8.6),.04*(1-i/8.6)) for i in range(9)],a,b,hair,9)
+        elif style=='tranca':
             locks=self.chain('hair',point(0,.067,-.11),-face,7,.39,dt,
                              -UP*8-face*4,obs,wind*3)
             m.loft(locks,[(.047*(1-i/7.2),.042*(1-i/7.2)) for i in range(8)],a,b,hair,9)

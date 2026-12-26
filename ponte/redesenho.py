@@ -51,9 +51,11 @@ def _numero(x, minimo, maximo, campo):
 
 
 def _config(op):
-    _exigir(isinstance(op,dict) and set(op)<=set(PADRAO)|{'video','texto'},
+    _exigir(isinstance(op,dict) and set(op)<=set(PADRAO)|{'video','texto','distribuir'},
             'Parâmetros de redesenho inválidos.')
     d=PADRAO|op
+    _exigir(type(d.get('distribuir',False)) is bool,'distribuir deve ser booleano.')
+    if not d.get('distribuir'):d.pop('distribuir',None)
     _exigir(d['motor'] in ('comfyui','estilo_onnx'),'Use motor comfyui ou estilo_onnx.')
     _exigir(isinstance(d.get('video'),str) and 0<len(d['video'])<=220,
             'Informe o MP4 da biblioteca.')
@@ -661,8 +663,15 @@ def verificar_checkpoint(op:dict)->dict:
     """Inspeção local somente leitura. Não cria tarefa, diretório ou conexão."""
     d=_config(op)
     path,info=_fonte(d)
-    n,_=_relogio(path,info,lambda:None)
+    n,fps=_relogio(path,info,lambda:None)
     *_,chave=_identidade(d,path,lambda:None)
+    if d.get('distribuir'):
+        import rede_planos
+        return rede_planos.conferir(d,n,fps,chave,info)
+    return _inspecionar(chave,n,info)
+
+
+def _inspecionar(chave,n,info):
     soma=bytes.fromhex(chave)
     base=f.HOME/'redesenhos'/chave
     if not base.exists() and not base.is_symlink():
@@ -712,7 +721,7 @@ def _quadros(path,w,h,n,controlar):
             proc.wait()
 
 
-def _pintar(base,chave,path,info,n,fps,d,modelo,progress,controlar,estilo=None):
+def _pintar(base,chave,path,info,n,fps,d,modelo,progress,controlar,estilo=None,intervalo=None,porta=None):
     w,h=info['largura'],info['altura']
     cortes={round(s*fps) for s in d['cortes']}
     _exigir(all(i<n for i in cortes),'O corte informado excede o último quadro.')
@@ -727,10 +736,14 @@ def _pintar(base,chave,path,info,n,fps,d,modelo,progress,controlar,estilo=None):
     estado=_estado(base,chave,n)
     gpu=None
     inicio=None
-    quadros=_quadros(path,w,h,n,controlar)
+    import itertools
+    import rede_planos
+    offset,total=intervalo or (0,n)
+    quadros=_quadros(path,w,h,total,controlar)
+    selecionados=itertools.islice(quadros,offset,offset+n) if intervalo else quadros
     try:
         with ExitStack() as pilha:
-            for i,atual in enumerate(quadros):
+            for i,atual in enumerate(selecionados):
                 controlar()
                 cache=_retomar(base,i,soma,w,h,estado) if recuperar else None
                 if cache is not None:
@@ -743,7 +756,7 @@ def _pintar(base,chave,path,info,n,fps,d,modelo,progress,controlar,estilo=None):
                     if not motor_conferido:
                         if estilo is None:
                             try:
-                                http=pilha.enter_context(wan.cliente())
+                                http=pilha.enter_context(wan.cliente() if porta is None else rede_planos.cliente(porta))
                             except (ValueError,OSError):
                                 raise wan.FalhaComfy('configuracao_comfy','conexao',
                                     'Verifique o transporte configurado para o ComfyUI.',False) from None
@@ -759,13 +772,13 @@ def _pintar(base,chave,path,info,n,fps,d,modelo,progress,controlar,estilo=None):
                         _marco(base,chave,n,i,soma)
                         motor_conferido=True
                         inicio=time.monotonic()
-                    if i and i in cortes:
+                    if (i and i in cortes) or (offset and not i):
                         ref,ajuste,metodo=atual,None,'manual'
                     else:
                         ref,ajuste,metodo=_preparar_quadro(anterior,atual,pintado,d['coerencia'])
                     if metodo in ('manual','corte'):
                         plano=i
-                    seed=(d['semente']+plano)%(2**63)
+                    seed=(d['semente']+offset+plano)%(2**63)
                     progress(.02+.88*i/n,f'Redesenhando quadro {i+1} de {n}. {retomados} retomados.')
                     if estilo is None:
                         novo=_desenhar(http,d,modelo,ref,atual,seed,prefixo,controlar)
@@ -867,7 +880,11 @@ def executar(op:dict,progress,cancel)->dict:
     origem,modelo,estilo,chave=_identidade(d,path,controlar)
     try:
         with _reserva(chave,controlar) as base:
-            retomados,metodos,gpu,checkpoint=_pintar(base,chave,path,info,n,fps,d,modelo,progress,controlar,estilo)
+            if d.get('distribuir'):
+                import rede_planos
+                retomados,metodos,gpu,checkpoint=rede_planos.pintar(base,chave,path,info,n,fps,d,modelo,progress,controlar)
+            else:
+                retomados,metodos,gpu,checkpoint=_pintar(base,chave,path,info,n,fps,d,modelo,progress,controlar,estilo)
             controlar()
             progress(.9,'Montando os quadros e copiando a primeira faixa de áudio.')
             with tempfile.TemporaryDirectory(prefix='crossing-redesenho-') as tmp:
@@ -884,6 +901,7 @@ def executar(op:dict,progress,cancel)->dict:
                 avisos.append('Estilo fixo na CPU. Texto, negativo, semente, passos, CFG e ControlNet não são usados.')
             try:
                 _remover_concluidos(base,n)
+                if d.get('distribuir'):rede_planos.limpar(d,n,fps,chave)
             except (OSError,ValueError):
                 avisos.append('MP4 pronto. Alguns quadros de retomada permaneceram na biblioteca.')
             return dict(fonte=fonte,original=d['video'],modelo=modelo,motor=d['motor'],

@@ -7,7 +7,7 @@ import filme as f
 Tipo=Literal['automatico','montagem','anime','animacao_3d','video_ia','filme_narrado','narracao','transcricao',
              'captura','bloqueio','guiado','fluidez','ritmo','revisao','distribuido','studio','continuidade','mixagem','ideia','arte','preferencias','desempenho','consulta_ia','atuacao_3d','rig_3d','redesenho','estilo_onnx','multivista']
 GUIA={
- 'atuacao_3d':('coreografar_3d → avaliar_atores_3d → filmar_3d → tarefa → revisar_fluidez','Comece em rascunho, câmera fixa e amostras=1. Confira apoio dos pés e contatos por ator antes de dirigir a câmera. Reutilize as poses para a tomada final.'),
+ 'atuacao_3d':('coreografar_3d → avaliar_atores_3d → filmar_3d → tarefa → revisar_fluidez','Comece em rascunho, câmera fixa e amostras=1. Confira apoio dos pés e contatos por ator antes de dirigir a câmera. Para combinar tomadas use combinar_movimentos_3d. Reutilize as poses com direcao cinema, ambiente floresta, ficha de elenco e som_ambiente=true.'),
  'multivista':('capturar_movimento → capturar_3d → tarefa → avaliar_atores_3d → filmar_3d','Use projeções calibradas em metros, vídeos sincronizados e a mesma ordem de atores.'),
  'rig_3d':('avaliar_atores_3d → exportar_rig_3d → tarefa','O arquivo Blender é editável. Requer dados 3D em metros. Para prévia de movimento use filmar_3d.'),
  'redesenho':('recursos_acao → redesenhar_video → tarefa → revisar_fluidez','Defina motor=comfyui, texto, semente e cortes. Contorno positivo requer ControlNet. Teste um trecho curto e preserve os parâmetros para retomar.'),
@@ -252,9 +252,12 @@ def avaliar(pedido='',tipo='automatico',duracao=10,resolucao='fullhd',fps=24,arq
             consulta=re.sub('[^a-z0-9]','',pedido.lower())
             famil=[x for x in ('wananimate','vace','tooncrafter','controlnet','cameractrl') if x in consulta]
             fluxos=[x for x in cat.get('fluxos',[]) if not famil or any(g in x['modelo'].replace('-','') for g in famil)]
-            if not any(x['disponivel'] for x in fluxos):bloqueios.append('Fluxo neural indisponível. Consulte a GPU, os nós e os pesos em recursos_acao.')
+            if not any(x['disponivel'] for x in fluxos):
+                if any(x.get('instalado') for x in fluxos):
+                    cond.append('Teste com experimentar=true. A estimativa de memória é informativa.')
+                else:bloqueios.append('Fluxo neural indisponível. Confira conexão, nós e pesos em recursos_acao.')
             for familia in famil:
-                if not any(x['disponivel'] and familia in x['modelo'].replace('-','') for x in fluxos):
+                if not any((x['disponivel'] or x.get('instalado')) and familia in x['modelo'].replace('-','') for x in fluxos):
                     bloqueios.append('Família indisponível — '+familia)
             if 'lora' in consulta and not any(l['disponivel'] for l in cat.get('loras',[])):bloqueios.append('Sem LoRA autorizada e disponível.')
             cond.append('Confira a entrada, o número de quadros e a resolução específicos do fluxo.')

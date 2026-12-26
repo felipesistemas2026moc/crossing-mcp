@@ -26,7 +26,7 @@ ALIAS = re.compile(r'[a-z][a-z0-9_-]{0,47}')
 NO = re.compile(r'[0-9]{1,12}(?::[0-9]{1,12}){0,5}')
 PESO = re.compile(r'[\w .()+-]{1,144}\.(?:safetensors|ckpt|pth|pt|bin)')
 MIDIAS = ('referencia', 'final', 'guia', 'pose', 'profundidade')
-CAMPOS = set(MIDIAS) | {'fluxo','texto','negativo','lora','forca_lora','semente','movimento'}
+CAMPOS = set(MIDIAS) | {'fluxo','texto','negativo','lora','forca_lora','semente','movimento','experimentar'}
 DIRETOS = ('svd-xt','wan-foto-5b')
 LEITORES = {'LoadImage': 'image', 'LoadVideo': 'file'}
 MODELOS = {
@@ -415,6 +415,7 @@ def _inspecionar(d,info,gpus):
     candidatas=[g for g in gpus if g['vram_mib']>=minimo]
     gpu=max(candidatas,key=lambda g:(g['livre_mib'],g['vram_mib']),default=None)
     avisos=[]
+    instalado=not faltam
     if not gpus:
         faltam.add('GPU ativa')
     elif not candidatas:
@@ -423,7 +424,7 @@ def _inspecionar(d,info,gpus):
         avisos.append('Pouca VRAM livre agora. Libere a GPU ou teste uma tomada curta.')
     entradas={k:('imagem' if d['grafo'][i]['class_type']=='LoadImage' else 'video')
               for k,i in d['entradas'].items()}
-    return dict(modelo=d['modelo'],entradas=entradas,disponivel=not faltam,ausentes=sorted(faltam),
+    return dict(modelo=d['modelo'],entradas=entradas,instalado=instalado,disponivel=not faltam,ausentes=sorted(faltam),
                 requisitos=sorted(requisitos),nos=sorted(classes),vram_minima_mib=minimo,
                 controles=[k for k in ('texto','negativo','semente','movimento') if k in d],
                 gpu_candidata=gpu,avisos=avisos,
@@ -558,22 +559,26 @@ def recomendar(referencia:str|None=None,final:str|None=None,guia:str|None=None,
             prioridade=2
         if nome=='cameractrl-zoom' and re.search('aproxim|zoom',texto,re.I):
             prioridade=2
-        estado=2 if d['disponivel'] else int(bool(d.get('preparavel')))
+        estado=3 if d['disponivel'] else 2 if d.get('preparavel') else int(bool(d.get('instalado')))
+        if estado==1:observacoes.append('Nós e pesos presentes. Pode testar com experimentar=true independentemente da estimativa de VRAM.')
         candidatos.append(((estado,not d['avisos'],prioridade,margem),
                            dict(id=nome,modelo=d['modelo'],disponivel=d['disponivel'],
-                                preparavel=bool(d.get('preparavel')),largura=w,altura=h,
+                                preparavel=bool(d.get('preparavel')),experimentavel=bool(d.get('instalado')),largura=w,altura=h,
                                 quadros=d['quadros'],fps=d['fps'],vram_minima_mib=d['vram_minima_mib'],
                                 gpu_candidata=gpu or None,ausentes=d['ausentes'],avisos=observacoes)))
     candidatos.sort(key=lambda x:x[0],reverse=True)
-    melhor=candidatos[0][1] if candidatos and candidatos[0][0][0] else None
+    melhor=candidatos[0][1] if candidatos and candidatos[0][0][0]>=2 else None
+    teste=next((d['id'] for _,d in candidatos if d['experimentavel'] and not d['disponivel']),None)
     if not candidatos:
         avisos.append('Não há fluxo para a combinação exata de mídias e controles. Consulte recursos_acao.')
+    elif not melhor and teste:
+        avisos.append('Pronto para teste com experimentar=true. A memória estimada está abaixo do perfil recomendado.')
     elif not melhor:
         avisos.append('Nenhum fluxo compatível está pronto. Confira os recursos ausentes por fluxo.')
     if not rel.get('preparacao') and any(d[1]['id'] in DIRETOS for d in candidatos):
         import acelerador
         rel['preparacao']=acelerador.preparacao_local()
-    return dict(recomendado=melhor['id'] if melhor else None,
+    return dict(recomendado=melhor['id'] if melhor else None,experimental=teste,
                 recomendacoes=[d for _,d in candidatos],imagem=foto,gpus=rel['gpus'],
                 preparacao=rel.get('preparacao',{}),avisos=avisos)
 
@@ -581,6 +586,7 @@ def recomendar(referencia:str|None=None,final:str|None=None,guia:str|None=None,
 def _pedido(op,catalogo):
     fluxos,loras,_=catalogo
     _exigir(isinstance(op,dict) and set(op)<=CAMPOS,'Opções de vídeo neural inválidas.')
+    _exigir(type(op.get('experimentar',False)) is bool,'experimentar deve ser booleano.')
     nome=op.get('fluxo')
     _exigir(_nome(nome) and nome in fluxos,'Selecione um fluxo listado no diagnóstico local.')
     d=deepcopy(fluxos[nome])
@@ -756,7 +762,7 @@ def executar(op:dict,progress,cancel)->dict:
     d,origens=_pedido(op,catalogo)
     if op['fluxo'] in DIRETOS and os.environ.get('CROSSING_ATIVAR_LOCAL') in ('1','pacotes'):
         atual=next(x for x in diagnostico()['fluxos'] if x['id']==op['fluxo'])
-        if not atual['disponivel'] and atual.get('preparavel'):
+        if not atual['disponivel'] and atual.get('preparavel') and not (op.get('experimentar',True) and atual.get('instalado')):
             _exigir(not op.get('lora'),'A LoRA selecionada requer o ComfyUI já configurado.')
             import acelerador
             with acelerador.motor(lambda p,s:progress(.46*p,s),cancel,guiado=op['fluxo'],
@@ -779,7 +785,7 @@ def _executar(op,catalogo,d,origens,progress,cancel):
                 saida['format.codec']=saida.pop('codec')
                 saida['format.codec.encoding']='auto'
             fluxo=next(reg for reg in rel['fluxos'] if reg['id']==op['fluxo'])
-            _exigir(fluxo['disponivel'],'Faltam recursos locais: '+', '.join(fluxo['ausentes']))
+            _exigir(fluxo['disponivel'] or (op.get('experimentar',True) and fluxo.get('instalado')),'Faltam recursos locais: '+', '.join(fluxo['ausentes']))
             if op.get('lora'):
                 _exigir(any(l['id']==op['lora'] and l['disponivel'] for l in rel['loras']),
                         'A LoRA selecionada não está instalada neste motor.')

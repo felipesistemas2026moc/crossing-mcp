@@ -1,7 +1,7 @@
 <p align="center"><img src="desktop/web/brand.svg" width="68" alt=""></p>
 <h1 align="center">Crossing MCP</h1>
 <p align="center"><b>From script to video with the AI of your choice.</b><br>
-0.1.0-beta.9 · Windows and Linux · Self-hosted · <a href="README.pt-BR.md">Português do Brasil</a></p>
+0.1.0-beta.10 · Windows and Linux · Self-hosted · <a href="README.pt-BR.md">Português do Brasil</a></p>
 
 [Production checks](GUIDE.en.md#production-checks) cover hardware profiles, pilot timing, motion review, resumable redraw and measured audio mixing.
 
@@ -13,7 +13,7 @@ An agent connected over MCP or HTTP can plan scenes, direct the camera, narrate 
 
 **To animate a fight**, ask your agent to check `recursos_acao` and preview the choreography. The [motion guide](GUIDE.en.md#choreography) covers pose editing, animation passes and optional models. Use `--perfil movimento` to install CPU capture. The basic profile already imports poses.
 
-**[Direct a 3D performance](ponte/PERFORMANCE.md)** with a custom attack sequence, calibrated multi-camera capture, an editable Blender rig and frame-by-frame neural finishing. Start with `coreografar_3d`, then pass its `fonte` to `filmar_3d` as `poses` to render a fixed-camera rehearsal.
+**[Direct a 3D performance](ponte/PERFORMANCE.md)** with a custom attack sequence, calibrated multi-camera capture, an editable Blender rig and frame-by-frame neural finishing. Start with `coreografar_3d`, then pass its `fonte` to `filmar_3d` as `poses` to render a fixed-camera rehearsal. Try `direcao="combate"`, `ambiente="floresta"` and `som_ambiente=true` for a second take with impact cuts, moving foliage and stereo effects.
 
 ## Animate your own artwork
 
@@ -36,7 +36,7 @@ Start on your own Windows or Linux computer. The installer sets up a local Pytho
 
 ## Install
 
-Use 64-bit Python 3.12 with venv and pip. [Download the release source code](https://github.com/felipesistemas2026moc/crossing-mcp/archive/refs/tags/v0.1.0-beta.9.zip), extract it to a writable folder and open a terminal there. The basic profile runs the 3D example without downloading model weights.
+Use 64-bit Python 3.12 with venv and pip. [Download the release source code](https://github.com/felipesistemas2026moc/crossing-mcp/archive/refs/tags/v0.1.0-beta.10.zip), extract it to a writable folder and open a terminal there. The basic profile runs the 3D example without downloading model weights.
 
 **Windows · PowerShell**
 

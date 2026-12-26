@@ -137,6 +137,9 @@ def compose(cam,meshes,stage,t,actors,props,events,ss,cancel):
     if w*h<=4800000:
         color,z,labels=raster(cam,meshes)
         img=stage.draw(cam,t,actors,props)
+        if getattr(stage,'depth',None) is not None:
+            labels[z<=stage.depth]=0
+            np.maximum(stage.depth,z,out=stage.depth)
         cv.copyTo(ink(color,z,labels),labels,img)
         for j in range(len(actors)):seen[j]=np.any(labels==j+1)
         stage.finish(img,cam,t,events)
@@ -157,6 +160,13 @@ def compose(cam,meshes,stage,t,actors,props,events,ss,cancel):
             tile.offset=cam.offset-np.array([x-1,y-1],np.float32)
             color,z,labels=raster(tile,meshes)
             if not labels.any():continue
+            if getattr(stage,'depth',None) is not None:
+                foreground=stage.depth[y//ss:(y+th)//ss,x//ss:(x+tw)//ss]
+                region=z[1:-1,1:-1]
+                visible=region>cv.resize(foreground,(tw,th),interpolation=cv.INTER_NEAREST)
+                labels[1:-1,1:-1][~visible]=0
+                nearest=region.reshape(th//ss,ss,tw//ss,ss).max(axis=(1,3))
+                np.maximum(foreground,nearest,out=foreground)
             for j in range(len(actors)):seen[j]|=np.any(labels[1:-1,1:-1]==j+1)
             area=img[y//ss:(y+th)//ss,x//ss:(x+tw)//ss]
             buf=cv.resize(area,(tw,th),interpolation=cv.INTER_NEAREST)

@@ -11,29 +11,56 @@ import numpy as np
 
 import bloqueio
 import captura3d
+import elenco3d
 import figurino3d
 import filme
+import objetiva3d
 
 
-def _preparar(dados,expressoes,vento,raiz,progress,cancel):
+def _impactos(eventos):
+    # Imported capture files may include arbitrary annotations. Only structured
+    # numeric collision evidence crosses the Blender process boundary.
+    result=[]
+    for e in eventos:
+        p=e.get('ponto')
+        if (e.get('contato') is not True or not isinstance(p,(list,tuple)) or len(p)!=3
+                or not all(captura3d._numero(x,-1000,1000) for x in p)):
+            continue
+        hit=dict(segundo=e['segundo'],ator=e['ator'],ponto=list(p),contato=True)
+        for k,default in [('intensidade',1.),('impulso',0.)]:
+            hit[k]=e[k] if captura3d._numero(e.get(k),0,1000) else default
+        result.append(hit)
+    return result
+
+
+def _preparar(dados,expressoes,vento,raiz,progress,cancel,op=None):
+    op=op or {}
     n = len(dados['quadros'])
     fps = dados['fps']
     quantidade = len(dados['quadros'][0])
-    modelos = [figurino3d.Actor(i) for i in range(quantidade)]
+    show=elenco3d.Espetaculo(dados,op.get('elenco'),op.get('tecnicas'))
+    eventos=sorted(dados['eventos']+show.eventos,key=lambda e:e['segundo'])
+    modelos = [figurino3d.Actor(i,perfil) for i,perfil in enumerate(show.perfis)]
     fixos = []
     doc = dict(fps=fps,quadros=n,atores=quantidade,objetos=[],
-               eventos=[dict(segundo=e['segundo'],ator=e['ator']) for e in dados['eventos']])
+               ambiente=op.get('ambiente','estudio'),semente=op.get('semente',42),
+               motor_blender=op.get('motor_blender','eevee'),vento=vento,camera_frames=[],
+               impactos=_impactos(eventos),tecnicas=show.cues,
+               eventos=[dict(segundo=e['segundo'],ator=e['ator']) for e in eventos])
     minimo,maximo = np.full(3,np.inf),np.full(3,-np.inf)
     with ExitStack() as pilha:
         arquivos = [pilha.enter_context((raiz/f'malha-{i}.bin').open('xb')) for i in range(quantidade)]
         poses = pilha.enter_context((raiz/'poses.jsonl').open('x',encoding='utf-8'))
         for k,quadro in enumerate(dados['quadros']):
             amostra = []
-            for i,pose in enumerate(quadro):
+            atores=show.pose([{j:np.asarray(v,float) for j,v in p.items()} for p in quadro], k/fps)
+            if op.get('camera'):
+                cam=objetiva3d.camera(1920,1080,k/fps,atores,op['camera'])
+                doc['camera_frames'].append(dict(eye=cam.eye.tolist(),basis=cam.basis.tolist(),
+                                                 lente=float(cam.focal*36/1920)))
+            for i,pose in enumerate(atores):
                 bloqueio._parar(cancel)
-                vertices,triangulos,cores = modelos[i].mesh(
-                    {nome:np.asarray(v,float) for nome,v in pose.items()},k/fps,1/fps,
-                    dados['eventos'],expressoes,vento)
+                vertices,triangulos,cores = modelos[i].mesh(pose,k/fps,1/fps,eventos,expressoes,vento)
                 if vertices.ndim!=2 or vertices.shape[1]!=3 or not np.isfinite(vertices).all():
                     raise ValueError('Malha com vértices inválidos.')
                 if not k:
@@ -61,8 +88,8 @@ def _preparar(dados,expressoes,vento,raiz,progress,cancel):
                 minimo = np.minimum(minimo,v.min(axis=0))
                 maximo = np.maximum(maximo,v.max(axis=0))
                 arquivos[i].write(v.tobytes())
-                e = figurino3d.expression(k/fps,i,dados['eventos'],expressoes)
-                amostra.append(dict(pose={j:pose[j] for j in captura3d.JUNTAS},expressao=e))
+                e = figurino3d.expression(k/fps,i,eventos,expressoes,show.perfis[i])
+                amostra.append(dict(pose={j:pose[j].tolist() for j in captura3d.JUNTAS},expressao=e))
             poses.write(json.dumps(amostra,allow_nan=False,separators=(',',':'))+'\n')
             if k%max(1,n//100)==0 or k+1==n:
                 progress(.02+.53*(k+1)/n,f'Calculando figurino e atuação {k+1}/{n}')
@@ -99,7 +126,7 @@ def _blender(exe,raiz,cancel):
     return produto
 
 
-def executar(dados,expressoes,vento,progress=lambda v,m:None,cancel=lambda:False)->dict:
+def executar(dados,expressoes,vento,progress=lambda v,m:None,cancel=lambda:False,op=None)->dict:
     """Gera uma cena independente com poses, controles IK opcionais e figurino animado."""
     bloqueio._parar(cancel)
     exe = bloqueio._blender()
@@ -116,7 +143,7 @@ def executar(dados,expressoes,vento,progress=lambda v,m:None,cancel=lambda:False
     controles.sort(key=lambda e:e['segundo'])
     with tempfile.TemporaryDirectory(prefix='Crossing-rig-') as d:
         raiz = Path(d)
-        meta = _preparar(dados,controles,vento,raiz,progress,cancel)
+        meta = _preparar(dados,controles,vento,raiz,progress,cancel,op)
         bloqueio._parar(cancel)
         progress(.58,'Gerando ossos, curvas de pose e malha editável no Blender')
         produto = _blender(exe,raiz,cancel)
@@ -125,4 +152,6 @@ def executar(dados,expressoes,vento,progress=lambda v,m:None,cancel=lambda:False
         r = bloqueio._publicar({'blend':produto},cancel)
     return dict(**r,bytes=tamanho,fps=meta['fps'],quadros=meta['quadros'],atores=meta['atores'],
                 malhas=meta['objetos'],duracao=round(meta['quadros']/meta['fps'],6),
+                ambiente=meta['ambiente'],motor_blender=meta['motor_blender'],
+                camera_quadros=len(meta['camera_frames']),impactos=meta['impactos'],tecnicas=meta['tecnicas'],
                 controles='FK animada por quadro, IK opcional de braços e pernas, correções de malha por shape keys.')

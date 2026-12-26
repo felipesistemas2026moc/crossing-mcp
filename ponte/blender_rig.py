@@ -249,6 +249,130 @@ def _studio(bpy,scene,doc):
     floor.select_set(False)
 
 
+def _tomada(bpy,scene,doc):
+    from mathutils import Matrix
+    scene.render.engine='CYCLES' if doc.get('motor_blender')=='cycles' else 'BLENDER_EEVEE_NEXT'
+    cam=scene.camera
+    cam.rotation_mode='QUATERNION'
+    prev=None
+    rot=Matrix(((1,0,0),(0,0,-1),(0,1,0)))
+    for n,frame in enumerate(doc.get('camera_frames',()),1):
+        x,y,z=frame['eye']
+        cam.location=(x,-z,y)
+        basis=Matrix(frame['basis']).transposed()
+        q=(rot@basis@Matrix.Diagonal((1,-1,-1))).to_quaternion()
+        if prev is not None:q.make_compatible(prev)
+        prev=q.copy()
+        cam.rotation_quaternion=q
+        cam.data.lens=frame['lente']
+        cam.keyframe_insert(data_path='location',frame=n)
+        cam.keyframe_insert(data_path='rotation_quaternion',frame=n)
+        cam.data.keyframe_insert(data_path='lens',frame=n)
+    if doc.get('ambiente')!='floresta':return
+    rng=np.random.default_rng(doc.get('semente',42))
+    floor=bpy.data.objects['Floor | Y = 0 in Crossing']
+    floor.data.materials[0]=_material(bpy,0x324835)
+    def rigid(ob,passive=False):
+        bpy.ops.object.select_all(action='DESELECT')
+        ob.select_set(True)
+        bpy.context.view_layer.objects.active=ob
+        bpy.ops.rigidbody.object_add()
+        rb=ob.rigid_body
+        rb.type='PASSIVE' if passive else 'ACTIVE'
+        rb.collision_shape='BOX' if passive else 'CONVEX_HULL'
+        rb.restitution=.24
+        rb.friction=.72
+        return rb
+    rigid(floor,True)
+    scene.rigidbody_world.point_cache.frame_end=scene.frame_end
+    scene.rigidbody_world.substeps_per_frame=8
+    # Each point cloud holds a different species. Only the meshes of the prototypes
+    # and the per-tree points are stored in the scene.
+    for species,col in enumerate((0x126455,0x3B7952,0x86A640)):
+        bpy.ops.mesh.primitive_cylinder_add(vertices=9,radius=.24,depth=6,location=(0,0,3))
+        trunk=bpy.context.object
+        trunk.data.materials.append(_material(bpy,0x4C362B))
+        bpy.ops.object.transform_apply(location=True,rotation=False,scale=False)
+        parts=[trunk]
+        for j in range(5):
+            angle=2.4*j
+            bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2,radius=1.0,
+                 location=(.95*math.cos(angle),.95*math.sin(angle),4.5+j*.6))
+            obj=bpy.context.object
+            obj.scale=(1.75,1.55,1.35)
+            obj.data.materials.append(_material(bpy,col if j<3 else 0x68A052))
+            parts.append(obj)
+        bpy.ops.object.select_all(action='DESELECT')
+        for ob in parts:ob.select_set(True)
+        bpy.context.view_layer.objects.active=trunk
+        bpy.ops.object.join()
+        trunk.name='Tree prototype %d'%species
+        trunk.hide_render=True
+        trunk.hide_set(True)
+        coords=[]
+        for i in range(44):
+            a=rng.uniform(0,math.tau)
+            distance=rng.uniform(6.3,27)
+            coords.append((distance*math.cos(a),distance*math.sin(a),0))
+        mesh=bpy.data.meshes.new('Planting points')
+        mesh.from_pydata(coords,[],[])
+        grove=bpy.data.objects.new('Grove %d'%species,mesh)
+        scene.collection.objects.link(grove)
+        mod=grove.modifiers.new('Gusts','NODES')
+        tree=bpy.data.node_groups.new('Canopy %d'%species,'GeometryNodeTree')
+        mod.node_group=tree
+        for direction in ('INPUT','OUTPUT'):
+            tree.interface.new_socket(name='Geometry',in_out=direction,socket_type='NodeSocketGeometry')
+        src=tree.nodes.new('NodeGroupInput')
+        src.location=(-480,200)
+        inst=tree.nodes.new('GeometryNodeInstanceOnPoints')
+        template=tree.nodes.new('GeometryNodeObjectInfo')
+        template.location=(-480,-120)
+        template.inputs['Object'].default_value=trunk
+        dest=tree.nodes.new('NodeGroupOutput')
+        dest.location=(280,0)
+        tree.links.new(src.outputs['Geometry'],inst.inputs['Points'])
+        tree.links.new(template.outputs['Geometry'],inst.inputs['Instance'])
+        tree.links.new(inst.outputs['Instances'],dest.inputs['Geometry'])
+        scale=1.-.085*species
+        inst.inputs['Scale'].default_value=(scale,scale,scale)
+        sway=inst.inputs['Rotation']
+        for n in range(1,scene.frame_end+10,8):
+            t=n/doc['fps']
+            sway.default_value=(0,.005*doc.get('vento',1)*(math.sin(2.5*t+species)+.42*math.sin(6*t)),species)
+            sway.keyframe_insert(data_path='default_value',frame=n)
+    bpy.ops.object.light_add(type='SUN',rotation=(.48,-.6,.3))
+    bpy.context.object.data.energy=2.4
+    bpy.context.object.data.angle=.08
+    # Animate launch and let Bullet resolve the remaining flight and floor contacts.
+    for beat in doc.get('impactos',[]):
+        t=round(beat['segundo']*doc['fps'])+1
+        if t>=scene.frame_end-1:continue
+        x,y,z=beat['ponto']
+        for i in range(3):
+            bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1,radius=float(rng.uniform(.045,.095)),
+                                                   location=(x,-z,max(y,.13)))
+            ob=bpy.context.object
+            ob.name='Impact debris'
+            ob.data.materials.append(_material(bpy,0xA78560))
+            body=rigid(ob)
+            body.mass=.045
+            body.kinematic=True
+            body.keyframe_insert(data_path='kinematic',frame=t+1)
+            ob.hide_render=True
+            ob.keyframe_insert(data_path='hide_render',frame=t-1)
+            ob.hide_render=False
+            ob.keyframe_insert(data_path='hide_render',frame=t)
+            ob.keyframe_insert(data_path='location',frame=t)
+            a=math.tau*i/3
+            v=(1.8+beat.get('intensidade',1))/doc['fps']
+            ob.location=(x+math.cos(a)*v,-z+math.sin(a)*v,max(y,.13)+v*.9)
+            ob.keyframe_insert(data_path='location',frame=t+1)
+            body.kinematic=False
+            body.keyframe_insert(data_path='kinematic',frame=t+2)
+    bpy.ops.object.select_all(action='DESELECT')
+
+
 def criar(raiz):
     import bpy
     from contextlib import ExitStack
@@ -271,6 +395,7 @@ def criar(raiz):
         cena.timeline_markers.new('Beat %d | actor %d'%(i+1,e['ator']+1),
                                   frame=1+round(e['segundo']*doc['fps']))
     _studio(bpy,cena,doc)
+    _tomada(bpy,cena,doc)
     atores = []
     with ExitStack() as stack:
         arquivos = [stack.enter_context((raiz/f'malha-{i}.bin').open('rb')) for i in range(doc['atores'])]
