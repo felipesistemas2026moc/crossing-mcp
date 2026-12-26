@@ -88,7 +88,10 @@ def audio(filme,folder,info,cancel):
     starts,counts,overlap=filme.tempos()
     fps=filme.fps
     total=(starts[-1]+counts[-1])/fps
-    cmd=BASE.copy()
+    amostras=(starts[-1]+counts[-1])*(48000//fps)
+    limite=amostras*4+65536
+    if shutil.disk_usage(folder).free<limite+20*1024**2:raise OSError('Espaço insuficiente para o áudio.')
+    cmd=BASE+['-filter_complex_threads','1']
     filtros=[]
     def faixa(path,ganho,inicio,vel,seg,atraso,entrada_s,saida_s,loop=False):
         if not ganho:
@@ -96,12 +99,12 @@ def audio(filme,folder,info,cancel):
         if seg<=0:
             raise ValueError('Início de áudio fora do trecho exibido.')
         if loop:
-            cmd.extend(['-stream_loop','-1'])
+            cmd.extend(['-stream_loop','-1','-t',str(seg+.1)])
         cmd.extend(entrada(path,inicio))
         af=['aresample=48000','aformat=sample_fmts=fltp:channel_layouts=stereo','asetpts=PTS-STARTPTS']
         if vel!=1:
             af.extend([f'atempo={math.sqrt(vel):.9f}']*2)
-        af.extend([f'atrim=duration={seg:.9f}',f'volume={ganho}'])
+        af.extend([f'atrim=end_sample={round(seg*48000)}','asetpts=N/SR/TB',f'volume={ganho}'])
         if entrada_s:
             af.append(f'afade=t=in:d={entrada_s:.9f}')
         if saida_s:
@@ -133,7 +136,7 @@ def audio(filme,folder,info,cancel):
     if filme.ducking and musica and voz:
         # O compressor recebe o áudio real da fala, incluindo pausas e atraso.
         # Completar a chave com silêncio mantém a trilha depois da última frase.
-        filtros.append(f'{voz}apad,atrim=duration={total:.9f},asplit=2[fala][chave]')
+        filtros.append(f'{voz}apad=whole_len={amostras},atrim=end_sample={amostras},asetpts=N/SR/TB,asplit=2[fala][chave]')
         filtros.append(f'{musica}[chave]sidechaincompress=threshold=0.022:ratio=5:attack=15:'
                        'release=380:knee=4:detection=rms[trilha]')
         fontes[fontes.index(voz)]='[fala]'
@@ -141,14 +144,14 @@ def audio(filme,folder,info,cancel):
     mistura=''.join(fontes)+f'amix=inputs={len(fontes)}:duration=longest:normalize=0'
     if filme.normalizar:
         mistura+=',loudnorm=I=-16:TP=-1.5:LRA=11,aresample=48000'
-    mistura+=f',alimiter=limit=0.94:level=0:latency=1,apad,atrim=duration={total:.9f}'
+    mistura+=f',alimiter=limit=0.94:level=0:latency=1,apad=whole_len={amostras},atrim=end_sample={amostras},asetpts=N/SR/TB'
     if fim:
         mistura+=f',afade=t=in:d={fim},afade=t=out:st={total-fim}:d={fim}'
     filtros.append(mistura+'[som]')
     graph=folder/'audio.txt'
     graph.write_text(';'.join(filtros),encoding='ascii')
     out=folder/'mix.wav'
-    cmd.extend(['-filter_complex_script',str(graph),'-map','[som]','-c:a','pcm_s16le','-ar','48000',str(out)])
+    cmd.extend(['-filter_complex_script',str(graph),'-map','[som]','-c:a','pcm_s16le','-ar','48000','-ac','2','-t',f'{total:.9f}','-fs',str(limite),str(out)])
     if os.name=='nt' and len(subprocess.list2cmdline(cmd))>32000:
         raise ValueError('Excesso de caminhos no áudio, divida o filme em partes.')
     with (folder/'som.log').open('wb') as log:
@@ -156,6 +159,9 @@ def audio(filme,folder,info,cancel):
         result=engine._wait(proc,cancel,max(90,total*2))
     if result:
         raise ValueError('Falha na mistura de áudio. '+(folder/'som.log').read_text('utf8','replace')[-450:])
+    with wave.open(str(out),'rb') as mix:
+        if mix.getnframes()!=amostras or out.stat().st_size>limite:
+            raise ValueError('A mistura de áudio não corresponde ao relógio do filme.')
     return out
 
 

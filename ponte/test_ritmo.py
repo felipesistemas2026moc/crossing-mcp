@@ -52,6 +52,20 @@ class TesteRitmo(unittest.TestCase):
                 self.assertEqual(wav.getnframes(),round(filme.resumo()['quadros']/filme.fps*HZ))
                 return np.frombuffer(wav.readframes(wav.getnframes()),dtype='<i2')[::2]/32768
 
+    def test_teto_de_amostras(self):
+        salvar(self.media/'curta.wav',tom(400,.08))
+        for fps in (24,25,30,50,60):
+            p=f.Filme(nome='Curta',fps=fps,cenas=[dict(fonte='@1',duracao=.7)],
+                      voz='midia/curta.wav',ambiente='midia/curta.wav',normalizar=True)
+            with tempfile.TemporaryDirectory(dir=self.root) as temp:
+                path=midia.audio(p,Path(temp),{},lambda:False)
+                grafo=(Path(temp)/'audio.txt').read_text('ascii')
+                self.assertNotIn('apad,',grafo)
+                n=p.resumo()['quadros']*(48000//fps)
+                self.assertIn('apad=whole_len='+str(n),grafo)
+                self.assertLessEqual(path.stat().st_size,n*4+65536)
+                with wave.open(str(path),'rb') as mix:self.assertEqual(mix.getnframes(),n)
+
     def test_batidas(self):
         for bpm in (90,120,150):
             dados=np.zeros(5*HZ)

@@ -1,6 +1,6 @@
 # Travessia MCP 0.1.0-beta.2
 
-A segunda beta corrige a criação do cache no Windows quando o dono padrão dos arquivos é um grupo. Diretórios e arquivos novos recebem o identificador do usuário atual. As verificações de propriedade e de redirecionamento permanecem ativas. As mídias, os formatos de projeto e a API são iguais aos da primeira beta.
+A segunda beta corrige a criação do cache no Windows quando o dono padrão dos arquivos é um grupo. Diretórios e arquivos novos recebem o identificador do usuário atual. As verificações de propriedade e de redirecionamento permanecem ativas. A mixagem limita o preenchimento ao número exato de amostras e impõe um teto de bytes no WAV temporário. As mídias, os formatos de projeto e a API são iguais aos da primeira beta.
 
 A primeira beta foi a 0.1.0-beta.1. Os números anteriores identificavam etapas internas de desenvolvimento e versões do Studio. Esta linha segue [versionamento semântico](https://semver.org/lang/pt-BR/). O contrato pode mudar durante a beta.
 

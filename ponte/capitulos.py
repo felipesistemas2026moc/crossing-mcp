@@ -340,7 +340,7 @@ def _preparar(plano,origem,destino,doc,n,progress,cancel):
             f'trim=end_frame={n},setpts=N')
         args+=['-vf',vf,'-r',str(fps),'-fps_mode','cfr','-c:v','libx264','-crf','17','-preset','fast',
                '-pix_fmt','yuv420p','-threads','3']
-    som=f'aresample=48000,aformat=channel_layouts=stereo,apad,atrim=end_sample={n*(HZ//fps)},asettb=1/48000,asetpts=N'
+    som=f'aresample=48000,aformat=channel_layouts=stereo,apad=whole_len={n*(HZ//fps)},atrim=end_sample={n*(HZ//fps)},asettb=1/48000,asetpts=N'
     args+=['-af',som,'-c:a','alac','-sample_fmt','s16p',*_mp4(),str(destino)]
     _rodar(args,n/fps,progress,cancel,'preparação do capítulo')
     return bool(meta['audio'])

@@ -306,7 +306,7 @@ def _command(exe, line, audio, path, workers):
             af += ['highpass=f=60', 'loudnorm=I=-16:TP=-1.5:LRA=11']
         volume = number(line.style.get('volume', 1.), 0., 5., 'Volume')
         duration = line.frames / line.fps
-        af += [f'volume={volume}', 'aresample=48000', 'apad', f'atrim=duration={duration:.9f}']
+        af += [f'volume={volume}', 'aresample=48000', f'apad=whole_len={round(duration*48000)}', f'atrim=end_sample={round(duration*48000)}', 'asetpts=N/SR/TB']
         c += ['-map', '1:a:0', '-af', ','.join(af), '-c:a', 'aac', '-ar', '48000', '-b:a', '192k']
     else:
         c += ['-an']
