@@ -82,8 +82,9 @@ def sintetizar(data,cues,vento,semente,floresta,inicio,fim,cancel):
 def montar(output,op,data,cues,inicio,fim,cancel):
     import midia,bloqueio
     audio=sintetizar(data,cues,op['vento'],op.get('semente',42),op['ambiente']=='floresta',inicio,fim,cancel)
-    wav=Path(output).with_suffix('.wav')
-    dst=wav.with_name('mix.mp4')
+    from uuid import uuid4
+    dst=Path(output).with_name('mix-'+uuid4().hex+'.mp4')
+    wav=dst.with_suffix('.wav')
     with wave.open(str(wav),'wb') as file:
         file.setparams((2,2,RATE,0,'NONE','not compressed'))
         file.writeframes(audio.tobytes())

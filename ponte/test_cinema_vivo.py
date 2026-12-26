@@ -44,6 +44,51 @@ class Cinema(unittest.TestCase):
         self.assertTrue(np.allclose(plan['camera'][2]['centro'],hit['ponto']))
         self.assertTrue(all(k['lente']>=10 for k in plan['camera']))
 
+    def test_action_beats(self):
+        demo=studio.coreografar_3d(fps=24,sequencia='emboscada')
+        with patch.object(studio.tarefas,'iniciar',side_effect=lambda k,o:o):
+            defaults=studio.filmar_3d(**demo['filmagem'])
+        self.assertEqual(defaults['elenco'][0]['arma'],'kunai')
+        self.assertEqual(defaults['smear'],.84)
+        src=demo['fonte']
+        data=captura3d.importar(src)
+        self.assertEqual(len(data['quadros']),240)
+        impacts=[e['segundo'] for e in data['eventos'] if e['contato']]
+        np.testing.assert_allclose(impacts,[3.52,7.],atol=.05)
+        cine=studio.planejar_camera_3d(src,'combate')
+        self.assertEqual([p['plano'] for p in cine['planos']],
+                         ['selo','guarda','esquiva','entrada','retomada','ataque','reacao','olhar'])
+        self.assertLess(cine['cortes'][2],impacts[0])
+        self.assertGreater(cine['cortes'][-2],impacts[1])
+        self.assertTrue(all(abs(t*24-round(t*24))<1.e-6 for t in cine['cortes']))
+        self.assertRaises(ValueError,studio.filmar_3d,src,smear=1.1)
+        for row in data['quadros']:
+            for p in row:
+                for side in ('_l','_r'):
+                    self.assertAlmostEqual(np.linalg.norm(np.subtract(p['wrist'+side],p['elbow'+side])),.295,places=4)
+        with patch.object(studio.tarefas,'iniciar',side_effect=lambda k,o:o):
+            op=studio.filmar_3d(src,direcao='combate',ambiente='estudio',resolucao='rascunho',
+                  elenco=[dict(nome='A',arma='kunai',cabelo='longo'),dict(nome='B',traje='manto')],
+                  inicio=72,fim=85)
+        result=studio.executar('filmagem3d',op,lambda *a:None,lambda:False)
+        self.assertGreater(result['quadros_smear'],0)
+        self.assertLess(result['quadros_smear'],13)
+
+    def test_motion_streaks(self):
+        import batidas3d,objetiva3d
+        cam=objetiva3d.Camera(320,180,np.array([0.,1.,0.]),4.,0.,0.,0.,37)
+        body={k:np.array([0.,1.,0.]) for k in captura3d.JUNTAS}
+        pose=dict(body,wrist_r=np.array([.33,1.,0.]))
+        def draw(prev,force=1.,depth=None):
+            img=np.full((180,320,3),8,np.uint8)
+            img[:,175:190]=150
+            return batidas3d.rastro(img,cam,prev,[pose],24,force,depth)
+        self.assertEqual(draw(None),0)
+        self.assertEqual(draw([pose]),0)
+        self.assertEqual(draw([body],0),0)
+        self.assertEqual(draw([body]),1)
+        self.assertEqual(draw([body],depth=np.ones((360,640),np.float32)),0)
+
     def test_replay(self):
         src=studio.coreografar_3d(fps=12,sequencia='contragolpe')['fonte']
         data=captura3d.importar(src)

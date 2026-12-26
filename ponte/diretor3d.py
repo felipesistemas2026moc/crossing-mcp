@@ -51,6 +51,10 @@ def dirigir(data,modo,extras=()):
     frames=data['quadros']
     fps=data['fps']
     dur=len(frames)/fps
+    if (modo=='combate' and len(frames[0])==2 and fps>=12 and dur==10 and
+            any(e.get('encenacao')=='emboscada' for e in data['eventos'])):
+        import batidas3d
+        return batidas3d.planos(data)
     ev=sorted([*data['eventos'],*extras],key=lambda e:e['segundo'])
     # Defer the cut until the anticipation, never cut on the contact frame.
     shots=[(0.,None)]

@@ -65,7 +65,7 @@ class Perfil(f.Dados):
     porte:float=Field(default=1.,ge=.82,le=1.20,description='Largura relativa do tronco e dos braços.')
     traje:Literal['faixa','manto','armadura']='faixa'
     cabelo:Literal['curto','tranca','coque','longo']='curto'
-    arma:Literal['nenhuma','espada','bastao','adagas']='nenhuma'
+    arma:Literal['nenhuma','espada','bastao','adagas','kunai']='nenhuma'
     acessorio:Literal['nenhum','viseira','mascara','brincos']='nenhum'
     temperamento:Literal['focado','sereno','feroz','audaz']='focado'
     estilo:Literal['versatil','defensivo','ofensivo','agil']='versatil'

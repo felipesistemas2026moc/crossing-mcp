@@ -2,6 +2,22 @@
 
 The connected AI directs the action. Crossing computes 3D poses, animates two original characters, renders an MP4 and measures movement independently of camera motion. The CPU renderer runs with the basic install. You can use it even if the neural workflows are unavailable.
 
+## Ten-second action study
+
+Call `coreografar_3d` with `{"sequencia":"emboscada","fps":24}`. Forward its `filmagem` object as the arguments to `filmar_3d`. Use the returned task ID to poll `tarefa`. The suggested settings include two original performers, a kunai, moving hair and cloth, a forest and stereo cues. Edit the cast or replace the camera to explore variations. To reuse a saved cast, remove `elenco` before supplying `ficha`.
+
+| Time in seconds | Action and coverage |
+| --- | --- |
+| 0–1.46 | Raise both hands and form a seal. |
+| 1.46–2.96 | Widen the stance and prepare the blade. |
+| 2.96–3.46 | Dip and turn the shoulders. |
+| 3.46–4.71 | Reveal the attacker and catch the first strike. |
+| 4.71–6.63 | Recover and load the counter. |
+| 6.63–8.08 | Strike, widen on the reaction and hold the landing. |
+| 8.08–10 | Finish on the lead performer's gaze. |
+
+`direcao="combate"` recognizes this ten-second take. The camera snaps cuts to whole frames. `smear` controls tapered motion streaks on fast wrists and ankles for any 3D take. Set a strength from 0 to 1. It defaults to 0.84 in this study and zero elsewhere. Both poses use a common camera to exclude movement from panning. A cut clears the streak. Check `quadros_smear` for the number of affected frames. These screen effects appear in native renders. The exported Blender scene retains the animated poses.
+
 ## First take
 
 Ask your MCP client to call `coreografar_3d` with `{"fps":30}`. The default rehearsal has seven actions and lasts six seconds. Each event records the intended peak (`apice`), the time of contact or closest approach (`segundo`), a 3D point in metres and a `contato` flag. Align sound effects with confirmed contacts. Use the returned `fonte` as `poses` in later calls.
@@ -84,6 +100,8 @@ Start with `filmar_3d` using only `poses`. This gives a locked, full-stage shot 
 - `estilizar_video` can attempt an installed graph despite a low memory estimate. Set `experimentar=false` for conservative scheduling. Missing weights and nodes still require operator setup. No model downloads run automatically.
 
 ## Português
+
+Para testar a cena de dez segundos, chame `coreografar_3d` com `{"sequencia":"emboscada","fps":24}`. Passe o objeto `filmagem` retornado como argumentos de `filmar_3d` e acompanhe com `tarefa`. A cena inclui selo, postura com kunai, esquiva, bloqueio, contra-ataque, queda e close. Ajuste `smear` de 0 a 1 em qualquer filmagem 3D para acentuar pulsos e tornozelos em alta velocidade. `quadros_smear` conta os quadros afetados. O efeito é interrompido nos cortes.
 
 Use `sequencia="contragolpe"` ou `"perseguicao"` para o primeiro ensaio. Combine tomadas compatíveis com `combinar_movimentos_3d` e salve o figurino de cada ator em `salvar_elenco_3d`. Em `filmar_3d`, use `ambiente="floresta"`, `direcao="combate"` e `som_ambiente=true` para destacar os contatos e as reações. O modo `cinema` varia os planos. O modo `orbita` permite examinar a encenação. Reutilize a mesma semente para comparar resultados. A distribuição por cortes requer instâncias autorizadas de ComfyUI. RIFE precisa de um modelo ONNX compatível fornecido pelo operador.
 

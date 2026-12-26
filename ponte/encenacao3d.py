@@ -70,11 +70,22 @@ def _save(data):
                 captura=data.get('captura'),proxima_ferramenta='filmar_3d')
 
 
-def coreografar_3d(golpes:list[Golpe]|None=None,fps:int=30,sequencia:Literal['perseguicao','contragolpe']|None=None)->dict:
-    """Cria uma luta 3D em metros, sem câmera. Escolha sequencia ou até 24 golpes com centro x/z, rumo em graus e altura do apoio em metros. Reserve 0,55 s entre ápices, 0,8 s em acrobacias e 1,2 s em corrida. Sem parâmetros usa o estudo de 6 s. Use fonte em filmar_3d."""
+def coreografar_3d(golpes:list[Golpe]|None=None,fps:int=30,sequencia:Literal['perseguicao','contragolpe','emboscada']|None=None)->dict:
+    """Cria uma luta 3D em metros, sem câmera. Use sequencia emboscada para 10 s com selo, esquiva e contra-ataque. Envie filmagem a filmar_3d para usar elenco, som e câmera sugeridos. Para outra sequência, use até 24 golpes com centro x/z, rumo em graus e altura do apoio em metros. Reserve 0,55 s entre ápices, 0,8 s em acrobacias e 1,2 s em corrida. Sem parâmetros usa o estudo de 6 s. Use fonte em filmar_3d."""
     import luta3d
     if sequencia is not None:
         if golpes is not None:raise ValueError('Use golpes ou sequencia.')
+        if sequencia=='emboscada':
+            import batidas3d
+            out=_save(batidas3d.criar(fps))
+            out['filmagem']=dict(poses=out['fonte'],ambiente='floresta',direcao='combate',
+                                resolucao='hd',semente=2026,vento=1.35,som_ambiente=True,impacto=.72,smear=.84,
+                                elenco=[dict(nome='Nami',traje='armadura',cabelo='longo',
+                                    acessorio='mascara',arma='kunai',paleta=dict(base='#1c2d4a',luz='#356475',
+                                    tecido='#c43825',detalhe='#ffcd7b',cabelo='#e2edf0')),
+                                    dict(nome='Kael',traje='manto',cabelo='coque',temperamento='feroz',
+                                    paleta=dict(base='#26172c',luz='#53263d',tecido='#73233c',detalhe='#ffc376',cabelo='#18102b'))])
+            return out
         golpes=[Golpe(**g) for g in diretor3d.ensaio(sequencia)]
     return _save(luta3d.criar(fps,golpes))
 
@@ -165,13 +176,14 @@ def filmar_3d(poses:f.Arquivo,camera:list[Plano]|None=None,expressoes:list[Expre
               vento:float=1.,resolucao:f.Resolucao='hd',amostras:Literal[1,2,3,4]=1,
               inicio:int=0,fim:int|None=None,direcao:Literal['manual','cinema','orbita','combate']='manual',
               elenco:list[Perfil]|None=None,ficha:f.Arquivo|None=None,tecnicas:list[Ativacao]|None=None,
-              semente:int=42,som_ambiente:bool=False,impacto:f.Ponto=0.)->dict:
-    """Renderiza um MP4 de corpos 3D com tecido, cabelo e rosto. Use ambiente floresta, direcao combate para recortar impactos ou cinema para alternar planos, som_ambiente=true e impacto=0.5 para ação. Ficha persistente ou elenco, técnicas por segundo. Manual sem câmera é ensaio fixo. amostras multiplica cada dimensão antes da redução. inicio e fim exclusivo são quadros. Consulte tarefa."""
+              semente:int=42,som_ambiente:bool=False,impacto:f.Ponto=0.,smear:f.Ponto|None=None)->dict:
+    """Renderiza um MP4 de corpos 3D com tecido, cabelo e rosto. Use ambiente floresta, direcao combate para recortar impactos ou cinema para alternar planos, som_ambiente=true e impacto=0.5 para ação. Ficha persistente ou elenco, técnicas por segundo. smear de 0 a 1 estende membros velozes, automático na emboscada. Manual sem câmera é ensaio fixo. amostras multiplica cada dimensão antes da redução. inicio e fim exclusivo são quadros. Consulte tarefa."""
     config=_prepare(poses,expressoes,vento)
     if len(objetos or [])>24:raise ValueError('Use até 24 objetos.')
     _direcao(config,direcao,camera,elenco,ficha,tecnicas,semente)
     keys=config['camera'] or [Plano().model_dump()]
-    config.update(som_ambiente=som_ambiente,impacto=impacto)
+    if smear is not None and not 0<=smear<=1:raise ValueError('smear deve ficar entre 0 e 1.')
+    config.update(som_ambiente=som_ambiente,impacto=impacto,smear=smear)
     items=[Objeto.model_validate(v).model_dump() for v in objetos or []]
     if any(max(map(abs,item['centro']))>4 or max(map(abs,item['velocidade']))>25 for item in items):
         raise ValueError('Posicione os objetos até 4 m da origem, com velocidade de até 25 m/s por eixo.')
@@ -222,6 +234,13 @@ def _render(op,data,progress,cancel):
     else:world=palco3d.Stage(op['ambiente'])
     props=palco3d.Props(op['objetos'])
     ss=op['amostras']
+    import batidas3d
+    strength=op.get('smear')
+    ambush=any(e.get('encenacao')=='emboscada' for e in eventos)
+    if strength is None:strength=.84 if ambush else 0.
+    previous=None
+    accents=0
+    edits={round(k['segundo']*rate) for k in op['camera'] if k['corte']}
     visible=np.zeros(len(models),dtype=int)
     with tempfile.TemporaryDirectory(prefix='crossing-3d-') as folder, ExitStack() as stack:
         # The Windows runner may return a short name for its own TEMP prefix.
@@ -236,10 +255,18 @@ def _render(op,data,progress,cancel):
             meshes=[m.mesh(actors[i],t,1/rate,eventos,op['expressoes'],op['vento']) for i,m in enumerate(models)]
             items=props.step(actors,1/rate,t)
             if items is not None:meshes.append(items)
-            if n<start:continue
+            if n<start:
+                previous=actors
+                continue
             cam=diretor3d.camera_real(w*ss,h*ss,t,actors,op['camera'],eventos,op.get('impacto',0))
             controle.malhas(meshes)
             img,seen=objetiva3d.compose(cam,meshes,world,t,actors,props,eventos,ss,cancel)
+            if strength and n not in edits:
+                hits=batidas3d.rastro(img,cam,previous,actors,rate,strength,getattr(world,'depth',None))
+                accents+=int(hits>0)
+            previous=actors
+            if ambush:
+                batidas3d.choque(img,cam,getattr(world,'depth',None),eventos,t,op.get('impacto',0))
             show.pintar(img,cam,t,actors,op['expressoes'],profundidade=getattr(world,'depth',None))
             controle.quadro(cam,seen,img)
             visible+=seen
@@ -251,11 +278,12 @@ def _render(op,data,progress,cancel):
         progress(.99,'Conferindo atores, enquadramento e amostras do MP4')
         if op.get('som_ambiente'):
             import paisagem_sonora3d
-            output=paisagem_sonora3d.montar(output,op,data,show.cues,start,end,cancel)
+            cues=show.cues+(batidas3d.sons() if ambush and rate*10==count else [])
+            output=paisagem_sonora3d.montar(output,op,data,cues,start,end,cancel)
         relatorio=controle.finalizar(output,cortes)
         if cancel():raise InterruptedError()
         fonte=midia.publicar(output,f.pasta('exportados')/('cena3d-'+f.uid()+'.mp4'))
-    return dict(fonte=fonte,poses=op['poses'],quadros=end-start,fps=rate,duracao=(end-start)/rate,
+    return dict(fonte=fonte,poses=op['poses'],quadros=end-start,quadros_smear=accents,fps=rate,duracao=(end-start)/rate,
                 dimensoes=[w,h],quadros_visiveis=visible.tolist(),colisoes_objetos=props.hits,ambiente=op['ambiente'],
                 cortes=cortes,controle_visual=relatorio,planos=op.get('planos',[]),tecnicas=show.cues,
                 som_ambiente=op.get('som_ambiente',False),semente=op.get('semente',42))

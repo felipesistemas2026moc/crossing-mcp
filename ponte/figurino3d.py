@@ -136,7 +136,7 @@ def weapon_frame(p,weapon,post='_r'):
     fore=unit(p['wrist'+post]-p['elbow'+post],front)
     hand=p['wrist'+post]+.052*fore
     axis=unit(.91*fore+.56*front+.43*UP,front)
-    radius={'espada':.93,'adagas':.36,'bastao':.83}[weapon]
+    radius={'espada':.93,'adagas':.36,'bastao':.83,'kunai':.316}[weapon]
     if weapon=='bastao':
         # Keep the staff clear of the ground even in a crouching guard.
         axis=unit(front*.56+fore*.59+UP,UP)
@@ -157,6 +157,19 @@ def _weapon(m,p,weapon,post,trim,ink,cloth):
         for direction in (d,-d):
             m.rod(grip+.61*direction,grip+.83*direction,[.023,.034,.025],trim,10)
             m.rod(grip+.66*direction,grip+.74*direction,.033,cloth)
+        return
+    if weapon=='kunai':
+        # Faceted short blade, wrapped grip and a hollow pommel ring.
+        m.rod(grip-.109*d,grip+.092*d,.015,ink)
+        for j in range(7):
+            u=grip+(.023*j-.081)*d
+            m.rod(u,u+.008*d,.016,cloth)
+        circle=grip-.133*d
+        verts=[circle+.029*(cos(i*pi/6)*d+sin(i*pi/6)*side) for i in range(13)]
+        for a,b in zip(verts,verts[1:]):m.rod(a,b,.0055,ink,5,normal)
+        m.loft([grip+.087*d,grip+.127*d,end],[(.013,.011),(.049,.019),(.0001,.0001)],
+               side,normal,0x526079,4)
+        m.rod(grip+.127*d+.017*normal,end,[.004,.0001],0xd8e4eb,5)
         return
     guard=grip+.083*d
     m.rod(grip-.112*d,guard,.021,ink)
@@ -201,6 +214,10 @@ class Actor:
         side=unit(p['shoulder_l']-p['shoulder_r'],Z)
         front=unit(cross(side,up),X)
         side=unit(cross(up,front),side)
+        seal=0.
+        if any(e.get('encenacao')=='emboscada' and e.get('selo_ator')==idx for e in events):
+            seal=max(0.,min(1.,(t-.08)/.38,(1.46-t)/.36))
+            seal=seal*seal*(3.-2.*seal)
         # Rounded rib cage tapering through the waist into the hips.
         spine=chest-pelvis
         m.loft([pelvis-.095*up,pelvis,pelvis+.23*spine,pelvis+.55*spine,
@@ -260,8 +277,13 @@ class Actor:
             for digit in range(4):
                 root=palm+.035*d+.021*(digit-1.5)*a
                 bend=root+.026*d+.019*b
+                tip=bend-.032*d+.015*b
+                if seal and digit in (1,2):
+                    guide=up if sign==1 else side
+                    bend=(1-seal)*bend+seal*(root+.044*guide)
+                    tip=(1-seal)*tip+seal*(root+.086*guide)
                 m.rod(root,bend,[.014,.012],skin,6)
-                m.rod(bend,bend-.032*d+.015*b,[.012,.009],skin,6)
+                m.rod(bend,tip,[.012,.009],skin,6)
             m.rod(palm-.039*a,palm+.014*a+.039*b+.025*d,[.021,.013],skin)
             if profile and (profile.arma=='adagas' or profile.arma!='nenhuma' and post=='_r'):
                 _weapon(m,p,profile.arma,post,trim,ink,cloth)
@@ -360,13 +382,25 @@ class Actor:
             m.rod(point(.014*j,-.073,.098),point(.032*j,-.073+.011*e['sorriso'],.091),.0018,0x4e2031,6)
         if accessory=='mascara':
             m.loft([point(0,y,z) for y,z in [(-.126,.043),(-.094,.034),(-.042,.021),(-.03,.018)]],
-                   [(.027,.029),(.073,.082),(.091,.106),(.092,.104)],a,face,base,18)
+                   [(.027,.029),(.073,.082),(.096,.111),(.096,.111)],a,face,base,24)
             for j in (-1,1):
                 m.rod(point(0,-.095,.117),point(.076*j,-.048,.084),.0035,trim,6)
         elif accessory=='viseira':
             m.loft([head-.025*b,head+.011*b],[ (.097,.104),(.099,.107)],a,face,ink,18)
             m.rod(point(-.066,-.009,.097),point(.066,-.009,.097),[.003,.009,.003],trim)
-        m.oval(point(0,.042,-.023),(.111,.118,.116),hair,16,basis)
+        m.oval(point(0,.047,-.026),(.111,.118,.116),hair,20,basis)
+        # Keep the hairline above the eyebrows while covering the high forehead.
+        m.loft([point(0,.048,-.013),point(0,.09,-.014),point(0,.126,-.017),point(0,.15,-.025)],
+               [(.103,.113),(.097,.11),(.081,.09),(.056,.069)],a,face,hair,24)
+        if style in ('coque','longo'):
+            for sign in (-1,1):
+                sway=.012*sin(t*5+idx)*wind
+                for strand in range(3):
+                    x=sign*(.071+.012*strand)
+                    root=point(x*.79,.115,.045-strand*.025)
+                    mid=point(x,.052,.078-strand*.026)
+                    tip=point(x*.93,-.029-.02*strand,.062-strand*.023+sway)
+                    m.loft([root,mid,tip],[(.019,.03),(.015,.017),(.0006,.001)],a,face,hair,7)
         for i in range(17 if style in ('curto','tranca') else 0):
             phi=i*2*pi/17
             radial=a*cos(phi)+face*sin(phi)
