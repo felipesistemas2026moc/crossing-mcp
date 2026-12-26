@@ -40,10 +40,16 @@ class Direcao(unittest.TestCase):
         self.assertTrue(c.avaliar(arquivos=['../mal.mp4'],env=self.env)['arquivos_invalidos'])
     def test_gpu(self):
         self.hw['gpus']=[dict(fabricante='NVIDIA',id=0,vram_mib=16384,driver='580.11',arquitetura='8.6')]
-        with patch.object(a.sys,'version_info',(3,12)):
+        # Simule também o volume de instalação. O host do teste pode ter outro disco.
+        from types import SimpleNamespace
+        disco=SimpleNamespace(free=90000*a.MIB)
+        with patch.object(a.sys,'version_info',(3,12)),patch.object(a.shutil,'disk_usage',return_value=disco):
             self.env['automatico']=a.diagnostico(self.hw)
             self.assertTrue(self.env['automatico']['apto'])
             self.assertEqual(c.avaliar(tipo='video_ia',env=self.env)['estado'],'condicional')
+            disco.free=6000*a.MIB
+            self.assertFalse(a.diagnostico(self.hw)['apto'])
+            disco.free=90000*a.MIB
             self.hw['disco_livre_mib']=12000
             self.assertFalse(a.diagnostico(self.hw)['apto'])
         self.env['wan']['disponivel']=True
