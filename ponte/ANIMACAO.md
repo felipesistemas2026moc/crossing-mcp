@@ -1,5 +1,15 @@
 # Direção de anime e desenho em camadas
 
+## Movimento
+
+1. Peça à IA que consulte `avaliar_trabalho` e `recursos_acao`. Confira o que falta antes de enfileirar. A IA conectada escolhe a direção e os arquivos. A instalação de pesos e serviços fica com o operador.
+2. Experimente `criar_duelo` com `{"direcao":{"estilo":"cinema","hitstop":3},"resolucao":"rascunho"}`. Use `previa` antes de exportar. Omitir `direcao` mantém a câmera anterior. Compare [Confronto](https://felipesistemas2026moc.github.io/crossing-mcp/#confronto) com [a montagem anterior](https://felipesistemas2026moc.github.io/crossing-mcp/#duelo). A pose pode parar por até quatro quadros de referência a 60 fps enquanto partículas e câmera se movem.
+3. Para escolher os cortes, passe `tomadas` dentro de `direcao`. Por exemplo, `[{"segundo":0},{"segundo":0.7,"alvo":"olhar_hana","corte":true},{"segundo":1.2,"alvo":"geral","corte":true}]`. Ajuste `escala`, `x`, `y`, `inclinacao` e `giro`. Troque `passe` entre `fundo`, `hana`, `vesper`, `atores`, `mascara`, `efeitos` e `final`. Os MP4 de passes usam fundos sólidos. Para um guia de articulações, use a etapa seguinte.
+4. Comece com `poses_duelo` ou [importe ou capture um trecho](CAPTURA.md). Examine a cobertura e confira quem é quem. Use `montar_poses` com `{"trechos":[{"poses":"gerados/ARQUIVO.json","inicio":0,"fim":1.5},{"poses":"gerados/ARQUIVO.json","inicio":1.5,"fim":3,"velocidade":1.25,"fusao":0.1}]}`. Substitua os caminhos pelas fontes reais. Teste `animar_poses` com `passe` igual a `esqueleto` e depois `final`. O corpo é redesenhado com as proporções do elenco. Objetos e expressões não são reconstruídos pelo esqueleto.
+5. Para [estudar volume e gerar mapas](BLOQUEIO.md), use `planejar_3d` com um intervalo curto. Ative `comparar` para ver [os quatro passes](https://felipesistemas2026moc.github.io/crossing-mcp/#passes) sincronizados. A profundidade é estimada. Na API autenticada, baixe os JSON, ZIP e BLEND em `GET /v1/artefatos/gerados/NOME` e os vídeos em `GET /v1/videos/gerados/NOME`. Use os nomes retornados, sem repetir a pasta. O envio por `importar_midia` aceita `tipo` igual a `video` ou `poses`. O vídeo guia é normalizado sem som.
+6. Se o diagnóstico liberar o fluxo, consulte [as entradas do ComfyUI](NEURAL.md) e use `estilizar_video`. Confira mãos, contornos, continuidade e identidade antes de aumentar a duração. Acompanhe as tarefas com `tarefa`. Sem GPU, continue com os desenhos ou monte clipes prontos.
+7. Use `finalizar_movimento` em MP4 de até 30 s com taxa constante e a lista de segundos `preservar` nos cortes e contatos. Confira `revisar_fluidez` e veja a imagem em velocidade normal. A interpolação pode deformar linhas cruzadas e a verificação de cadência não mede a qualidade artística.
+
 ## Eclipse
 
 [Ver o duelo](https://felipesistemas2026moc.github.io/crossing-mcp/#duelo) · [Panorama original](../exemplos/eclipse.png)

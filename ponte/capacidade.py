@@ -5,8 +5,12 @@ from typing import Literal
 import filme as f
 
 Tipo=Literal['automatico','montagem','anime','animacao_3d','video_ia','filme_narrado','narracao','transcricao',
-             'ritmo','revisao','distribuido','studio','continuidade','mixagem','ideia','arte','preferencias','desempenho','consulta_ia']
+             'captura','bloqueio','guiado','fluidez','ritmo','revisao','distribuido','studio','continuidade','mixagem','ideia','arte','preferencias','desempenho','consulta_ia']
 GUIA={
+ 'captura':('recursos_acao → capturar_movimento ou importar_poses → montar_poses → animar_poses','DWPose rastreia um ou dois corpos em vídeo. Para dados existentes use JSON OpenPose. Confira confiança, membros ocultos e identidade.'),
+ 'bloqueio':('poses_duelo ou importar_poses → planejar_3d → tarefa','Projeção articulada com volume e quatro câmeras. A posição em profundidade é estimada. A cena .blend requer Blender.'),
+ 'guiado':('recursos_acao → animar_poses ou planejar_3d → estilizar_video → tarefa','Escolha um fluxo disponível e forneça somente suas entradas. Compare as saídas com os guias antes da montagem.'),
+ 'fluidez':('revisar_fluidez → finalizar_movimento → revisar_fluidez','Prefira movimento calculado na taxa final. Para conversões de clipes curtos, proteja cortes e pausas intencionais em preservar.'),
  'ideia':('modelos_ia → produzir_ideia → tarefa → previa','Declare o resultado desejado. Com material use montagem. Para espaço use 3D nativo. Sem fontes de outro tema, grafismo faz cartazes narrados. Para cenas inéditas realistas avalie video_ia. Nunca substitua uma técnica pedida.'),
  'arte':('revisar_arte → tarefa → previa','Peça análise de quadros com visão. Especifique identidade, objetos e cenário. Confira as mudanças propostas antes de aprovar.'),
  'preferencias':('preferencias → produzir_ideia','Registre aprovação somente a pedido do responsável e indique a coleção em produções posteriores.'),
@@ -105,6 +109,10 @@ def tipos(texto):
      ('arte',r'artistica|visual.*cena|continuidade visual'),('preferencias',r'preferencia|aprovacao|aprender'),
      ('desempenho',r'desempenho|benchmark|medir servidor'),('consulta_ia',r'consultar (modelo|ia)'),
      ('video_ia',r'\bwan\b|fotorreal|hiper.?real|texto (para|em) video|video (realista|neural|por ia)|ger(ar|e|acao).{0,40}(do zero|realist|sem (foto|imagem)|com ia|a partir de texto)|text.to.video|image.to.video|runway'),
+     ('captura',r'dwpose|openpose|captur\w* (de |o )?movimento|mocap|motion capture|extrair pose'),
+     ('bloqueio',r'\bblender\b|blockout|pre.?visualizacao 3d|mapa de profundidade|bloqueio 3d'),
+     ('guiado',r'\bvace\b|wan[ -]?animate|controlnet|cameractrl|toon.?crafter|\blora\b|estilizar video'),
+     ('fluidez',r'interpolacao|fluxo optico|optical flow|fluidez|hitstop|smear'),
      ('anime',r'\banime\b|animacao 2d|desenho animado|sprite|manga animado|duelo|luta|combate|sword fight|anime battle'),
      ('animacao_3d',r'\b3d\b|planeta|galaxia|espaco sideral|universo|orbita'),
      ('filme_narrado',r'(filme|video|fotos?|imagens?|documentario).*(narra|voz|locu)|narra.*(foto|imagem|video)'),
@@ -114,7 +122,9 @@ def tipos(texto):
      ('studio',r'studio|\.zip'),('continuidade',r'estilo|continuidade|identidade visual'),
      ('mixagem',r'mixag|mixar|trilha|efeito sonoro|musica|som ambiente|sonoplastia|soundtrack|sound effect'),
      ('montagem',r'montagem|corte|transic|edi(cao|t)|junt|export')]
-    return [k for k,p in regras if re.search(p,t)] or ['montagem']
+    nomes=[k for k,p in regras if re.search(p,t)]
+    if 'guiado' in nomes and 'video_ia' in nomes:nomes.remove('video_ia')
+    return nomes or ['montagem']
 
 def espaco(hw,duracao,resolucao,fps):
     w,h=f.PRESETS[resolucao]
@@ -134,14 +144,20 @@ def avaliar(pedido='',tipo='automatico',duracao=10,resolucao='fullhd',fps=24,arq
     alvos=tipos(pedido) if tipo=='automatico' else [tipo]
     if tipo=='automatico' and re.search(r'\b(feminina|helena|narradora)\b',pedido,re.I) and 'narracao' not in alvos:
         alvos.append('narracao')
-    env=env or ambiente()
+    if env is None:
+        env=ambiente()
+        if set(alvos).intersection(('captura','guiado','bloqueio')):
+            import captura,bloqueio,neural
+            if 'captura' in alvos:env['captura']=captura.diagnostico()
+            if 'bloqueio' in alvos:env['bloqueio']=bloqueio.diagnostico()
+            if 'guiado' in alvos:env['guiado']=neural.diagnostico()
     hw=env['hardware']
     carga=espaco(hw,duracao,resolucao,fps)
     invalidos=[]
     ext=[]
     for nome in fontes:
-        if nome in ('@aneis','@mundo','@voo','@vale','@acao','@duelo','@apresentador','@anime'):continue
-        try:ext.append(f.recurso(nome,f.FOTOS+f.VIDEOS+f.AUDIOS+('.srt','.zip')).suffix.lower())
+        if nome in ('@aneis','@mundo','@voo','@vale','@acao','@duelo','@mocap','@apresentador','@anime'):continue
+        try:ext.append(f.recurso(nome,f.FOTOS+f.VIDEOS+f.AUDIOS+('.srt','.zip','.json')).suffix.lower())
         except ValueError:invalidos.append(nome[:220])
     etapas=[]
     for chave in alvos:
@@ -177,6 +193,27 @@ def avaliar(pedido='',tipo='automatico',duracao=10,resolucao='fullhd',fps=24,arq
         if chave=='ideia' and not env['whisper']:cond.append('Forneça audio_narracao e legendas_prontas ou instale Whisper.')
         if chave=='filme_narrado' and externa and not env['whisper'] and '.srt' not in ext:cond.append('Inclua legendas_prontas.')
         if (chave=='transcricao' or (chave=='filme_narrado' and not externa)) and not env['whisper']:bloqueios.append('Whisper indisponível.')
+        if chave=='captura':
+            if '.json' not in ext:
+                if not env.get('captura',{}).get('disponivel'):bloqueios.append('Instale o perfil movimento para extrair poses ou forneça JSON OpenPose.')
+                if not set(ext).intersection(('.mov','.mp4')):cond.append('Forneça MP4 ou MOV autorizado.')
+                if duracao>30:cond.append('Separe o vídeo em trechos de até 30 s.')
+        if chave=='bloqueio':
+            if 'blender' in pedido.lower() and not env.get('bloqueio',{}).get('blender'):
+                bloqueios.append('Configure CROSSING_BLENDER com o executável do Blender para gerar .blend.')
+            if '.json' not in ext:cond.append('Escolha poses_duelo, capturar_movimento ou importar_poses.')
+        if chave=='guiado':
+            cat=env.get('guiado',{})
+            consulta=re.sub('[^a-z0-9]','',pedido.lower())
+            famil=[x for x in ('wananimate','vace','tooncrafter','controlnet','cameractrl') if x in consulta]
+            fluxos=[x for x in cat.get('fluxos',[]) if not famil or any(g in x['modelo'].replace('-','') for g in famil)]
+            if not any(x['disponivel'] for x in fluxos):bloqueios.append('Fluxo neural indisponível. Consulte a GPU, os nós e os pesos em recursos_acao.')
+            for familia in famil:
+                if not any(x['disponivel'] and familia in x['modelo'].replace('-','') for x in fluxos):
+                    bloqueios.append('Família indisponível — '+familia)
+            if 'lora' in consulta and not any(l['disponivel'] for l in cat.get('loras',[])):bloqueios.append('Sem LoRA autorizada e disponível.')
+            cond.append('Confira a entrada, o número de quadros e a resolução específicos do fluxo.')
+        if chave=='fluidez' and not set(ext).intersection(f.VIDEOS):cond.append('Forneça o vídeo pronto para a revisão ou use hitstop no duelo.')
         if chave=='video_ia':
             if not env['wan']['disponivel']:
                 if env['automatico']['apto']:cond.append(env['automatico']['proximo_passo'])
@@ -186,7 +223,7 @@ def avaliar(pedido='',tipo='automatico',duracao=10,resolucao='fullhd',fps=24,arq
             if resolucao in ('fullhd','4k') or fps!=24:cond.append('A resolução ou os fps de entrega excedem o formato nativo. Confirme conversão.')
             if bloqueios:dica+=' Ofereça montagem com fotos, clipes existentes ou os cenários espaciais nativos. Aguarde a escolha.'
         if chave=='distribuido' and not env['colaborador']:cond.append('Nenhum colaborador conectado. O Linux pode processar sozinho.')
-        if chave=='animacao_3d' and not re.search('mundo|planet|espaço|estrel|universo|aneis|anéis|voo|órbita|galáxia|montanha|vale|lago',pedido,re.I):
+        if chave=='animacao_3d' and 'bloqueio' not in alvos and not re.search('mundo|planet|espaço|estrel|universo|aneis|anéis|voo|órbita|galáxia|montanha|vale|lago',pedido,re.I):
             cond.append('Verifique o tema. O 3D nativo oferece espaço e paisagem de montanha com lago.')
         precisa={'transcricao':(f.AUDIOS+f.VIDEOS,'áudio ou vídeo com som'),'filme_narrado':(f.FOTOS,'fotos e roteiro'),
                  'studio':(('.zip',),'ZIP do Studio 14'),'ritmo':(f.AUDIOS,'trilha musical')}

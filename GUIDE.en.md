@@ -1,8 +1,17 @@
 # Crossing MCP · English field guide
 
-**0.1.0-beta.4** · [Get started](README.en.md) · [Example projects](exemplos/planos.json) · [Release](https://github.com/felipesistemas2026moc/crossing-mcp/releases/tag/v0.1.0-beta.4)
+**0.1.0-beta.5** · [Get started](README.en.md) · [Example projects](exemplos/planos.json) · [Release](https://github.com/felipesistemas2026moc/crossing-mcp/releases/tag/v0.1.0-beta.5)
 
 You can direct Crossing in English. Keep the Portuguese tool names, field names and option values exactly as written. Your titles, dialogue and captions can be in English.
+
+## Choreography
+
+1. Ask the client to call `avaliar_trabalho` and `recursos_acao`. Check the missing requirements on this machine. Keep direction and approval in the connected client. No job installs a model or starts ComfyUI.
+2. Try `criar_duelo` with `{"direcao":{"estilo":"cinema","hitstop":3},"resolucao":"rascunho"}` and inspect `previa`. Compare [Clash](https://felipesistemas2026moc.github.io/crossing-mcp/#confronto) with the earlier cut. Omitting `direcao` preserves the earlier camera. Set `direcao.tomadas` to `[{"segundo":0},{"segundo":0.7,"alvo":"olhar_hana","corte":true},{"segundo":1.2,"alvo":"geral","corte":true}]` to insert an eye close-up. Use `direcao.passe` to isolate the background, actors, masks or effects on solid backgrounds.
+3. Get a skeleton from `poses_duelo` or [import or capture motion](ponte/CAPTURA.md). Set `--perfil movimento` for CPU detection. Inspect coverage and identity at crossings. Try `montar_poses` with `{"trechos":[{"poses":"gerados/FILE.json","inicio":0,"fim":2,"velocidade":1.25}]}`. Replace the path with the returned source. Run `animar_poses` with `passe` set to `esqueleto`, then `final`. The retargeting uses the built-in drawings. Props and facial performances need separate direction.
+4. Use `planejar_3d` to [block a shot and export depth and line guides](ponte/BLOQUEIO.md). Set `comparar` to `true` to create a [four-way preview](https://felipesistemas2026moc.github.io/crossing-mcp/#passes). Depth from a 2D skeleton is an estimate. Fetch generated JSON, ZIP and BLEND files with authenticated `GET /v1/artefatos/gerados/NAME` and MP4 clips at `GET /v1/videos/gerados/NAME`. For uploads, `importar_midia` accepts `video` or `poses`. Uploaded reference video loses its audio.
+5. Only run `estilizar_video` when the [selected workflow](ponte/NEURAL.md) is available. Poll queued jobs with `tarefa`. Check hands, edges, identity and timing before scaling up. CPU-only users can still animate drawings and edit existing clips.
+6. Try `finalizar_movimento` on a constant-rate MP4 up to 30 seconds. Pass protected times in seconds in `preservar`. Review the result at normal speed as well as with `revisar_fluidez`. Optical flow can distort crossing limbs. Frame timing alone cannot assess animation quality.
 
 ## Eclipse
 

@@ -90,6 +90,11 @@ def openapi(tools):
                       for nome in ('grupo','nome')],
         'responses':{'200':{'description':'Vídeo MP4', 'content':{
             'video/mp4':{'schema':{'type':'string','format':'binary'}}}}}}}
+    paths['/v1/artefatos/gerados/{nome}'] = {'get':{
+        'operationId':'baixar_material_acao', 'description':'Baixe poses, cena Blender ou pacote de passes.',
+        'parameters':[{'name':'nome','in':'path','required':True,'schema':{'type':'string'}}],
+        'responses':{'200':{'description':'Material gerado pelo Crossing','content':{
+            'application/octet-stream':{'schema':{'type':'string','format':'binary'}}}}}}}
     return {'openapi':'3.1.0', 'info':{'title':'Crossing','version':VERSAO},
             'servers':[{'url':BASE}], 'paths':paths, 'security':[{'bearer':[]}],
             'components':{'securitySchemes':{'bearer':{'type':'http','scheme':'bearer'}}}}
@@ -140,6 +145,22 @@ def serializar(valor):
     return valor
 
 
+def baixar_artefato(req, nome):
+    try:
+        if not re.fullmatch(r'(?:captura-[0-9a-f]{16}\.json|bloqueio-[0-9a-f]{16}\.(?:blend|zip))',nome):
+            raise ValueError
+        p = filme.recurso('gerados/'+nome, ('.json','.zip','.blend'))
+        with p.open('rb') as arq:
+            stat = os.fstat(arq.fileno())
+            prefixos = {'.json':(b'{"versao":1,',),'.zip':(b'PK\x03\x04',),
+                        '.blend':(b'BLENDER',b'\x28\xb5\x2f\xfd',b'\x1f\x8b')}
+            if stat.st_nlink != 1 or not arq.read(32).startswith(prefixos[p.suffix]):
+                raise ValueError
+    except (OSError,ValueError,RuntimeError):
+        return erro(404,'Material indisponível.')
+    return enviar_arquivo(req,p,stat,'application/octet-stream')
+
+
 def baixar(req, nome):
     try:
         if not re.fullmatch(r'(?:midia|gerados|exportados)/[^/\\]{1,220}',nome):
@@ -151,9 +172,13 @@ def baixar(req, nome):
                 raise ValueError
     except (OSError,ValueError,RuntimeError):
         return erro(404,'MP4 não encontrado.')
+    return enviar_arquivo(req,p,stat,'video/mp4')
+
+
+def enviar_arquivo(req,p,stat,tipo):
     if 'range' in req.headers and not re.fullmatch(r'bytes=(?:\d{1,15}-\d{0,15}|-\d{1,15})',req.headers['range']):
         return erro(416,'Informe um único intervalo de bytes.')
-    return FileResponse(p, media_type='video/mp4', filename=p.name, stat_result=stat, headers=dict(CAB))
+    return FileResponse(p, media_type=tipo, filename=p.name, stat_result=stat, headers=dict(CAB))
 
 
 class API:
@@ -202,6 +227,8 @@ class API:
         if req.method in ('GET','HEAD'):
             if tamanho or 'transfer-encoding' in h:
                 return erro(400,'Requisição de leitura com corpo.')
+            if path.startswith('/v1/artefatos/gerados/'):
+                return baixar_artefato(req,path[len('/v1/artefatos/gerados/'):])
             if path.startswith('/v1/videos/'):
                 return baixar(req,path[len('/v1/videos/'):])
             if req.method == 'GET' and path == '/openapi.json':

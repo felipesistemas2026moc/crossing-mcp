@@ -1,0 +1,105 @@
+"""Direção pelo cliente, diagnóstico local e tarefas para os motores de movimento."""
+from typing import Literal
+
+import capacidade
+import coreografia
+import filme as f
+import tarefas
+
+FPS=Literal[24,25,30,50,60]
+
+
+def recursos_acao() -> dict:
+    """Leia antes de dirigir uma ação. Detecta aceleradores, modelos, câmera e entradas. Não inicia serviços nem baixa modelos."""
+    import captura,bloqueio,neural
+    hw=capacidade.hardware()
+    return dict(hardware=hw,captura=captura.diagnostico(),previsao=bloqueio.diagnostico(),
+                neural=neural.diagnostico(),
+                cpu=['criar_duelo','poses_duelo','importar_poses','montar_poses','animar_poses','planejar_3d','finalizar_movimento'],
+                direcao='Use criar_duelo com direcao para os dois personagens nativos. Para coreografia livre, capture ou importe poses. Para fala use voz externa e teste a interpretação.',
+                controle='Use animar_poses com passe esqueleto para controle por pose. Para profundidade use planejar_3d. Use as dimensões, a cadência e os arquivos do fluxo escolhido.',
+                limites='A disponibilidade indica pré-requisitos detectados. Teste um trecho antes de renderizar. Não confunda a projeção de poses 2D com captura de profundidade real.')
+
+
+def poses_duelo(golpes:tuple[float,float,float,float,float]|None=None,fps:int=24,hitstop:int=3) -> dict:
+    """Exporta as articulações de Hana e Vesper para COCO18 editável em JSON, em câmera geral e com cinco tempos ajustáveis."""
+    return coreografia.guia_duelo(golpes,fps,hitstop)
+
+
+def importar_poses(arquivo:f.Arquivo) -> dict:
+    """Valida e converte JSON OpenPose ou Crossing em movimento COCO18. Use a fonte normalizada nas próximas ferramentas."""
+    import captura
+    return captura.importar(arquivo)
+
+
+def capturar_movimento(video:f.Arquivo,atores:Literal[1,2]=1,fps:int=24,inicio:float=0.,duracao:float=5.) -> dict:
+    """Extrai articulações de vídeo local com DWPose em tarefa. Revise cobertura, ambiguidades, ocultações e o MP4 guia."""
+    import captura
+    f.recurso(video,('.mp4','.mov'))
+    if not captura.diagnostico()['disponivel']:raise ValueError('Instale o perfil movimento ou importe um JSON OpenPose.')
+    if not 1<=fps<=60 or not .1<=duracao<=30 or not 0<=inicio<=86400:raise ValueError('Use de 1 a 60 fps e um trecho de 0,1 a 30 s.')
+    return tarefas.iniciar('captura',dict(video=video,atores=atores,fps=fps,inicio=inicio,duracao=duracao))
+
+
+def montar_poses(trechos:list[coreografia.Trecho],fps:int=24) -> dict:
+    """Monta uma nova coreografia. Recorte, inverta o tempo ou o lado, troque os atores e dissolva entre sequências compatíveis."""
+    return coreografia.montar(trechos,fps)
+
+
+def animar_poses(poses:f.Arquivo,nome:str='Estudo de movimento',fundo:f.Arquivo|None=None,
+                 elenco:tuple[Literal['hana','vesper'],Literal['hana','vesper']]=('hana','vesper'),
+                 passe:Literal['final','atores','hana','vesper','mascara','esqueleto','fundo']='final',
+                 tomadas:list[f.Tomada]|None=None,resolucao:f.Resolucao='hd',fps:FPS=60,
+                 formato:f.Formato='horizontal',renderizar:bool=False) -> dict:
+    """Aplica uma captura à anatomia dos atores em 2D. Use passe esqueleto para guia de IA. Com renderizar inicia uma tarefa."""
+    _,_,taxa,seq=coreografia.ler(poses)
+    duracao=len(seq)/taxa
+    if duracao<.1:raise ValueError('Use ao menos 0,1 s de poses.')
+    direcao=f.DirecaoAcao(estilo='classico',passe=passe,tomadas=tomadas or [],hitstop=0,velocidade_fundo=0)
+    c=f.Cena(fonte='@mocap',poses=poses,duracao=duracao,fundo_duelo=fundo,elenco=elenco,direcao_acao=direcao)
+    plano=f.Filme(nome=nome,cenas=[c],resolucao=resolucao,fps=fps,formato=formato,fade=0)
+    r=f.salvar(plano)
+    r.update(atores=seq.shape[1],fps_origem=taxa,passe=passe)
+    if renderizar:r['exportacao']=tarefas.iniciar('render',dict(projeto=r['projeto'],reutilizar=False))
+    return r
+
+
+def planejar_3d(poses:f.Arquivo,motor:Literal['automatico','cpu','blender']='automatico',
+                resolucao:Literal['rascunho','hd','fullhd','original']='hd',
+                camera:Literal['frontal','orbita','alta','aproximar']='frontal',frente:Literal[1,2]=1,
+                inicio_quadro:int=0,fim_quadro:int|None=None,png:bool=False,comparar:bool=False) -> dict:
+    """Enfileira pré-visualização, máscaras, contorno e profundidade estimada. Intervalo começa em zero e exclui o fim. Blender gera cena editável. Use comparar para obter também um mosaico sincronizado."""
+    import bloqueio
+    op=dict(poses=poses,motor=motor,resolucao=resolucao,frente=frente,png=png,camera=camera,comparar=comparar,
+            inicio_quadro=inicio_quadro,fim_quadro=fim_quadro)
+    bloqueio._opcoes(op)
+    return tarefas.iniciar('bloqueio',op)
+
+
+def estilizar_video(fluxo:str,texto:str='',negativo:str='',referencia:f.Arquivo|None=None,
+                    final:f.Arquivo|None=None,guia:f.Arquivo|None=None,pose:f.Arquivo|None=None,
+                    profundidade:f.Arquivo|None=None,lora:str|None=None,forca_lora:f.Ganho=1.,semente:int=0) -> dict:
+    """Executa só um fluxo autorizado do ComfyUI detectado por recursos_acao. Use o ID e as entradas exatas. Não envia para nuvem."""
+    import neural
+    op=dict(fluxo=fluxo,texto=texto,negativo=negativo,referencia=referencia,final=final,guia=guia,
+            pose=pose,profundidade=profundidade,lora=lora,forca_lora=forca_lora,semente=semente)
+    atual=next((x for x in neural.diagnostico()['fluxos'] if x['id']==fluxo),None)
+    if not atual:raise ValueError('Fluxo ausente. Consulte recursos_acao.')
+    if not atual['disponivel']:raise ValueError('Indisponível. Confira '+', '.join(atual['ausentes'][:8]))
+    neural._pedido(op,neural._catalogo())
+    return tarefas.iniciar('guiado',op)
+
+
+def finalizar_movimento(video:f.Arquivo,fps:FPS=60,desfoque:f.Ponto=.22,
+                        preservar:list[float]|None=None) -> dict:
+    """Converte um MP4 curto de cadência constante com fluxo óptico bidirecional. preservar contém segundos de cortes ou pausas intencionais."""
+    import acabamento_acao
+    op=dict(video=video,fps=fps,desfoque=desfoque,preservar=preservar or [])
+    acabamento_acao.conferir(op)
+    return tarefas.iniciar('fluido',op)
+
+
+def registrar(mcp):
+    for func in (recursos_acao,poses_duelo,importar_poses,capturar_movimento,montar_poses,
+                 animar_poses,planejar_3d,estilizar_video,finalizar_movimento):
+        mcp.tool()(func)

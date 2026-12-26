@@ -1,4 +1,4 @@
-# Guia de produção · Crossing MCP 0.1.0-beta.4
+# Guia de produção · Crossing MCP 0.1.0-beta.5
 
 O Codex ou outro cliente pode escrever o roteiro ou delegar a criação ao servidor. O MCP funciona por entrada e saída padrão (stdio), sem conta do Runway e sem serviço HTTP público.
 

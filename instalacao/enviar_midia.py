@@ -31,7 +31,7 @@ def enviar(arquivo, tipo, porta, chave):
         doc = json.loads(resposta.read(4096))
         resultado = doc.get('resultado') if isinstance(doc,dict) else None
         fonte = resultado.get('fonte') if isinstance(resultado,dict) else None
-        if not isinstance(fonte,str) or not re.fullmatch(r'midia/entrada-[0-9a-f]{16}\.(png|wav|flac)',fonte):
+        if not isinstance(fonte,str) or not re.fullmatch(r'midia/entrada-[0-9a-f]{16}\.(png|wav|flac|mp4|json)',fonte):
             raise ValueError('A API não devolveu um caminho válido.')
         return fonte
     finally:
@@ -39,8 +39,8 @@ def enviar(arquivo, tipo, porta, chave):
 
 
 def main():
-    p = argparse.ArgumentParser(description='Importe uma imagem ou áudio pela API local do Crossing.')
-    p.add_argument('tipo',choices=('imagem','audio'))
+    p = argparse.ArgumentParser(description='Importe uma imagem, áudio, vídeo ou poses pela API local do Crossing.')
+    p.add_argument('tipo',choices=('imagem','audio','video','poses'))
     p.add_argument('arquivo',type=Path)
     p.add_argument('--porta',type=int,default=17640)
     op = p.parse_args()

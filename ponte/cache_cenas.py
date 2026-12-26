@@ -338,7 +338,7 @@ class Cache:
     def _iniciar(self, i):
         # A boca depende da voz e do SRT no instante absoluto do filme.
         # A animação do apresentador fica fora do cache persistente.
-        if self.pista.filme.cenas[i].fonte in ('@apresentador','@anime','@duelo'):
+        if self.pista.filme.cenas[i].fonte in ('@apresentador','@anime','@duelo','@mocap'):
             return
         chave = self._chave(i)
         path = self._path(chave)

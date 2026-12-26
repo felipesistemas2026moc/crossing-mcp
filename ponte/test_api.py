@@ -175,6 +175,24 @@ raise SystemExit(api_local.executar(int(sys.argv[3])))
         self.assertEqual(previa['type'],'image')
         self.assertEqual(base64.b64decode(previa['data'])[:2],b'\xff\xd8')
 
+    def test_materiais_de_acao(self):
+        base='/v1/artefatos/'
+        r=self.chamar('poses_duelo',fps=4)
+        path=base+r['fonte']
+        self.assertEqual(self.pedir(path,auth=False)[0],401)
+        status,dados=self.pedir(path)
+        self.assertEqual(status,200)
+        self.assertEqual(len(json.loads(dados)['quadros']),36)
+        self.assertEqual(self.pedir(path,headers={'Range':'bytes=0-5'}),(206,dados[:6]))
+        for ext,header in (('.zip',b'PK\x03\x04'),('.blend',b'BLENDER')):
+            nome='gerados/bloqueio-'+'a'*16+ext
+            (self.home/nome).write_bytes(b'errado')
+            self.assertEqual(self.pedir(base+nome)[0],404)
+            (self.home/nome).write_bytes(header)
+            self.assertEqual(self.pedir(base+nome),(200,header))
+        for p in ('gerados/secreto.json','midia/captura-'+16*'b'+'.json','gerados/../teste.json'):
+            self.assertEqual(self.pedir(base+p)[0],404)
+
     def test_midia(self):
         p = '/v1/videos/exportados/teste.mp4'
         clip = self.arquivo.read_bytes()

@@ -76,7 +76,7 @@ def inventario():
     arquivos = {k:f.name for k,f in DEMO.items()}
     for canal in CANAIS:
         for arq in pasta(canal).iterdir():
-            if arq.suffix.lower() in FOTOS+VIDEOS+AUDIOS+('.srt','.zip') and arq.is_file() and arq.resolve()==arq:
+            if arq.suffix.lower() in FOTOS+VIDEOS+AUDIOS+('.srt','.zip','.json','.blend') and arq.is_file() and arq.resolve()==arq:
                 arquivos[arq.relative_to(HOME).as_posix()] = arq.stat().st_size
                 if len(arquivos) >= 200:
                     return arquivos
@@ -134,6 +134,36 @@ class Anime(Dados):
                 raise ValueError('Ordene as chaves de animação por segundo sem repetir tempos.')
         return self
 
+class Tomada(Dados):
+    segundo:float=Field(ge=0,le=180)
+    alvo:Literal['geral','hana','vesper','olhar_hana','olhar_vesper','contato','pouso']='geral'
+    escala:float=Field(default=1.,ge=.45,le=1.8)
+    x:float=Field(default=0,ge=-.45,le=.45)
+    y:float=Field(default=0,ge=-.45,le=.45)
+    giro:float=Field(default=0,ge=-18,le=18)
+    inclinacao:float=Field(default=0,ge=-.2,le=.2)
+    corte:bool=False
+
+
+class DirecaoAcao(Dados):
+    estilo:Literal['classico','cinema']='cinema'
+    tomadas:list[Tomada]=Field(default_factory=list,max_length=60)
+    hitstop:int=Field(default=3,ge=0,le=4,description='Quadros de sustentação de pose por contato a 60 fps. Câmera e partículas seguem em movimento.')
+    arrasto:Ponto=.66
+    tremor:Ganho=.8
+    velocidade_fundo:Ponto=.63
+    aberracao:Ponto=.18
+    impacto_pb:bool=False
+    linhas:Ponto=.65
+    passe:Literal['final','fundo','atores','hana','vesper','efeitos','mascara','esqueleto']='final'
+
+    @model_validator(mode='after')
+    def ordem(self):
+        if any(a.segundo>=b.segundo for a,b in zip(self.tomadas,self.tomadas[1:])):
+            raise ValueError('As tomadas devem estar em ordem crescente, sem tempos repetidos.')
+        return self
+
+
 class Cena(Dados):
     anime:Anime|None=None
     batidas_acao:tuple[float,float,float,float,float]|None=Field(default=None,description='Em @acao, segundos do arranque, salto, primeiro golpe, pouso e segundo golpe no ciclo de oito segundos.')
@@ -141,7 +171,10 @@ class Cena(Dados):
     fundo_duelo:Arquivo|None=Field(default=None,description='Imagem panorâmica de fundo para @duelo.')
     golpes_duelo:tuple[float,float,float,float,float]|None=Field(default=None,description='Instantes dos cinco contatos de @duelo no ciclo de 9 s.')
     inverter_duelo:bool=False
-    fonte: Arquivo = Field(description='@1 a @6, arquivo midia/ ou gerados/, ou 3D nativo @aneis, @mundo, @voo, @vale, @duelo para combate em 9 s, @acao para corpo inteiro em 8 s, personagem animado @apresentador ou @anime com campo anime.')
+    direcao_acao:DirecaoAcao|None=None
+    elenco:tuple[Literal['hana','vesper'],Literal['hana','vesper']]=('hana','vesper')
+    poses:Arquivo|None=Field(default=None,description='Arquivo de movimento COCO18 normalizado para @mocap.')
+    fonte: Arquivo = Field(description='@1 a @6, arquivo midia/ ou gerados/, ou 3D nativo @aneis, @mundo, @voo, @vale, @mocap para dados de pose, @duelo para combate em 9 s, @acao para corpo inteiro em 8 s, personagem animado @apresentador ou @anime com campo anime.')
     duracao: float = Field(ge=.1, le=180, description='Segundos exibidos incluindo sobreposições.')
     inicio: float = Field(default=0, ge=0, le=86400, description='Entrada no clipe em segundos, antes do ajuste de velocidade.')
     velocidade: float = Field(default=1, ge=.25, le=4)
@@ -171,7 +204,18 @@ class Cena(Dados):
     volume_efeito: Ganho = .65
 
     def arquivo(self):
-        if (self.golpes_duelo or self.fundo_duelo or self.inverter_duelo) and self.fonte!='@duelo':
+        if self.direcao_acao and self.fonte not in ('@duelo','@mocap'):
+            raise ValueError('Use direcao_acao com @duelo ou @mocap.')
+        if self.direcao_acao and self.direcao_acao.passe=='esqueleto' and self.fonte!='@mocap':
+            raise ValueError('Use esqueleto com @mocap. Para um duelo, exporte as poses antes.')
+        if self.fonte=='@mocap':
+            if self.direcao_acao and self.direcao_acao.passe=='efeitos':
+                raise ValueError('Efeitos do combate exigem @duelo.')
+            if not self.poses or self.golpes_duelo:raise ValueError('Informe poses para @mocap. Use os tempos do próprio movimento.')
+            if self.inverter_duelo:raise ValueError('Inversão do duelo só se aplica a @duelo.')
+            if recurso(self.poses,('.json',)).stat().st_size>16*1024**2:raise ValueError('Use poses de até 16 MiB.')
+        elif self.poses:raise ValueError('Use poses apenas com @mocap.')
+        if (self.golpes_duelo or self.fundo_duelo or self.inverter_duelo) and self.fonte not in ('@duelo','@mocap'):
             raise ValueError('Os controles de duelo exigem @duelo.')
         if self.fundo_duelo:recurso(self.fundo_duelo,FOTOS)
         if self.golpes_duelo:
@@ -185,7 +229,7 @@ class Cena(Dados):
             if any(b-a<.20-1e-8 for a,b in zip(pontos,pontos[1:])):
                 raise ValueError('Separe as cinco batidas de ação por 0,2 s ou mais entre 0 e 8 segundos.')
         if self.anime and self.fonte!='@anime':raise ValueError('Use a fonte @anime com a ficha anime.')
-        if self.fonte in ('@aneis','@mundo','@voo','@vale','@acao','@duelo','@apresentador','@anime'):
+        if self.fonte in ('@aneis','@mundo','@voo','@vale','@acao','@duelo','@mocap','@apresentador','@anime'):
             return None
         return recurso(self.fonte)
 

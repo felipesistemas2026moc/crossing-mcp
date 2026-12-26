@@ -9,6 +9,7 @@ from arena import Arena
 import corpo_acao
 import vesper
 import filme as f
+import fotografia as foto
 
 CONTATOS = (1.68, 2.56, 3.38, 5.24, 7.32)
 ALTURAS = (.74, .47, .77, .64, .72)
@@ -156,27 +157,36 @@ class Duelo:
         self.arena=Arena(w,h,c.semente,f.recurso(c.fundo_duelo,f.FOTOS) if c.fundo_duelo else None)
         self.particulas=np.random.default_rng(c.semente+88).random((108,5)).tolist()
 
-    def quadro(self,segundo):
+    def quadro(self,segundo,fps=60):
         w,h,c=self.w,self.h,self.c
-        t=tempo(segundo,c.golpes_duelo)
-        cam,s,chao=v=visor(t,w,h)
-        energia=max(pulso(t,a,.122) for a in CONTATOS)
-        img=self.arena.quadro(t,cam,s,chao,sat(c.intensidade*energia))
+        config=c.direcao_acao
+        passe=config.passe if config else 'final'
+        real=tempo(segundo,c.golpes_duelo)
+        t=foto.relogio(segundo,c.golpes_duelo,config)
+        visao=foto.enquadrar(segundo,t,real,w,h,config)
+        cam,s,chao=v=visao[:3]
+        energia=max(pulso(real,a,.122) for a in CONTATOS)
+        img=foto.criar_fundo(self.arena,real,visao,sat(c.intensidade*energia),config)
         luz=np.zeros((h,w,3),np.uint8)
+        foto.raios(luz,real,energia,self.particulas,config)
         def fio(pts,cor,larg):
             cv2.polylines(luz,[np.rint(pts).astype(np.int32)],False,cor,max(1,round(s*larg)),cv2.LINE_AA)
         def xy(pt,lado):
             return (pt[0] if lado>0 else w-1-pt[0],pt[1])
         for lado,desenhar,cor in ((1,corpo_acao.desenhar,(30,182,255)),(-1,vesper.desenhar,(232,79,247))):
+            if passe=='fundo' or passe==('hana' if lado<0 else 'vesper'):continue
             p=ator(t,lado,w,v)
             if lado<0:img=img.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
             d=ImageDraw.Draw(img,'RGBA')
             x=p['quadril'][0]
-            for i in range(5):
+            if config and config.arrasto and passe=='final' and s<=2*h:
+                foto.arrastar(img,p,ator(t-.048,lado,w,v),cor,config.arrasto)
+            for i in range(5 if passe=='final' else 0):
                 r=s*(.407-i*.051+.084*salto(t))
                 d.ellipse((x-r,chao-.065*r,x+r,chao+.065*r),(12,5,33,round(90/(1+salto(t)*4))))
-            desenhar(img,p,t,p['vento'],sat(p['forca']*c.intensidade))
-            arma(d,p,lado<0)
+            if passe!='efeitos':
+                desenhar(img,p,t,p['vento'],sat(p['forca']*c.intensidade))
+                arma(d,p,lado<0)
             if lado<0:img=img.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
             pico=max(pulso(t,ti-.047,.187) for ti in CONTATOS)
             if pico>.025:
@@ -193,7 +203,7 @@ class Duelo:
         eventos=[(ti,0.,alt+salto(ti)) for ti,alt in zip(CONTATOS,ALTURAS)]
         eventos.extend((ti,-k*distancia(ti,k),0.) for k in (-1,1) for ti in (3.92,6.09,6.64,7.89))
         for ti,xx,yy in eventos:
-            dt=t-ti
+            dt=real-ti
             if not 0<=dt<.73:continue
             ax=w*.5+(xx-cam)*s
             ay=chao-yy*s
@@ -219,8 +229,7 @@ class Duelo:
                 cc=(255,183,83) if i%3 or not yy else (227,240,255)
                 fio([(px,py),(px-.024*s*tam*vx,py-.024*s*tam*vy)],
                     tuple(round(ch*(1-dt/.74)*(.58+.42*brilho)) for ch in cc),.0015+.004*tam)
-        mini=cv2.resize(luz,(max(2,w//5),max(2,h//5)),interpolation=cv2.INTER_AREA)
-        glow=cv2.resize(cv2.GaussianBlur(mini,(0,0),max(1,h*.004)),(w,h))
-        fx=cv2.addWeighted(luz,.81,glow,1.18,0)
-        out=cv2.addWeighted(np.asarray(img),1.,fx,c.intensidade,0)
+        golpes=c.golpes_duelo or CONTATOS
+        impacto=any(round(segundo*fps)==round(golpes[i]*fps) for i in (3,4))
+        out=foto.compor(np.asarray(img),luz,config,c.intensidade,energia,visao[3],impacto)
         return cv2.flip(out,1) if c.inverter_duelo else out

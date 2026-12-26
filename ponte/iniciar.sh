@@ -8,6 +8,9 @@ export TRAVESSIA_DIRETOR="$PWD/diretor"
 export TRAVESSIA_MCP_HOME="$PWD/Filmes"
 export TRAVESSIA_HOME="$PWD/Studio"
 export TRAVESSIA_MODELS="$app/modelos"
+if [ -z "${CROSSING_BLENDER:-}" ] && [ -x "$PWD/ferramentas/blender/cli/blender" ]; then
+    export CROSSING_BLENDER="$PWD/ferramentas/blender/cli/blender"
+fi
 threads=$(( $(nproc) * 2 / 5 ))
 if [ "$threads" -lt 1 ]; then threads=1; fi
 if [ "$threads" -gt 12 ]; then threads=12; fi

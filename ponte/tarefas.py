@@ -276,6 +276,13 @@ def executar(tipo,opts,progress,cancel):
         raise ValueError('Pouca memória livre no servidor. Aguarde e reavalie o trabalho.')
     if min(hw['disco_livre_mib'],hw['temporario_livre_mib'])<32:
         raise OSError('Pouco espaço livre para processar a tarefa.')
+    if tipo=='captura':
+        import captura
+        return captura.extrair(**opts,progress=progress,cancel=cancel)
+    if tipo in ('bloqueio','guiado','fluido'):
+        import bloqueio,neural,acabamento_acao
+        motor={'bloqueio':bloqueio,'guiado':neural,'fluido':acabamento_acao}[tipo]
+        return motor.executar(opts,progress,cancel)
     if tipo=='serie':
         import capitulos
         return capitulos.render(opts['serie'],progress,cancel)
@@ -369,7 +376,7 @@ def recuperar(chave=None):
                 if doc['estado']=='fila' and not doc.get('pid') and time.time()-arq.stat().st_mtime<30:continue
                 tentativas=doc.get('retomadas',0)
                 opts=json.loads(pedido.read_bytes())
-                if stop.exists() or tentativas>=2 or doc['tipo'] in ('wan','preparar','consulta') or (doc['tipo']=='ideia' and (
+                if stop.exists() or tentativas>=2 or doc['tipo'] in ('wan','preparar','consulta','guiado') or (doc['tipo']=='ideia' and (
                       opts.get('pesquisa') or opts.get('tecnica')=='neural' or str(opts.get('modelo')).startswith(('chat:','ollama:')))):
                     doc.update(estado='cancelada' if stop.exists() else 'erro',mensagem='Interrompida. Verifique o último projeto antes de solicitar novamente.')
                     doc.pop('pid',None)

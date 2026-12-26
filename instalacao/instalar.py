@@ -6,10 +6,10 @@ aqui=Path(__file__).resolve().parent
 root=aqui.parent
 sys.path.insert(0,str(aqui))
 import motor
-PERFIS={'basico':(), 'voz':('voz',),'legendas':('legendas',),'visuais':('visuais',),
+PERFIS={'basico':(), 'voz':('voz',),'legendas':('legendas',),'visuais':('visuais',),'movimento':('movimento',),
         'roteiro':('roteiro',),'direcao':('direcao',),'visao':('visao',),
         'criador':('voz','legendas','roteiro'),
-        'completo':('voz','legendas','visuais','roteiro','direcao','visao')}
+        'completo':('voz','legendas','visuais','movimento','roteiro','direcao','visao')}
 
 def arquivos(perfil):
     escolhidos=PERFIS[perfil]
@@ -17,6 +17,9 @@ def arquivos(perfil):
     for nome,doc in json.loads((aqui/'modelos.json').read_bytes()).items():
         grupo='voz' if nome.startswith('pt_BR-') else 'legendas' if nome.startswith('ggml') else 'visuais'
         if grupo in escolhidos:itens['modelos/'+nome]=doc
+    if 'movimento' in escolhidos:
+        for nome,doc in json.loads((aqui/'pose.json').read_bytes()).items():
+            itens['modelos/dwpose/'+nome]=doc
     if {'roteiro','direcao','visao'}.intersection(escolhidos):
         for nome,doc in json.loads((root/'ponte/diretor-linux.json').read_bytes()).items():
             if nome.endswith('.gguf') and nome.split('.')[0].replace('mmproj','visao') in escolhidos:
@@ -39,7 +42,7 @@ class Seguro(urllib.request.HTTPRedirectHandler):
 
 def obter(arq,doc):
     if not doc['url'].startswith('https://'):raise ValueError('Origem inválida.')
-    req=urllib.request.Request(doc['url'],headers={'User-Agent':'CrossingMCP/0.1.0-beta.4'})
+    req=urllib.request.Request(doc['url'],headers={'User-Agent':'CrossingMCP/0.1.0-beta.5'})
     with urllib.request.build_opener(Seguro).open(req,timeout=90) as src,arq.open('xb') as dst:
         while data:=src.read(1024*512):
             if dst.tell()+len(data)>doc['bytes']:raise ValueError('O servidor enviou mais bytes que o previsto.')

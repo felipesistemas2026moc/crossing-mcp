@@ -123,16 +123,51 @@ def _audio(dados,pasta):
     return destino,dict(duracao_s=round(n/48000,5),canais=2,taxa_hz=48000)
 
 
+def _video(dados,pasta):
+    import midia
+    if dados[4:8]!=b'ftyp':raise ValueError('Envie um MP4 de referência.')
+    src,dst=pasta/'origem.mp4',pasta/'guia.mp4'
+    src.write_bytes(dados)
+    # O guia não herda anexos, metadados, faixas de áudio ou referências externas.
+    cmd=midia.BASE+['-protocol_whitelist','fd','-f','mov','-max_alloc','134217728',
+                    '-enable_drefs','0','-use_absolute_path','0','-threads','2','-i','fd:',
+                    '-map','0:V:0','-an','-sn','-dn','-map_metadata','-1','-map_chapters','-1',
+                    '-vf','scale=w=min(1280\\,iw):h=min(1280\\,ih):force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1',
+                    '-t','30.2','-fpsmax','60','-c:v','libx264','-preset','veryfast','-crf','17',
+                    '-pix_fmt','yuv420p','-threads','2','-fs',str(NORMALIZADO_MAX+1),str(dst)]
+    try:
+        with src.open('rb') as entrada:
+            subprocess.run(cmd,stdin=entrada,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,
+                           timeout=75,creationflags=midia.FLAGS,check=True)
+        meta=midia.sondar(dst)
+    except (OSError,subprocess.SubprocessError,ValueError) as exc:
+        raise ValueError('Falha ao normalizar o vídeo de referência.') from exc
+    if meta['duracao']>30.04:raise ValueError('Recorte o vídeo de referência para até 30 segundos.')
+    return dst,dict(duracao_s=meta['duracao'],largura=meta['largura'],altura=meta['altura'],audio=False)
+
+
+def _poses(dados,pasta):
+    import json
+    try:
+        d=json.loads(dados.decode('utf-8-sig'))
+        if not (isinstance(d,list) or isinstance(d,dict) and {'quadros','frames','people'}.intersection(d)):
+            raise ValueError
+        arq=pasta/'poses.json'
+        arq.write_text(json.dumps(d,allow_nan=False,separators=(',',':')),'utf8')
+    except (ValueError,RecursionError) as e:raise ValueError('Informe JSON OpenPose ou COCO18 do Crossing.') from e
+    return arq,dict(proxima_ferramenta='importar_poses')
+
+
 def importar_midia(dados_base64:str,tipo:str) -> dict:
-    """Registra uma imagem estática ou áudio de até 16 MiB e devolve o nome relativo em fonte."""
-    if tipo not in ('imagem','audio'):
-        raise ValueError('Use tipo imagem ou audio.')
+    """Registra uma imagem, áudio, vídeo guia ou poses de até 16 MiB e devolve o nome relativo em fonte."""
+    leitores={'imagem':_imagem,'audio':_audio,'video':_video,'poses':_poses}
+    if tipo not in leitores:raise ValueError('Use imagem, audio, video ou poses.')
     if not _VAGA.acquire(blocking=False):
         raise ValueError('Importação em andamento. Tente novamente ao concluir.')
     try:
         dados = _decodificar(dados_base64)
         with tempfile.TemporaryDirectory(prefix='Crossing-midia-') as tmp:
-            ler = _imagem if tipo=='imagem' else _audio
+            ler = leitores[tipo]
             origem,meta = ler(dados,Path(tmp))
             tamanho = origem.stat().st_size
             if not 0<tamanho<=NORMALIZADO_MAX:

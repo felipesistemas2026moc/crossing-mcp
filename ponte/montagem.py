@@ -201,10 +201,16 @@ class Pista:
                     ref=cinema.media(leitor.ler(meio))
                 finally:
                     leitor.fechar()
+        elif c.fonte=='@mocap':
+            from coreografia import Movimento
+            if i not in self.fontes:self.fontes[i]=Movimento(w,h,c)
+            pixels=self.fontes[i].quadro(c.inicio+n*c.velocidade/self.fps)
+            self.methods.add('COCO18 · poses e articulações dirigidas')
+            if casar:ref=cinema.media(self.fontes[i].quadro(c.inicio))
         elif c.fonte=='@duelo':
             from duelo import Duelo
             if i not in self.fontes:self.fontes[i]=Duelo(w,h,c)
-            pixels=self.fontes[i].quadro(c.inicio+n*c.velocidade/self.fps)
+            pixels=self.fontes[i].quadro(c.inicio+n*c.velocidade/self.fps,self.fps/c.velocidade)
             self.methods.add('Duelo · dois atores, contatos, arena em perspectiva e partículas')
             if casar:ref=cinema.media(self.fontes[i].quadro(c.inicio))
         elif c.fonte=='@acao':

@@ -395,8 +395,9 @@ class Arena:
         self.escombros = [(rng.choice([-1,1])*rng.uniform(1.89,7),rng.uniform(1.48,1.99),
                            rng.uniform(.026,.141),rng.random()*tau) for _ in range(64)]
 
-    def quadro(self,t,cam,altura,chao,forca):
+    def quadro(self,t,cam,altura,chao,forca,inclinacao=0.):
         v = _Visor(self.w,self.h,float(cam),float(altura),float(chao),self.material)
+        v.hor+=inclinacao*self.h
         f = max(0.,min(1.,float(forca)))
         # Movimento angular bem menor que a paralaxe do primeiro plano.
         zoom=1.053+.052*altura/self.h

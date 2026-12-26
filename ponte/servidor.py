@@ -25,6 +25,7 @@ import tarefas
 import sonoplastia
 import wan
 import capacidade
+import estudio_acao
 import direcao
 import producao, editorial
 from versao import VERSAO
@@ -39,6 +40,8 @@ mcp=FastMCP('Crossing',log_level='ERROR',instructions=(
     'Para ir de uma ideia ao filme use produzir_ideia. Por padrão escreva e forneça roteiro. Só delegue a escrita ao servidor com roteirista=servidor por escolha expressa. '+
     ('A direção é exclusiva do cliente conectado. Escreva o texto e revise as prévias diretamente. ' if inteligencia.externa() else 'Consulte modelos_ia para uma segunda opinião opcional. ')+
     'Reveja com revisar_arte. Só use preferencias com aprovar ou retirar por solicitação expressa. '
+    'Para animação e captura comece com recursos_acao. Para vídeo guia use capturar_movimento ou importar_poses, '
+    'montar_poses e animar_poses. Use planejar_3d para passes e Blender, estilizar_video apenas com o fluxo disponível. '
     'Para combate use preparar_duelo. Use os geradores do cliente para arte e áudio, importar_midia por arquivo, '
     'montar_efeitos, criar_duelo, previa, exportar e revisar_fluidez. Faça alternativas com mixar_som. '
     'Consulte recursos.referencia_voz. Ouça a interpretação de referência e compare as tomadas com ouvir_trecho se o cliente aceitar áudio. '
@@ -57,12 +60,12 @@ def recursos() -> dict:
     """Descubra mídias, capacidades e local de trabalho. Não gera vídeo nem envia dados à nuvem."""
     env=capacidade.ambiente()
     return dict(versao=VERSAO,direcao='cliente' if inteligencia.externa() else 'selecionavel',
-        referencia_voz=referencia_voz(),
+        referencia_voz=referencia_voz(),acao='Consulte recursos_acao antes de captura, Blender ou estilização neural.',
         narracao=('Síntese local desativada. A IA conectada fornece audio_narracao e legendas_prontas opcionais.' if f.voz_cliente() else 'Prefira audio_narracao com legendas_prontas opcionais. Para síntese local escolha voz.'),raiz=str(f.HOME),arquivos=f.inventario(),formatos=list(f.PRESETS),ambiente=env,
         recomendacoes={k:dict(fluxo='produzir_ideia → tarefa',orientacao='Envie a gravação do cliente em audio_narracao. Use legendas_prontas ou transcrição local.') if f.voz_cliente() and k in ('narracao','filme_narrado') else dict(fluxo=v[0],orientacao=v[1]) for k,v in capacidade.GUIA.items()},
         modelos=dict(wan=env['wan'],piper=speech.PIPER.is_file() and not f.voz_cliente(),vozes=env['vozes'],whisper=env['whisper'],
         profundidade=(speech.MODELS/'depth-anything-v2-small.onnx').is_file(),voz_windows=os.name=='nt' and not f.voz_cliente()),
-        nativo={'@duelo':'Hana e Vesper em uma arena. 9 s, 60 fps, cinco contatos, panorama opcional.', '@aneis':'gigante gasoso com anéis','@mundo':'planeta oceânico','@voo':'voo entre estrelas','@acao':'Hana em ação, corrida, salto e golpe no telhado. Use 8 segundos, intensidade 1 e 60 fps. Para um trecho, ajuste inicio, duracao e velocidade.', '@anime':'atores e desenhos em camadas com poses, expressões, fala e câmera','@vale':'montanhas e reflexos no lago em 3D','@apresentador':'Lume, personagem 2D articulado pela voz e SRT'},
+        nativo={'@mocap':'Movimento COCO18 com um ou dois desenhos originais. Use animar_poses.', '@duelo':'Hana e Vesper em uma arena. 9 s, 60 fps, cinco contatos, panorama opcional.', '@aneis':'gigante gasoso com anéis','@mundo':'planeta oceânico','@voo':'voo entre estrelas','@acao':'Hana em ação, corrida, salto e golpe no telhado. Use 8 segundos, intensidade 1 e 60 fps. Para um trecho, ajuste inicio, duracao e velocidade.', '@anime':'atores e desenhos em camadas com poses, expressões, fala e câmera','@vale':'montanhas e reflexos no lago em 3D','@apresentador':'Lume, personagem 2D articulado pela voz e SRT'},
         limites='Até 100 cenas e 30 minutos. Formatos vertical, horizontal ou quadrado. Até 4K e 60 fps de saída.')
 
 
@@ -86,8 +89,8 @@ def montar_efeitos(duracao:float,eventos:list[sonoplastia.Efeito]) -> dict:
 
 
 @mcp.tool()
-def importar_midia(dados_base64:str,tipo:Literal['imagem','audio']) -> dict:
-    """Envie uma imagem estática PNG/JPEG/WebP ou áudio em base64 puro, até 16 MiB. O cliente lê o arquivo diretamente. Use a fonte retornada no projeto."""
+def importar_midia(dados_base64:str,tipo:Literal['imagem','audio','video','poses']) -> dict:
+    """Envie imagem, áudio, poses JSON ou vídeo MP4 guia (até 30 s, normalizado sem áudio). Base64 puro até 16 MiB de entrada."""
     import intercambio
     return intercambio.importar_midia(dados_base64,tipo)
 
@@ -102,6 +105,7 @@ def preparar_duelo(ambiente:str='observatório nas montanhas sob um eclipse',mus
         raise ValueError('Descreva um ambiente em até 600 caracteres e a música em até 300.')
     tempos=golpes or CONTATOS
     return dict(duracao=9,fps=60,golpes=tempos,quadros_contato=[round(t*60) for t in tempos],
+        direcao=dict(estilo='cinema',hitstop=3,impacto_pb=False),
         atores=['Hana','Vesper'],origem='O cliente usa seus geradores ou arquivos próprios. O servidor anima a coreografia nativa.',
         fundo=f'Panorama original de anime 2,4:1. {ambiente}. Plano distante, centro legível, atmosfera em camadas, horizonte perto da metade, sem atores, piso ou texto.',
         ambiente=f'9 segundos em estéreo. Som ambiente contínuo de {ambiente}, sem música ou fala.',
@@ -118,9 +122,9 @@ def criar_duelo(nome:str='Eclipse',fundo:f.Arquivo|None=None,trilha:f.Arquivo|No
                 ambiente:f.Arquivo|None=None,efeitos:f.Arquivo|None=None,voz:f.Arquivo|None=None,
                 golpes:tuple[float,float,float,float,float]|None=None,inverter:bool=False,
                 resolucao:f.Resolucao='fullhd',intensidade:f.Ganho=1.,semente:int=42,
-                renderizar:bool=False) -> dict:
-    """Monta o duelo de 9 s a 60 fps. Envie as fontes de importar_midia. Com renderizar=true inicia também a exportação."""
-    cena=f.Cena(fonte='@duelo',duracao=9,fundo_duelo=fundo,golpes_duelo=golpes,inverter_duelo=inverter,
+                renderizar:bool=False,direcao:f.DirecaoAcao|None=None) -> dict:
+    """Monta o duelo de 9 s a 60 fps. Envie as fontes de importar_midia. Envie direcao={} para a câmera de cinema. Com renderizar=true inicia também a exportação."""
+    cena=f.Cena(fonte='@duelo',duracao=9,fundo_duelo=fundo,golpes_duelo=golpes,inverter_duelo=inverter,direcao_acao=direcao,
                 intensidade=intensidade,semente=semente,som_efeito=efeitos,volume_efeito=.78)
     plano=f.Filme(nome=nome,fps=60,cenas=[cena],resolucao=resolucao,fade=.12,normalizar=True,
                   ambiente=ambiente,volume_ambiente=.13,trilha=trilha,volume_trilha=.43,voz=voz)
@@ -527,6 +531,8 @@ def exportar_serie(serie:f.Id) -> dict:
     import capitulos
     capitulos.consultar(serie)
     return tarefas.iniciar('serie',dict(serie=serie))
+
+estudio_acao.registrar(mcp)
 
 if __name__=='__main__':
     tarefas.recuperar()
