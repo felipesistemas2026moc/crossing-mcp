@@ -8,6 +8,10 @@ No canal privado, informe a versão, o sistema operacional, a forma de conexão 
 
 Para uma falha de renderização sem risco de exposição, use o [formulário de avaliação](.github/ISSUE_TEMPLATE/feedback.md).
 
+## Self-hosted connections
+
+The public source distribution grants no access to a hosted service. Keep the editor, inference backends and local HTTP API private. The optional [remote service](remoto/README.md) uses a separate account, a Unix socket, TLS and owner approval. Registering an OAuth client does not authorize a session. Verify every destination on the administration terminal. Treat a bearer key as full access to its workspace. Revoke lost keys and grants immediately. Use separate hosts or OS accounts for mutually untrusted tenants.
+
 ## Acesso à biblioteca
 
 O cliente conectado pode solicitar operações sobre mídias e projetos da instalação. As sessões que usam a mesma biblioteca compartilham arquivos, tarefas e decisões salvas. Separe bibliotecas e contas do sistema operacional quando os usuários precisarem de dados isolados. Uma coleção de preferências serve para organizar escolhas.

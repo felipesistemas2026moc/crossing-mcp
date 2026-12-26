@@ -1,0 +1,63 @@
+[Unit]
+Description=Crossing MCP para Muse
+Requires=crossing-muse.socket
+After=crossing-muse.socket
+
+[Service]
+Type=simple
+User=crossing-muse
+Group=crossing-muse
+WorkingDirectory=/opt/crossing-muse
+StateDirectory=crossing-muse
+StateDirectoryMode=0700
+Environment=HOME=/var/lib/crossing-muse
+Environment=TRAVESSIA_MCP_HOME=/var/lib/crossing-muse/Filmes
+Environment=TRAVESSIA_HOME=/var/lib/crossing-muse/Studio
+Environment=TRAVESSIA_MODELS=/opt/crossing-muse/app/modelos
+Environment=TRAVESSIA_DIRECAO=cliente TRAVESSIA_VOZ=cliente TRAVESSIA_ENCODE_THREADS=3
+Environment=CROSSING_BLENDER=/opt/crossing-muse/blender/cli/blender
+Environment=OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
+Environment=LANG=C.UTF-8
+ExecStart=/opt/crossing-muse/.venv/bin/python -I -B /opt/crossing-muse/remoto/servico.py
+Restart=on-failure
+RestartSec=4
+TimeoutStopSec=30
+UMask=0077
+Nice=10
+TasksMax=240
+CPUQuota=550%
+MemoryHigh=6G
+MemoryMax=8G
+MemorySwapMax=1G
+LimitFSIZE=4294967296
+NoNewPrivileges=true
+ProtectHome=tmpfs
+ProtectSystem=strict
+PrivateTmp=true
+PrivateDevices=true
+PrivateNetwork=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+ProtectKernelLogs=true
+ProtectKernelModules=true
+ProtectClock=true
+ProtectHostname=true
+ProtectProc=invisible
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictRealtime=true
+RestrictNamespaces=true
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SystemCallArchitectures=native
+BindReadOnlyPaths=/srv/crossing/.venv:/opt/crossing-muse/.venv
+BindReadOnlyPaths=/srv/crossing/ponte:/opt/crossing-muse/app/ponte
+BindReadOnlyPaths=/srv/crossing/desktop:/opt/crossing-muse/app/desktop
+BindReadOnlyPaths=-/srv/crossing/modelos:/opt/crossing-muse/app/modelos
+BindReadOnlyPaths=/srv/crossing/fontes:/opt/crossing-muse/app/fontes
+BindReadOnlyPaths=/srv/crossing/demo:/opt/crossing-muse/app/demo
+BindReadOnlyPaths=-/srv/crossing/licencas:/opt/crossing-muse/app/licencas
+BindReadOnlyPaths=-/srv/crossing/ferramentas/blender:/opt/crossing-muse/blender
+
+[Install]
+WantedBy=multi-user.target

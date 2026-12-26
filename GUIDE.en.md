@@ -1,45 +1,28 @@
 # Crossing MCP · English field guide
 
-**0.1.0-beta.5** · [Get started](README.en.md) · [Example projects](exemplos/planos.json) · [Release](https://github.com/felipesistemas2026moc/crossing-mcp/releases/tag/v0.1.0-beta.5)
+**0.1.0-beta.6** · [Get started](README.en.md) · [Example projects](exemplos/planos.json) · [Release](https://github.com/felipesistemas2026moc/crossing-mcp/releases/tag/v0.1.0-beta.6)
 
 You can direct Crossing in English. Keep the Portuguese tool names, field names and option values exactly as written. Your titles, dialogue and captions can be in English.
 
 ## Choreography
 
 1. Ask the client to call `avaliar_trabalho` and `recursos_acao`. Check the missing requirements on this machine. Keep direction and approval in the connected client. No job installs a model or starts ComfyUI.
-2. Try `criar_duelo` with `{"direcao":{"estilo":"cinema","hitstop":3},"resolucao":"rascunho"}` and inspect `previa`. Compare [Clash](https://felipesistemas2026moc.github.io/crossing-mcp/#confronto) with the earlier cut. Omitting `direcao` preserves the earlier camera. Set `direcao.tomadas` to `[{"segundo":0},{"segundo":0.7,"alvo":"olhar_hana","corte":true},{"segundo":1.2,"alvo":"geral","corte":true}]` to insert an eye close-up. Use `direcao.passe` to isolate the background, actors, masks or effects on solid backgrounds.
+2. Try `criar_duelo` with `{"direcao":{"estilo":"cinema","hitstop":3},"resolucao":"rascunho"}` and inspect `previa`. Compare two drafts with different camera settings. Omitting `direcao` preserves the earlier camera. Set `direcao.tomadas` to `[{"segundo":0},{"segundo":0.7,"alvo":"olhar_hana","corte":true},{"segundo":1.2,"alvo":"geral","corte":true}]` to insert an eye close-up. Use `direcao.passe` to isolate the background, actors, masks or effects on solid backgrounds.
 3. Get a skeleton from `poses_duelo` or [import or capture motion](ponte/CAPTURA.md). Set `--perfil movimento` for CPU detection. Inspect coverage and identity at crossings. Try `montar_poses` with `{"trechos":[{"poses":"gerados/FILE.json","inicio":0,"fim":2,"velocidade":1.25}]}`. Replace the path with the returned source. Run `animar_poses` with `passe` set to `esqueleto`, then `final`. The retargeting uses the built-in drawings. Props and facial performances need separate direction.
-4. Use `planejar_3d` to [block a shot and export depth and line guides](ponte/BLOQUEIO.md). Set `comparar` to `true` to create a [four-way preview](https://felipesistemas2026moc.github.io/crossing-mcp/#passes). Depth from a 2D skeleton is an estimate. Fetch generated JSON, ZIP and BLEND files with authenticated `GET /v1/artefatos/gerados/NAME` and MP4 clips at `GET /v1/videos/gerados/NAME`. For uploads, `importar_midia` accepts `video` or `poses`. Uploaded reference video loses its audio.
+4. Use `planejar_3d` to [block a shot and export depth and line guides](ponte/BLOQUEIO.md). Set `comparar` to `true` to create a four-way preview. Depth from a 2D skeleton is an estimate. Fetch generated JSON, ZIP and BLEND files with authenticated `GET /v1/artefatos/gerados/NAME` and MP4 clips at `GET /v1/videos/gerados/NAME`. For uploads, `importar_midia` accepts `video` or `poses`. Uploaded reference video loses its audio.
 5. Only run `estilizar_video` when the [selected workflow](ponte/NEURAL.md) is available. Poll queued jobs with `tarefa`. Check hands, edges, identity and timing before scaling up. CPU-only users can still animate drawings and edit existing clips.
 6. Try `finalizar_movimento` on a constant-rate MP4 up to 30 seconds. Pass protected times in seconds in `preservar`. Review the result at normal speed as well as with `revisar_fluidez`. Optical flow can distort crossing limbs. Frame timing alone cannot assess animation quality.
 
 ## Eclipse
 
-[Watch the duel](https://felipesistemas2026moc.github.io/crossing-mcp/#duelo) · [Original panorama](exemplos/eclipse.png)
-
 Ask your agent to call `preparar_duelo` with a setting and musical direction. It returns separate image, ambience, score and effects briefs. Your client generates the media with its own tools or supplies existing files. Crossing animates two original fighters, their weapons and the arena with a nine-second choreography. A different background changes the distant landscape. Custom character drawings belong in `@anime`.
 
-1. Upload one file at a time with `importar_midia`. The client reads up to 16 MiB, encodes the bytes directly as `dados_base64`, and sets `tipo` to `imagem` or `audio`. With the local API running, try `python -I -B instalacao/enviar_midia.py imagem exemplos/eclipse.png` in a terminal.
+1. Upload one file at a time with `importar_midia`. The client reads up to 16 MiB, encodes the bytes directly as `dados_base64`, and sets `tipo` to `imagem` or `audio`. With the local API running, try `python -I -B instalacao/enviar_midia.py imagem your-panorama.png` in a terminal.
 2. Pass each returned `fonte` to `criar_duelo` as `fundo`, `ambiente`, `trilha`, `efeitos` or `voz`. All are optional. Use the same five increasing times in `golpes` for planning and rendering. Keep gaps of at least 0.25 s including the endpoints. Reposition the sound cues to match.
 3. Use `montar_efeitos` to place up to 60 cues in a stereo WAV. Each event has a source (`fonte`), placement (`instante`), trim start (`inicio`), length (`duracao`), gain (`ganho`) and left/right pan (`panoramica`, from −1 to 1). Times are in seconds.
 4. Listen to a short take with `ouvir_trecho` before committing to a performance. You may place an approved sample at `midia/referencia-voz.wav` for comparison. The tool returns up to 12 seconds of mono WAV. It does not clone voices.
 5. Check `previa` around each contact, call `exportar` and poll `tarefa`. Inspect the MP4 with `revisar_fluidez`. Coverage is limited to 30 seconds, 1,800 frames and 5.4 billion decoded pixels. Check `parcial`. Review flagged cuts and motion by eye.
 6. Compare scores with `mixar_som`. It copies the video packets to a new MP4, mutes the previous mix by default and ducks the background under a separate voice track. Supply the MP4 or the ID of an exported revision. Call `ouvir_trecho` on each version to compare.
-
-## Watch in English
-
-Download the MP4 and the matching English SRT into the same folder. Open the video in a player that supports external subtitles. Add the SRT as a subtitle track, select English and set the track position to **top center** so the translation leaves the original Portuguese captions visible.
-
-| Film | English subtitles |
-| --- | --- |
-| [The rings of Saturn](exemplos/aneis.mp4) | [aneis.en.srt](exemplos/aneis.en.srt) |
-| [Lume and the first star](exemplos/lume.mp4) | [lume.en.srt](exemplos/lume.en.srt) |
-| [Before sunrise](exemplos/mata.mp4) | [mata.en.srt](exemplos/mata.en.srt) |
-| [Change your perspective](exemplos/vertical.mp4) | [vertical.en.srt](exemplos/vertical.en.srt) |
-| [ORLA](exemplos/orla.mp4) | [orla.en.srt](exemplos/orla.en.srt) |
-| [Hana • The Light Is Back](exemplos/anime.mp4) | [anime.en.srt](exemplos/anime.en.srt) |
-
-[The valley](exemplos/vale.mp4) has ambient sound only. Listen for the wind and water.
 
 ## Set up the editor
 
@@ -123,7 +106,7 @@ Use `http://127.0.0.1:17640` as the base URL. Fetch `GET /openapi.json` or `GET 
 
 ## Direct the action
 
-[Hana • Prism](exemplos/acao.mp4) is a dialogue-free eight-second rooftop sequence. The camera follows the runner, slows at the top of the leap and reacts to the landing. The sound effects in the MP4 came from the client. This silent example needs no external files. Send the JSON to `criar_filme`.
+Hana • Prism is a dialogue-free eight-second rooftop sequence. The camera follows the runner, slows at the top of the leap and reacts to the landing. This silent example needs no external files. Send the JSON to `criar_filme`.
 
 ```json
 {"filme":{"nome":"Prism","fps":60,"resolucao":"fullhd","cenas":[{"fonte":"@acao","duracao":8,"intensidade":1,"semente":42,"batidas_acao":[0.62,3.06,4.51,5.34,6.565]}]}}

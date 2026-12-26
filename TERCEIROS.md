@@ -2,23 +2,9 @@
 
 Consulte [LICENSE](LICENSE) para os termos do Crossing. As bibliotecas, os executáveis, as fontes e os modelos externos têm termos próprios. A seleção instalada depende do perfil e da plataforma. As referências abaixo identificam a origem dos componentes usados pelo projeto e pelos exemplos.
 
-## Demonstrações da beta
-
-Os onze [vídeos de exemplo](exemplos/README.md) usam imagens produzidas pelo Crossing. Seis deles têm roteiros originais, vozes sintéticas em português brasileiro e legendas. A paisagem e a cena de ação usam efeitos sem narração. Eclipse inclui o panorama original criado com o gerador de imagens da OpenAI e música instrumental original gerada no Sound. ORLA é uma bebida fictícia. A IA conectada gerou a locução em português brasileiro com uma voz original no Sound da OpenAI. Os passos, golpes, estilhaços, vento, água e som da lata também vieram do Sound. O Crossing combinou os sons com as imagens. Os vídeos são demonstrações. A referência privada de voz, os arquivos de continuação e as gravações isoladas não integram a distribuição. A licença GPL do código não altera os termos dos recursos externos. As representações do espaço são ilustrações.
+## Modelos e materiais dos exemplos
 
 O perfil de movimento baixa separadamente os pesos ONNX do [DWPose](https://github.com/IDEA-Research/DWPose) e do detector [YOLOX](https://github.com/Megvii-BaseDetection/YOLOX) disponíveis no [repositório de modelos](https://huggingface.co/yzd-v/DWPose/tree/1a7144101628d69ee7a3768d1ee3a094070dc388). A [lista de arquivos](instalacao/pose.json) fixa a revisão, o tamanho e o SHA-256. Blender, ComfyUI, extensões, LoRAs e pesos de difusão são instalações externas. Verifique os termos dos modelos e dos materiais usados em cada produção.
-
-| Vídeo | Voz |
-| --- | --- |
-| [Os anéis de Saturno](exemplos/aneis.mp4) | Voz externa |
-| [Lume e a primeira estrela](exemplos/lume.mp4) | Voz externa |
-| [ORLA](exemplos/orla.mp4) | Voz externa |
-| [Antes do sol](exemplos/mata.mp4) | Voz externa |
-| [Mude o ponto de vista](exemplos/vertical.mp4) | Voz externa |
-| [Hana • A luz voltou](exemplos/anime.mp4) | Voz externa |
-| [Eclipse • Hana e Vesper](exemplos/duelo.mp4) | Panorama gerado, trilha e efeitos, sem narração |
-| [Hana • Prisma](exemplos/acao.mp4) | Sem narração |
-| [O vale](exemplos/vale.mp4) | Sem narração |
 
 Os [roteiros e as receitas](exemplos/receitas.json) registram os parâmetros usados e as referências factuais fornecidas. A referência sobre [Saturno, da NASA](https://science.nasa.gov/saturn/facts/), orienta o texto do primeiro exemplo. A arte de ORLA e as paisagens de floresta são geradas pelo [script de cenários](exemplos/cenarios.py).
 

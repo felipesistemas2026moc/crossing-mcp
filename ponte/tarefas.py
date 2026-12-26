@@ -61,7 +61,8 @@ def iniciar(tipo,opcoes):
     try:
         subprocess.Popen([sys.executable,'-I','-B',str(Path(__file__).with_name('servidor.py')),'--tarefa',chave],
                          stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,
-                         start_new_session=os.name=='posix',creationflags=FLAGS)
+                         start_new_session=os.name=='posix',creationflags=FLAGS,
+                         env=dict(os.environ,TRAVESSIA_MCP_HOME=str(HOME)))
     except Exception:
         dados.unlink(missing_ok=True)
         arq.unlink(missing_ok=True)
@@ -389,7 +390,8 @@ def recuperar(chave=None):
                 gravar(arq,doc)
                 subprocess.Popen([sys.executable,'-I','-B',str(Path(__file__).with_name('servidor.py')),'--tarefa',arq.stem],
                     stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,
-                    start_new_session=os.name=='posix',creationflags=FLAGS)
+                    start_new_session=os.name=='posix',creationflags=FLAGS,
+                         env=dict(os.environ,TRAVESSIA_MCP_HOME=str(HOME)))
                 retomadas.append(arq.stem)
         except (OSError,ValueError,KeyError,TypeError):continue
     return retomadas

@@ -34,7 +34,7 @@ jobs:
           $env:TRAVESSIA_MCP_HOME = Join-Path $env:RUNNER_TEMP 'filmes-ci'
           $env:TRAVESSIA_HOME = Join-Path $env:RUNNER_TEMP 'studio-ci'
           $env:PYTHONUTF8 = '1'
-          Get-ChildItem -Path 'ponte/test_*.py','instalacao/test_*.py' -File | ForEach-Object {
+          Get-ChildItem -Path 'ponte/test_*.py','instalacao/test_*.py','remoto/test_*.py' -File | ForEach-Object {
             & $python -I -B $_.FullName
             if ($LASTEXITCODE -ne 0) { throw $_.Name }
           }

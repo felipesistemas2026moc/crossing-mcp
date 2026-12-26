@@ -1,11 +1,9 @@
 <p align="center"><img src="desktop/web/brand.svg" width="68" alt=""></p>
 <h1 align="center">Crossing MCP</h1>
 <p align="center"><b>From script to video with the AI of your choice.</b><br>
-0.1.0-beta.5 · Windows and Linux · Brazilian Portuguese · <a href="README.md">Português do Brasil</a></p>
+0.1.0-beta.6 · Windows and Linux · Self-hosted · <a href="README.pt-BR.md">Português do Brasil</a></p>
 
-[**English field guide**](GUIDE.en.md) · [Six English subtitle files](GUIDE.en.md#watch-in-english) · [GPL-3.0-or-later](LICENSE)
-
-[![Eclipse • Hana and Vesper](exemplos/eclipse.png)](https://felipesistemas2026moc.github.io/crossing-mcp/#confronto)
+[**English field guide**](GUIDE.en.md) · [Sample projects](exemplos/README.md) · [Private remote access](remoto/README.md) · [GPL-3.0-or-later](LICENSE)
 
 An agent connected over MCP or HTTP can plan scenes, direct the camera, narrate in Brazilian Portuguese, sync captions, review the edit and export an MP4. You can preview the film, request a cut and return to an earlier revision. Each installation has its own media library.
 
@@ -13,31 +11,22 @@ An agent connected over MCP or HTTP can plan scenes, direct the camera, narrate 
 
 **To animate a fight**, ask your agent to check `recursos_acao` and preview the choreography. The [motion guide](GUIDE.en.md#choreography) covers pose editing, animation passes and optional models. Use `--perfil movimento` to install CPU capture. The basic profile already imports poses.
 
-## Watch the results
+## Choose where to run Crossing
 
-[**Watch Eclipse**](https://felipesistemas2026moc.github.io/crossing-mcp/#confronto) · [Direct the duel and sound](GUIDE.en.md#eclipse) · [Download MP4](https://github.com/felipesistemas2026moc/crossing-mcp/releases/download/v0.1.0-beta.5/confronto.mp4)
+Start on your own Windows or Linux computer. The installer sets up a local Python environment. You bring your AI client and choose which files to import. The repository includes project recipes, source code and a few stills for the editor. Rendered videos and model weights stay out of the download.
 
-The CPU engine rendered both versions of Eclipse and [Hana • Prism](https://github.com/felipesistemas2026moc/crossing-mcp/releases/download/v0.1.0-beta.5/acao.mp4) in Full HD at 60 fps and the seven earlier films in HD at 24 fps. Six feature original scripts and images, synthetic Portuguese narration and captions. The flight over the lake features water and wind. The client supplied a Brazilian Portuguese voice created with Sound. You can use your own recordings without a Sound account. The space scenes are illustrations. ORLA is a fictional drink. Eclipse features an original instrumental score, wind and timed effects.
+| I want to | Start with |
+| --- | --- |
+| Connect an AI running on this computer | [Local MCP setup](#connect-your-ai) |
+| Connect a client running elsewhere | [Host a private HTTPS endpoint on your Linux server](remoto/README.md) |
+| Build a client with function calling | [Local HTTP API](ponte/API.md) or the [remote tool catalog](remoto/README.md#tool-calling) |
+| Make my first clip | [Guide with working JSON](GUIDE.en.md#shot-1--fly-across-a-lake) |
 
-| Watch or download | Duration | How it was made |
-| --- | ---: | --- |
-| [Eclipse • Clash](exemplos/confronto.mp4) | 9 s | Moving camera, new cuts and impact holds at 60 fps |
-| [Eclipse • Four passes](exemplos/passes.mp4) | 9 s | Silent HD comparison of volume, masks, estimated depth and contours at 30 fps |
-| [Eclipse • Hana and Vesper](exemplos/duelo.mp4) | 9 s | Two articulated characters, five blade contacts and an aerial exchange at 60 fps |
-| [Hana • Prism](exemplos/acao.mp4) | 8 s | A rooftop sprint, a vault and two strikes. [Direct the action](GUIDE.en.md#direct-the-action) |
-| [The rings of Saturn](exemplos/aneis.mp4) | 8.5 s | A 3D flight past a ringed planet with a focus transition |
-| [Lume and the first star](exemplos/lume.mp4) | 8.5 s | A character whose mouth and expression respond to speech |
-| [ORLA](exemplos/orla.mp4) | 8 s | Three camera angles, a focus pull and the sound of a can opening |
-| [Before sunrise](exemplos/mata.mp4) | 9 s | A layered landscape illustration with a voice-over |
-| [Change your perspective](exemplos/vertical.mp4) | 7 s | A journey through space in 9∶16 portrait format |
-| [Hana • The Light Is Back](exemplos/anime.mp4) | 8 s | Anime with poses, facial expressions and spoken dialogue. [Animation guide](ponte/ANIMACAO.md) |
-| [The valley](exemplos/vale.mp4) | 6 s | Mountains and lake reflections during a banked flight between islands |
-
-If GitHub does not show the player, select **Download raw file**. [Recipes and reproduction steps](exemplos/README.md) · [Release files](https://github.com/felipesistemas2026moc/crossing-mcp/releases/tag/v0.1.0-beta.5)
+**Upgrading from beta.5 or earlier** — Back up your projects, local changes and settings, then use a fresh folder. The repository history was rewritten to remove large video files.
 
 ## Install
 
-Use 64-bit Python 3.12 with venv and pip. [Download the release source code](https://github.com/felipesistemas2026moc/crossing-mcp/archive/refs/tags/v0.1.0-beta.5.zip), extract it to a writable folder and open a terminal there. The basic profile runs the 3D example without downloading model weights.
+Use 64-bit Python 3.12 with venv and pip. [Download the release source code](https://github.com/felipesistemas2026moc/crossing-mcp/archive/refs/tags/v0.1.0-beta.6.zip), extract it to a writable folder and open a terminal there. The basic profile runs the 3D example without downloading model weights.
 
 **Windows · PowerShell**
 
@@ -105,7 +94,7 @@ Read the [production guide](ponte/README.md), [motion and Lume](ponte/MOVIMENTO.
 
 - Research is optional. Crossing sends only the authorized search term to Portuguese Wikipedia. You can also supply offline summaries. Lexical matching and AI reviews can be wrong. Check facts and usage rights.
 - Lume is a rigged 2D character. Lip sync approximates mouth movements. Continuity review flags likely differences and cannot guarantee a consistent identity across generated shots.
-- `4k` sets the export resolution. Quality depends on the source media. Neural generation depends on hardware, memory and drivers. The demos in this release were rendered without Wan.
+- `4k` sets the export resolution. Quality depends on the source media. Neural generation depends on hardware, memory and drivers.
 - The public repository provides no access to the maintainer’s server or library. Use a dedicated local account and connect only trusted clients.
 
 ## License

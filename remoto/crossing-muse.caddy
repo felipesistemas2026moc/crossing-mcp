@@ -1,0 +1,29 @@
+crossing.example.org {
+    header {
+        Strict-Transport-Security "max-age=2592000"
+        X-Content-Type-Options "nosniff"
+        Referrer-Policy "no-referrer"
+        X-Frame-Options "DENY"
+        Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self' https: http://127.0.0.1:* http://localhost:* http://[::1]:*"
+        Cache-Control "no-store"
+        -Server
+    }
+    @restrito not path /mcp /v1/tools/importar_midia
+    request_body @restrito {
+        max_size 65536
+    }
+    request_body /mcp {
+        max_size 25165824
+    }
+    request_body /v1/tools/importar_midia {
+        max_size 25165824
+    }
+    reverse_proxy unix//run/crossing-muse.sock {
+        header_up X-Crossing-IP {remote_host}
+        header_up -X-Real-IP
+        transport http {
+            dial_timeout 5s
+            response_header_timeout 150s
+        }
+    }
+}

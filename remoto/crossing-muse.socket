@@ -1,0 +1,13 @@
+[Unit]
+Description=Socket privado do Crossing para o Caddy
+
+[Socket]
+ListenStream=/run/crossing-muse.sock
+SocketUser=caddy
+SocketGroup=caddy
+SocketMode=0600
+RemoveOnStop=true
+Backlog=64
+
+[Install]
+WantedBy=sockets.target

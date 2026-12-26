@@ -1,0 +1,205 @@
+"""Exercita a aplicação isolada. Não segue redirecionamentos para a Meta."""
+import asyncio
+import base64
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import sys
+import tempfile
+from urllib.parse import urlsplit,parse_qs
+import httpx
+
+RETORNO='https://agent.meta.ai/api/hatch/oauth/callback'
+
+
+async def verificar(s,cliente,aprovar,revogar,local=True,estender=None):
+    total=0
+    async def pedir(metodo,url,status,**kwargs):
+        nonlocal total
+        r=await cliente.request(metodo,url,follow_redirects=False,**kwargs)
+        if r.status_code not in status:
+            raise RuntimeError(metodo+' '+urlsplit(url).path.split('/')[1]+' '+str(r.status_code)+' esperado '+str(status))
+        total+=1
+        return r
+    r=await pedir('POST','/mcp',[401],json={})
+    assert 'oauth-protected-resource/mcp' in r.headers['www-authenticate']
+    await pedir('GET','/mcp/videos/exportados/exemplo.mp4',[401])
+    for final in ('','/mcp'):
+        r=await pedir('GET','/.well-known/oauth-protected-resource'+final,[200])
+        assert r.json()['resource']==s.RECURSO
+    r=await pedir('GET','/.well-known/oauth-authorization-server',[200])
+    meta=r.json()
+    assert meta['token_endpoint_auth_methods_supported']==['none','client_secret_post','client_secret_basic'] and meta['code_challenge_methods_supported']==['S256']
+    assert meta['registration_endpoint']==s.ORIGEM+'/register'
+    d=dict(client_name='Muse',redirect_uris=[RETORNO],grant_types=['authorization_code','refresh_token'],
+           response_types=['code'],scope='mcp',token_endpoint_auth_method='none')
+    await pedir('POST','/register',[400],json=dict(d,redirect_uris=['http://example.invalid/']))
+    r=await pedir('POST','/register',[201],json=d)
+    client_id=r.json()['client_id']
+    verifier=secrets.token_urlsafe(48)
+    challenge=base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip('=')
+    state=secrets.token_urlsafe(23)
+    auth=dict(response_type='code',client_id=client_id,redirect_uri=RETORNO,scope='mcp',state=state,
+              code_challenge=challenge,code_challenge_method='S256',resource=s.RECURSO)
+    r=await pedir('GET','/authorize',[302,303,307],params=auth)
+    link=r.headers['location']
+    assert link.startswith(s.ORIGEM+'/vincular/')
+    r=await pedir('GET',link,[303])
+    assert r.headers['location']==s.ORIGEM+'/consentir'
+    await pedir('GET',link,[410])
+    r=await pedir('GET','/consentir',[200])
+    numero=re.search(r'<strong>([0-9 ]+)</strong>',r.text).group(1).replace(' ','')
+    assert len(numero)==9
+    csrf=re.search(r'name="csrf" value="([0-9a-f]{64})"',r.text).group(1)
+    form={'acao':'aceitar','csrf':csrf}
+    await pedir('POST','/consentir',[403],data=form,headers={'Origin':'https://example.invalid'})
+    await pedir('POST','/consentir',[403],data=form,headers={'Origin':'null','Sec-Fetch-Site':'cross-site'})
+    await pedir('POST','/consentir',[403],data={'acao':'aceitar'},headers={'Origin':'null'})
+    await pedir('POST','/consentir',[403],data=dict(form,csrf='0'*64),headers={'Origin':s.ORIGEM})
+    for h in ({'Origin':s.ORIGEM},{},{'Origin':'null','Sec-Fetch-Site':'same-origin'}):
+        r=await pedir('POST','/consentir',[200],data=form,headers=h)
+        assert 'Aguardando' in r.text
+    assert aprovar(numero)
+    assert not aprovar(numero)
+    r=await pedir('POST','/consentir',[303],data=form,headers={'Origin':'null','Sec-Fetch-Site':'same-origin'})
+    u=r.headers['location']
+    assert u.startswith(RETORNO+'?')
+    qs=parse_qs(urlsplit(u).query)
+    assert qs['state']==[state]
+    await pedir('GET','/consentir',[410])
+    troca=dict(grant_type='authorization_code',client_id=client_id,code=qs['code'][0],
+                redirect_uri=RETORNO,code_verifier=verifier,resource=s.RECURSO)
+    await pedir('POST','/token',[400],data=dict(troca,resource='https://example.invalid/mcp'))
+    await pedir('POST','/token',[400],data=dict(troca,code_verifier=secrets.token_urlsafe(48)))
+    tokens=(await pedir('POST','/token',[200],data=troca)).json()
+    await pedir('POST','/token',[400],data=troca)
+    def cab(t):
+        return {'Authorization':'Bearer '+t['access_token'],'Accept':'application/json, text/event-stream'}
+    headers=cab(tokens)
+    async def rpc(method,params=None):
+        p=dict(jsonrpc='2.0',id=1,method=method,params=params or {})
+        r=(await pedir('POST','/mcp',[200],headers=headers,json=p)).json()
+        assert 'result' in r and not r['result'].get('isError'),method
+        return r['result']
+    a=await rpc('initialize',dict(protocolVersion='2025-06-18',capabilities={},clientInfo=dict(name='Teste Crossing',version='1')))
+    assert a['serverInfo']['name']=='Crossing'
+    await pedir('POST','/mcp',[202],headers=headers,json=dict(jsonrpc='2.0',method='notifications/initialized'))
+    lista={t['name'] for t in (await rpc('tools/list'))['tools']}
+    assert {'recursos_acao','criar_duelo','ler_material','exportar','avaliar_trabalho'}<=lista
+    assert 'preparar_video_ia' not in lista
+    async def ferramenta(nome,**args):
+        r=await rpc('tools/call',dict(name=nome,arguments=args))
+        return r.get('structuredContent') or json.loads(r['content'][0]['text'])
+    diag=await ferramenta('diagnosticar')
+    assert diag['direcao']=='cliente'
+    info=await ferramenta('recursos_acao')
+    print('MCP',diag['versao'],len(lista),'captura',info['captura']['disponivel'],'blender',info['previsao']['blender'])
+    if local:
+        r=await ferramenta('criar_duelo',resolucao='rascunho')
+        p=await rpc('tools/call',dict(name='previa',arguments=dict(projeto=r['projeto'],segundo=1.2)))
+        assert p['content'][0]['type']=='image'
+        pasta=s.BIBLIOTECA.raiz/next(s.BIBLIOTECA.raiz.iterdir()).name/'exportados'
+        pasta.mkdir(exist_ok=True)
+        dados=b'\0\0\0\x18ftypisom'+b'\0'*88
+        (pasta/'exemplo.mp4').write_bytes(dados)
+        r=await ferramenta('ler_material',fonte='exportados/exemplo.mp4',inicio=2,tamanho=14)
+        assert base64.b64decode(r['dados_base64'])==dados[2:16]
+        r=await pedir('GET',r['caminho'],[206],headers={**headers,'Range':'bytes=2-15'})
+        assert r.content==dados[2:16]
+    await pedir('POST','/mcp',[403],headers={**headers,'Origin':'https://example.invalid'},json={})
+    renov=dict(client_id=client_id,grant_type='refresh_token',refresh_token=tokens['refresh_token'],resource=s.RECURSO)
+    if estender:estender()
+    nova=(await pedir('POST','/token',[200],data=renov)).json()
+    if estender:estender(verificar=True)
+    await pedir('POST','/mcp',[401],headers=headers,json={})
+    headers=cab(nova)
+    await ferramenta('diagnosticar')
+    if local:
+        await pedir('POST','/token',[400],data=renov)
+    else:
+        await pedir('POST','/revoke',[200],data=dict(client_id=client_id,token=nova['refresh_token']))
+    await pedir('POST','/mcp',[401],headers=headers,json={})
+    if revogar:revogar()
+    print(total,'respostas verificadas')
+
+
+async def multiplos(cl,c):
+    x=c.emitir_chave("Gemini")
+    y=c.emitir_chave("DeepSeek")
+    assert not c.manter(c.listar()[0]['id'])
+    hx={'Authorization':'Bearer '+x}
+    hy={'Authorization':'Bearer '+y}
+    # Conhecer o ID de um cliente não concede acesso a operações protegidas.
+    with c.abrir() as db:
+        client_id=db.execute("SELECT cliente FROM itens WHERE tipo='cliente' LIMIT 1").fetchone()[0]
+    for url in ('/mcp','/v1/tools','/openapi.json','/v1/tools/diagnosticar','/mcp/videos/exportados/x.mp4',
+                '/v1/videos/exportados/x.mp4','/v1/artefatos/gerados/x.json'):
+        for headers in ({},{'Authorization':'Bearer '+client_id}):
+            if url=='/mcp' or url.endswith('/diagnosticar'):
+                assert (await cl.post(url,json={},headers=headers)).status_code==401
+            if not url.endswith('/diagnosticar'):
+                assert (await cl.get(url,headers=headers)).status_code==401
+    for formato in ('chat','responses','anthropic','gemini'):
+        r=await cl.get('/v1/tools?formato='+formato,headers=hx)
+        assert r.status_code==200 and r.json()['tools']
+    assert (await cl.get('/openapi.json',headers=hy)).status_code==200
+    async def fazer(cab,nome,**args):
+        r=await cl.post('/v1/tools/'+nome,json=args,headers=cab)
+        if r.status_code!=200:raise RuntimeError((nome,r.status_code,r.text[:110]))
+        return r.json()['resultado']
+    projeto=(await fazer(hx,'criar_filme',filme=dict(nome='Isolamento',cenas=[dict(fonte='@1',duracao=1)],
+              resolucao='rascunho',fps=24)))['projeto']
+    a,b=await asyncio.gather(fazer(hx,'recentes'),fazer(hy,'recentes'))
+    assert projeto in a['projetos'] and projeto not in b['projetos']
+    outra=await cl.post('/v1/tools/abrir_filme',headers=hy,json={'projeto':projeto})
+    assert outra.status_code==422
+    job=await fazer(hx,'exportar',projeto=projeto,rascunho=True)
+    for _ in range(7):
+        out=await fazer(hx,'tarefa',tarefa=job['tarefa'],esperar=6)
+        if out['estado']=='concluida':break
+        assert out['estado']!='erro',out.get('mensagem')
+    assert out['estado']=='concluida'
+    link='/v1/videos/'+out['resultado']['fonte']
+    assert (await cl.get(link,headers=hy)).status_code==404
+    assert (await cl.get(link,headers=hx)).content[4:8]==b'ftyp'
+    assert c.retirar(next(r['id'] for r in c.listar() if r['rotulo']=='Gemini'))
+    assert (await cl.get('/v1/tools',headers=hx)).status_code==401
+    assert (await cl.get('/v1/tools',headers=hy)).status_code==200
+    c.revogar()
+    print('REST, quatro formatos, isolamento, MP4 e revogação individual OK')
+
+
+async def isolado():
+    with tempfile.TemporaryDirectory(prefix='crossing-remoto-') as tmp:
+        pasta=Path(tmp)
+        os.environ.update(TRAVESSIA_MCP_HOME=str(pasta/'Filmes'),TRAVESSIA_HOME=str(pasta/'Studio'),
+                          TRAVESSIA_MODELS=str(pasta/'modelos'))
+        sys.path.insert(0,str(Path(__file__).resolve().parent))
+        import servico as s
+        c=s.Cofre(pasta/'contas')
+        app=s.criar(c)
+        async with app.app.app.router.lifespan_context(app.app.app):
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),base_url=s.ORIGEM) as cl:
+                def manter(verificar=False):
+                    from consentimento import SEM_PRAZO,agora,DURACAO_ACESSO
+                    registros=c.listar()
+                    assert len(registros)==1
+                    if not verificar:
+                        assert registros[0]['validade']<SEM_PRAZO
+                        assert c.manter(registros[0]['id'])
+                    assert c.listar()[0]['validade']==SEM_PRAZO
+                    with c.abrir() as db:
+                        fim=db.execute("SELECT ate FROM itens WHERE tipo='acesso'").fetchone()[0]
+                        assert agora()<fim<=agora()+DURACAO_ACESSO
+                await verificar(s,cl,c.aprovar,c.revogar,estender=manter)
+                assert c.status()==0
+                await verificar(s,cl,c.aprovar,None,False)
+                await multiplos(cl,c)
+                assert c.status()==0
+
+
+if __name__=='__main__':
+    asyncio.run(isolado())
