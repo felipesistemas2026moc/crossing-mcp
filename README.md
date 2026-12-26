@@ -1,9 +1,9 @@
 <p align="center"><img src="desktop/web/brand.svg" width="68" alt=""></p>
 <h1 align="center">Travessia MCP</h1>
 <p align="center"><b>Do roteiro ao vídeo, com a IA que você escolher.</b><br>
-0.1.0-beta.1 · Windows e Linux · Português do Brasil · <a href="README.en.md">English</a></p>
+0.1.0-beta.2 · Windows e Linux · Português do Brasil · <a href="README.en.md">English</a></p>
 
-[![Anéis e luz • cena nativa do Travessia](demo/assets/imagens/03-aneis.jpg)](https://github.com/felipesistemas2026moc/travessia-mcp/releases/download/v0.1.0-beta.1/aneis.mp4)
+[![Anéis e luz • cena nativa do Travessia](demo/assets/imagens/03-aneis.jpg)](https://github.com/felipesistemas2026moc/travessia-mcp/releases/download/v0.1.0-beta.2/aneis.mp4)
 
 Um agente conectado por MCP ou HTTP pode planejar cenas, dirigir a câmera, narrar em português, sincronizar legendas, revisar a montagem e entregar um MP4. Você pode abrir a prévia, pedir um corte e voltar à revisão anterior. Cada pessoa instala sua própria biblioteca.
 
@@ -23,11 +23,11 @@ O motor renderizou sete MP4 em CPU. Seis trazem roteiros fornecidos, imagens ori
 | [Antes do sol](exemplos/mata.mp4) | 9 s | Paisagem ilustrada em camadas e voz Faber |
 | [Mude o ponto de vista](exemplos/vertical.mp4) | 7 s | Viagem espacial em formato 9∶16 |
 
-Se o GitHub não mostrar o player, use **Download raw file**. [Receitas e reprodução](exemplos/README.md) · [Arquivos da versão](https://github.com/felipesistemas2026moc/travessia-mcp/releases/tag/v0.1.0-beta.1)
+Se o GitHub não mostrar o player, use **Download raw file**. [Receitas e reprodução](exemplos/README.md) · [Arquivos da versão](https://github.com/felipesistemas2026moc/travessia-mcp/releases/tag/v0.1.0-beta.2)
 
 ## Instale
 
-Use Python 3.12 de 64 bits com venv e pip. [Baixe o código da versão](https://github.com/felipesistemas2026moc/travessia-mcp/archive/refs/tags/v0.1.0-beta.1.zip), extraia em uma pasta gravável e abra o terminal nela. O perfil básico atende ao exemplo 3D sem baixar pesos de IA.
+Use Python 3.12 de 64 bits com venv e pip. [Baixe o código da versão](https://github.com/felipesistemas2026moc/travessia-mcp/archive/refs/tags/v0.1.0-beta.2.zip), extraia em uma pasta gravável e abra o terminal nela. O perfil básico atende ao exemplo 3D sem baixar pesos de IA.
 
 **Windows · PowerShell**
 

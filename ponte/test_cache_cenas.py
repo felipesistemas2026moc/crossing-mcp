@@ -76,6 +76,17 @@ class CacheCenas(unittest.TestCase):
             self.assertEqual(c['cache']['acertos'], 1)
             print('Chamadas ao gerador para original, repetição e edição de 1 cena:', 12, 0, gerador.call_count)
 
+    def test_dono_explicito_e_criacao_exclusiva(self):
+        p=self.home/'nova'
+        modulo._criar_pasta(p)
+        modulo._criar_pasta(p)
+        modulo._verificar(p,modulo._usuario(),pasta=True)
+        arq=p/'dummy'
+        with modulo._exclusivo(arq) as stream:stream.write(b'1')
+        modulo._verificar(arq,modulo._usuario())
+        with self.assertRaises(FileExistsError):modulo._exclusivo(arq)
+        self.assertEqual(arq.read_bytes(),b'1')
+
     def test_composicao(self):
         p = plano(cena('@aneis'), cena('@5'))
         a, _ = quadros(p)

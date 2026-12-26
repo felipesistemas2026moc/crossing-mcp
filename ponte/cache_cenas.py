@@ -76,7 +76,43 @@ def _verificar(path, dono, pasta=False):
     return st
 
 
+def _atributos_windows():
+    """Dono explícito nos objetos novos. Uma conta elevada pode ter um grupo como dono padrão."""
+    import win32security as sec
+    sid = _usuario()
+    attr = sec.SECURITY_ATTRIBUTES()
+    attr.bInheritHandle = False
+    attr.SECURITY_DESCRIPTOR = sec.ConvertStringSecurityDescriptorToSecurityDescriptor(
+        'O:'+sid+'D:P(A;OICI;FA;;;'+sid+')(A;OICI;FA;;;SY)', sec.SDDL_REVISION_1)
+    return attr
+
+
+def _criar_pasta(path):
+    if os.name != 'nt':
+        path.mkdir(mode=0o700, exist_ok=True)
+        return
+    import win32file
+    try:
+        win32file.CreateDirectory(str(path), _atributos_windows())
+    except win32file.error as e:
+        if e.winerror != 183:raise
+
+
 def _exclusivo(path):
+    if os.name == 'nt':
+        import msvcrt, win32file
+        try:
+            h=win32file.CreateFile(str(path),win32file.GENERIC_WRITE,0,_atributos_windows(),
+                                   win32file.CREATE_NEW,win32file.FILE_ATTRIBUTE_NORMAL,None)
+        except win32file.error as e:
+            if e.winerror in (80,183):raise FileExistsError(path) from e
+            raise
+        raw=h.Detach()
+        try:fd=msvcrt.open_osfhandle(raw,os.O_WRONLY|os.O_BINARY)
+        except BaseException:
+            win32file.CloseHandle(raw)
+            raise
+        return os.fdopen(fd,'wb')
     flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, 'O_BINARY', 0) | getattr(os, 'O_NOFOLLOW', 0)
     return os.fdopen(os.open(path, flags, 0o600), 'wb')
 
@@ -149,7 +185,7 @@ class Cache:
             self.raiz = filme.HOME/('.cache-cenas-'+conta)
             if filme.HOME.resolve() != filme.HOME or self.raiz.parent != filme.HOME:
                 raise ValueError('Área redirecionada.')
-            self.raiz.mkdir(mode=0o700, exist_ok=True)
+            _criar_pasta(self.raiz)
             _verificar(self.raiz, self.dono, pasta=True)
             self.trava = _travar(self.raiz/'controle', self.dono)
             self._inventariar()

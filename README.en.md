@@ -1,9 +1,9 @@
 <p align="center"><img src="desktop/web/brand.svg" width="68" alt=""></p>
 <h1 align="center">Travessia MCP</h1>
 <p align="center"><b>From script to video with the AI of your choice.</b><br>
-0.1.0-beta.1 · Windows and Linux · Brazilian Portuguese · <a href="README.md">Português do Brasil</a></p>
+0.1.0-beta.2 · Windows and Linux · Brazilian Portuguese · <a href="README.md">Português do Brasil</a></p>
 
-[![Rings and light, a scene rendered by Travessia](demo/assets/imagens/03-aneis.jpg)](https://github.com/felipesistemas2026moc/travessia-mcp/releases/download/v0.1.0-beta.1/aneis.mp4)
+[![Rings and light, a scene rendered by Travessia](demo/assets/imagens/03-aneis.jpg)](https://github.com/felipesistemas2026moc/travessia-mcp/releases/download/v0.1.0-beta.2/aneis.mp4)
 
 An agent connected over MCP or HTTP can plan scenes, direct the camera, narrate in Brazilian Portuguese, sync captions, review the edit and export an MP4. You can preview the film, request a cut and return to an earlier revision. Each installation has its own media library.
 
@@ -23,11 +23,11 @@ The CPU engine rendered these seven MP4s in HD at 24 fps. Six feature original s
 | [Hana • Beyond the Hill](exemplos/anime.mp4) | 8 s | Anime with poses, facial expressions and spoken dialogue. [Animation guide](ponte/ANIMACAO.md) |
 | [The valley](exemplos/vale.mp4) | 6 s | Mountains and lake reflections in a native 3D scene, without narration |
 
-If GitHub does not show the player, select **Download raw file**. [Recipes and reproduction steps](exemplos/README.md) · [Release files](https://github.com/felipesistemas2026moc/travessia-mcp/releases/tag/v0.1.0-beta.1)
+If GitHub does not show the player, select **Download raw file**. [Recipes and reproduction steps](exemplos/README.md) · [Release files](https://github.com/felipesistemas2026moc/travessia-mcp/releases/tag/v0.1.0-beta.2)
 
 ## Install
 
-Use 64-bit Python 3.12 with venv and pip. [Download the release source code](https://github.com/felipesistemas2026moc/travessia-mcp/archive/refs/tags/v0.1.0-beta.1.zip), extract it to a writable folder and open a terminal there. The basic profile runs the 3D example without downloading model weights.
+Use 64-bit Python 3.12 with venv and pip. [Download the release source code](https://github.com/felipesistemas2026moc/travessia-mcp/archive/refs/tags/v0.1.0-beta.2.zip), extract it to a writable folder and open a terminal there. The basic profile runs the 3D example without downloading model weights.
 
 **Windows · PowerShell**
 
