@@ -90,6 +90,7 @@ async def verificar(s,cliente,aprovar,revogar,local=True,estender=None):
     lista={t['name'] for t in (await rpc('tools/list'))['tools']}
     assert {'recursos_acao','criar_duelo','ler_material','exportar','avaliar_trabalho'}<=lista
     assert {'animar_imagem','revisar_continuidade','recomendar_fluxo','montar_dialogo'}<=lista
+    assert {'coreografar_3d','capturar_3d','avaliar_atores_3d','filmar_3d','redesenhar_video','exportar_rig_3d'}<=lista
     assert 'preparar_video_ia' not in lista
     async def ferramenta(nome,**args):
         r=await rpc('tools/call',dict(name=nome,arguments=args))
@@ -99,6 +100,9 @@ async def verificar(s,cliente,aprovar,revogar,local=True,estender=None):
     info=await ferramenta('recursos_acao')
     print('MCP',diag['versao'],len(lista),'captura',info['captura']['disponivel'],'blender',info['previsao']['blender'])
     if local:
+        seq=await ferramenta('coreografar_3d',fps=24)
+        check=await ferramenta('avaliar_atores_3d',poses=seq['fonte'])
+        assert len(check['atores'])==2 and check['quadros']==144
         r=await ferramenta('criar_duelo',resolucao='rascunho')
         p=await rpc('tools/call',dict(name='previa',arguments=dict(projeto=r['projeto'],segundo=1.2)))
         assert p['content'][0]['type']=='image'

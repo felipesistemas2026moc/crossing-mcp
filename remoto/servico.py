@@ -134,6 +134,7 @@ def criar(cofre):
         'Execute a produção no servidor Crossing. Use a biblioteca exclusiva desta conexão. Não clone o repositório. '
         'Você escreve o roteiro e fornece a voz. Sem internet externa no motor. '
         'Inicie com diagnosticar, recursos_acao e avaliar_trabalho. Use importar_midia para os materiais do cliente. '
+        'Para luta use coreografar_3d ou capturar_3d, avaliar_atores_3d e filmar_3d com câmera fixa antes dos cortes. '
         'Para animação use animar_imagem com uma figura inteira em PNG transparente ou uma grade de desenhos. '
         'Verifique recomendar_fluxo para vídeo neural, montar_dialogo para as vozes e revisar_continuidade antes da exportação. '
         'Acompanhe exportar com tarefa até o término. Use ler_material para obter o MP4, se necessário.'),

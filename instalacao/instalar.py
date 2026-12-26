@@ -9,7 +9,8 @@ import motor
 PERFIS={'basico':(), 'voz':('voz',),'legendas':('legendas',),'visuais':('visuais',),'movimento':('movimento',),
         'roteiro':('roteiro',),'direcao':('direcao',),'visao':('visao',),
         'criador':('voz','legendas','roteiro'),
-        'completo':('voz','legendas','visuais','movimento','roteiro','direcao','visao')}
+        'estilo':('estilo',),
+        'completo':('voz','legendas','visuais','movimento','roteiro','direcao','visao','estilo')}
 
 def arquivos(perfil):
     escolhidos=PERFIS[perfil]
@@ -17,6 +18,10 @@ def arquivos(perfil):
     for nome,doc in json.loads((aqui/'modelos.json').read_bytes()).items():
         grupo='voz' if nome.startswith('pt_BR-') else 'legendas' if nome.startswith('ggml') else 'visuais'
         if grupo in escolhidos:itens['modelos/'+nome]=doc
+    if 'estilo' in escolhidos:
+        itens['modelos/estilo/mosaic-9.onnx']={
+            'url':'https://media.githubusercontent.com/media/onnx/models/c5cae0f1942c8d7727372c7b1f6b485aa39e4421/validated/vision/style_transfer/fast_neural_style/model/mosaic-9.onnx',
+            'bytes':6728029,'sha256':'fa646dedade881243f8d5a2ceb7de2b93675b21fc24f7482894ac4851a9a0a47'}
     if 'movimento' in escolhidos:
         for nome,doc in json.loads((aqui/'pose.json').read_bytes()).items():
             itens['modelos/dwpose/'+nome]=doc
@@ -42,7 +47,7 @@ class Seguro(urllib.request.HTTPRedirectHandler):
 
 def obter(arq,doc):
     if not doc['url'].startswith('https://'):raise ValueError('Origem inválida.')
-    req=urllib.request.Request(doc['url'],headers={'User-Agent':'CrossingMCP/0.1.0-beta.7'})
+    req=urllib.request.Request(doc['url'],headers={'User-Agent':'CrossingMCP/0.1.0-beta.8'})
     with urllib.request.build_opener(Seguro).open(req,timeout=90) as src,arq.open('xb') as dst:
         while data:=src.read(1024*512):
             if dst.tell()+len(data)>doc['bytes']:raise ValueError('O servidor enviou mais bytes que o previsto.')

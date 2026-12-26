@@ -147,7 +147,7 @@ def serializar(valor):
 
 def baixar_artefato(req, nome):
     try:
-        if not re.fullmatch(r'(?:captura-[0-9a-f]{16}\.json|bloqueio-[0-9a-f]{16}\.(?:blend|zip))',nome):
+        if not re.fullmatch(r'(?:(?:captura|corpo)-[0-9a-f]{16}\.json|bloqueio-[0-9a-f]{16}\.(?:blend|zip))',nome):
             raise ValueError
         p = filme.recurso('gerados/'+nome, ('.json','.zip','.blend'))
         with p.open('rb') as arq:

@@ -11,11 +11,12 @@ FPS=Literal[24,25,30,50,60]
 
 def recursos_acao() -> dict:
     """Leia antes de dirigir uma ação. Detecta aceleradores, modelos, câmera e entradas. Não inicia serviços nem baixa modelos."""
-    import captura,bloqueio,neural
+    import captura,bloqueio,neural,redesenho
     hw=capacidade.hardware()
     return dict(hardware=hw,captura=captura.diagnostico(),previsao=bloqueio.diagnostico(),
-                neural=neural.diagnostico(),
-                cpu=['animar_imagem','revisar_continuidade','montar_dialogo','criar_duelo','poses_duelo','importar_poses','montar_poses','animar_poses','planejar_3d','finalizar_movimento'],
+                neural=neural.diagnostico(),redesenho=redesenho.diagnostico(),estilo_onnx=redesenho.diagnostico_onnx(),
+                palco_3d='coreografar_3d ou capturar_3d → avaliar_atores_3d → filmar_3d. Teste primeiro com câmera fixa, depois edite as curvas. exportar_rig_3d requer Blender. Para pintura neural, redesenhar_video com ComfyUI configurado.',
+                cpu=['coreografar_3d','capturar_3d','avaliar_atores_3d','filmar_3d','animar_imagem','revisar_continuidade','montar_dialogo','criar_duelo','poses_duelo','importar_poses','montar_poses','animar_poses','planejar_3d','finalizar_movimento'],
                 direcao='Use criar_duelo com direcao para os dois personagens nativos. Para coreografia livre, capture ou importe poses. Para fala use voz externa e teste a interpretação.',
                 controle='Use animar_poses com passe esqueleto para controle por pose. Para profundidade use planejar_3d. Use as dimensões, a cadência e os arquivos do fluxo escolhido.',
                 limites='A disponibilidade indica pré-requisitos detectados. Teste um trecho antes de renderizar. Não confunda a projeção de poses 2D com captura de profundidade real.')

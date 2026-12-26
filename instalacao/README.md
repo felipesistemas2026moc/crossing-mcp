@@ -14,6 +14,7 @@ Extraia a versão em uma pasta gravável. Abra o terminal nessa pasta. O comando
 | `direcao` | Qwen3 4B para uma opção maior de texto |
 | `visao` | Qwen3-VL 2B e projetor visual |
 | `criador` | Voz, legendas e roteirista leve |
+| `estilo` | Mosaic de 6,7 MB para estilização neural em CPU |
 | `completo` | Todos os perfis acima. Wan é preparado à parte |
 
 ### Linux

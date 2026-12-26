@@ -1,12 +1,12 @@
-# Crossing MCP 0.1.0-beta.7
+# Crossing MCP 0.1.0-beta.8
 
 [Install on Windows or Linux](https://github.com/felipesistemas2026moc/crossing-mcp#install) · [Português](https://github.com/felipesistemas2026moc/crossing-mcp/blob/main/README.pt-BR.md)
 
-- Animate an isolated full-body drawing with a joint rig, a COCO18 guide or a sequence of hand-drawn poses. See the [motion guide](https://github.com/felipesistemas2026moc/crossing-mcp/blob/main/ponte/PRANCHAS.md).
-- Improve foot contact, elbow arcs, landing and secondary motion. Stabilize captured poses across short gaps.
-- Assemble one recording per line, align actors and subtitles, and compare character colors and drawing references across episodes.
-- Preview short 3D shots with Blender Cycles, depth of field, motion blur, studio lighting and floor reflections.
-- Ask for a workflow recommendation before generating a video. Added optional SVD-XT and Wan image workflows, tested with simulated GPU responses. Actual inference requires a compatible machine, model licenses and installed weights.
+- [Direct a 3D performance](https://github.com/felipesistemas2026moc/crossing-mcp/blob/main/ponte/PERFORMANCE.md) with a custom sequence, two original characters and per-actor motion checks.
+- Start with a locked camera, then edit perspective, facial controls, camera paths and cuts. The native CPU renderer supports UHD output, supersampling and interactive props.
+- Triangulate synchronized, calibrated views and [export editable skeletons and animated meshes to Blender](https://github.com/felipesistemas2026moc/crossing-mcp/blob/main/ponte/RIG.md).
+- Use [frame-by-frame neural redraw](https://github.com/felipesistemas2026moc/crossing-mcp/blob/main/ponte/REDRAW.md) with optical flow, cut resets and resumable checkpoints. The optional `estilo` profile installs the Mosaic style model. Prompt-based ComfyUI workflows require compatible installed weights and have been tested with a simulated backend.
+- The characters use stylized surfaces, approximate joint constraints and targeted contacts. Review poses, cloth intersections, occlusion and temporal consistency before publication.
 
 Keep your media and environment settings when upgrading. Restart your MCP client to refresh its tool list. The code runs on your own hardware. The release contains no model weights or rendered sample videos.
 

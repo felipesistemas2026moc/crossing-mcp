@@ -19,6 +19,21 @@ PESOS={'UNETLoader':('unet_name','wan2.2_ti2v_5B_fp16.safetensors'),
 
 
 def cliente():
+    socket=os.environ.get('CROSSING_COMFY_SOCKET')
+    if socket is not None:
+        # O operador escolhe exclusivamente um socket do sistema de arquivos.
+        # Configuração inválida nunca deve encaminhar material a outro motor.
+        local=Path(socket)
+        try:
+            valido=(local.is_absolute() and '..' not in local.parts and
+                    local.resolve(strict=True)==local and local.is_socket())
+        except (OSError,ValueError,RuntimeError):
+            valido=False
+        if not valido:
+            raise ValueError('CROSSING_COMFY_SOCKET deve apontar para um socket Unix absoluto e acessível.')
+        transporte=httpx.HTTPTransport(uds=str(local),trust_env=False)
+        return httpx.Client(base_url='http://127.0.0.1',transport=transporte,timeout=25,
+                            trust_env=False,follow_redirects=False)
     porta=int(os.environ.get('TRAVESSIA_COMFY_PORT','8188'))
     if not 1024<=porta<=65535:
         raise ValueError('Porta local do ComfyUI inválida.')

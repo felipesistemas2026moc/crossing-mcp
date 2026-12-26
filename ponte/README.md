@@ -1,4 +1,6 @@
-# Guia de produção · Crossing MCP 0.1.0-beta.7
+# Guia de produção · Crossing MCP 0.1.0-beta.8
+
+[Direção de movimento em 3D](PERFORMANCE.md#português) · [Blender](RIG.md) · [Redesenho neural](REDRAW.md)
 
 O Codex ou outro cliente pode escrever o roteiro ou delegar a criação ao servidor. O MCP funciona por entrada e saída padrão (stdio), sem conta do Runway e sem serviço HTTP público.
 

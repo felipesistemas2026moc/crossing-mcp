@@ -4,6 +4,8 @@ Consulte [LICENSE](LICENSE) para os termos do Crossing. As bibliotecas, os execu
 
 ## Modelos e materiais dos exemplos
 
+Os perfis opcionais `estilo` e `completo` baixam o modelo [Fast Neural Style Mosaic do ONNX Model Zoo](https://github.com/onnx/models/tree/c5cae0f1942c8d7727372c7b1f6b485aa39e4421/validated/vision/style_transfer/fast_neural_style). Os pesos são obtidos separadamente. O instalador confere a revisão, os 6.728.029 bytes e o SHA-256. O efeito aplica um estilo fixo quadro a quadro.
+
 O perfil de movimento baixa separadamente os pesos ONNX do [DWPose](https://github.com/IDEA-Research/DWPose) e do detector [YOLOX](https://github.com/Megvii-BaseDetection/YOLOX) disponíveis no [repositório de modelos](https://huggingface.co/yzd-v/DWPose/tree/1a7144101628d69ee7a3768d1ee3a094070dc388). A [lista de arquivos](instalacao/pose.json) fixa a revisão, o tamanho e o SHA-256. Blender, ComfyUI, extensões, LoRAs e pesos de difusão são instalações externas. Verifique os termos dos modelos e dos materiais usados em cada produção.
 
 Os [roteiros e as receitas](exemplos/receitas.json) registram os parâmetros usados e as referências factuais fornecidas. A referência sobre [Saturno, da NASA](https://science.nasa.gov/saturn/facts/), orienta o texto do primeiro exemplo. A arte de ORLA e as paisagens de floresta são geradas pelo [script de cenários](exemplos/cenarios.py).

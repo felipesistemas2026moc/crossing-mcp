@@ -48,6 +48,16 @@ def cancelar(chave):
     return doc
 
 
+def _lancar(*args,**kwargs):
+    import threading
+    processo=subprocess.Popen(*args,**kwargs)
+    # A long-lived MCP host has no reason to keep a finished worker as a zombie.
+    if os.name=='posix':
+        try:threading.Thread(target=processo.wait,daemon=True).start()
+        except RuntimeError:pass  # Popen still reaps children during its next launch.
+    return processo
+
+
 def iniciar(tipo,opcoes):
     pasta('tarefas')
     chave=uid()
@@ -59,7 +69,7 @@ def iniciar(tipo,opcoes):
     gravar(dados,opcoes)
     gravar(arq,doc)
     try:
-        subprocess.Popen([sys.executable,'-I','-B',str(Path(__file__).with_name('servidor.py')),'--tarefa',chave],
+        _lancar([sys.executable,'-I','-B',str(Path(__file__).with_name('servidor.py')),'--tarefa',chave],
                          stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,
                          start_new_session=os.name=='posix',creationflags=FLAGS,
                          env=dict(os.environ,TRAVESSIA_MCP_HOME=str(HOME)))
@@ -277,6 +287,12 @@ def executar(tipo,opts,progress,cancel):
         raise ValueError('Pouca memória livre no servidor. Aguarde e reavalie o trabalho.')
     if min(hw['disco_livre_mib'],hw['temporario_livre_mib'])<32:
         raise OSError('Pouco espaço livre para processar a tarefa.')
+    if tipo in ('multivista','rig3d','filmagem3d'):
+        import encenacao3d
+        return encenacao3d.executar(tipo,opts,progress,cancel)
+    if tipo=='redesenho':
+        import redesenho
+        return redesenho.executar(opts,progress,cancel)
     if tipo=='captura':
         import captura
         return captura.extrair(**opts,progress=progress,cancel=cancel)
@@ -388,7 +404,7 @@ def recuperar(chave=None):
                 doc.update(estado='fila',retomadas=tentativas+1,mensagem='Retomando trabalho local interrompido.')
                 doc.pop('pid',None)
                 gravar(arq,doc)
-                subprocess.Popen([sys.executable,'-I','-B',str(Path(__file__).with_name('servidor.py')),'--tarefa',arq.stem],
+                _lancar([sys.executable,'-I','-B',str(Path(__file__).with_name('servidor.py')),'--tarefa',arq.stem],
                     stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,
                     start_new_session=os.name=='posix',creationflags=FLAGS,
                          env=dict(os.environ,TRAVESSIA_MCP_HOME=str(HOME)))

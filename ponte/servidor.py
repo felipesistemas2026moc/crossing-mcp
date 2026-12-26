@@ -25,7 +25,7 @@ import tarefas
 import sonoplastia
 import wan
 import capacidade
-import estudio_acao
+import estudio_acao, encenacao3d
 import dialogo, pranchas
 import direcao
 import producao, editorial
@@ -45,7 +45,9 @@ mcp=FastMCP('Crossing',log_level='ERROR',instructions=(
     'Use revisar_continuidade e montar_dialogo para múltiplos atores. Para vídeo neural use recomendar_fluxo. '
     'Para animação e captura comece com recursos_acao. Para vídeo guia use capturar_movimento ou importar_poses, '
     'montar_poses e animar_poses. Use planejar_3d para passes e Blender, estilizar_video apenas com o fluxo disponível. '
-    'Para combate use preparar_duelo. Use os geradores do cliente para arte e áudio, importar_midia por arquivo, '
+    'Para combate prefira coreografar_3d ou capturar_3d, avaliar_atores_3d, filmar_3d em câmera fixa, depois dirija câmera e expressoes. '
+    'Use exportar_rig_3d para edição no Blender e redesenhar_video para acabamento neural disponível. Para espadas use preparar_duelo. '
+    'Use os geradores do cliente para arte e áudio, importar_midia por arquivo, '
     'montar_efeitos, criar_duelo, previa, exportar e revisar_fluidez. Faça alternativas com mixar_som. '
     'Consulte recursos.referencia_voz. Ouça a interpretação de referência e compare as tomadas com ouvir_trecho se o cliente aceitar áudio. '
     'Para ação de corpo inteiro use criar_filme com @acao em 60 fps por 8 segundos. Para diálogos, @anime. Use planejar para dirigir cenas. Para fotos com voz e legendas, use produzir. Para montagem personalizada defina as cenas '
@@ -546,6 +548,7 @@ def exportar_serie(serie:f.Id) -> dict:
     return tarefas.iniciar('serie',dict(serie=serie))
 
 estudio_acao.registrar(mcp)
+encenacao3d.registrar(mcp)
 
 if __name__=='__main__':
     tarefas.recuperar()

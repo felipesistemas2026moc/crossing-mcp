@@ -155,7 +155,10 @@ def _poses(dados,pasta):
         arq=pasta/'poses.json'
         arq.write_text(json.dumps(d,allow_nan=False,separators=(',',':')),'utf8')
     except (ValueError,RecursionError) as e:raise ValueError('Informe JSON OpenPose ou COCO18 do Crossing.') from e
-    return arq,dict(proxima_ferramenta='importar_poses')
+    frames=d.get('quadros') if isinstance(d,dict) else None
+    full=bool(isinstance(frames,list) and frames and isinstance(frames[0],list) and frames[0]
+              and isinstance(frames[0][0],dict) and 'pelvis' in frames[0][0])
+    return arq,dict(proxima_ferramenta='avaliar_atores_3d' if full else 'importar_poses')
 
 
 def importar_midia(dados_base64:str,tipo:str) -> dict:
