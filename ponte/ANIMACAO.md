@@ -1,5 +1,7 @@
 # Direção de anime e desenho em camadas
 
+[Curadoria e áudio](CURADORIA.md) · [Articulações e contatos](ARTICULACAO.md) · [Treino e interpolação](ENTREMEIOS.md) · [Descida orbital](PLANETA.md)
+
 ## Mosaicos, poses e efeitos
 
 Importe uma prancha autorizada e valide com `registrar_atlas`. Use `grade=[colunas, linhas]`, margem interna em pixels e `fundo` igual a `alfa` para PNG, `claro` para papel neutro, `preto` para luz em fundo escuro ou `inteiro` com `categoria=plano` para cenas completas. Registre origem e licença. Para processar, repita com `validar_apenas=false` e acompanhe a tarefa. A ampliação neural opcional usa AnimeVideo-v3 instalado pelo operador. Confira contornos e partes claras após o recorte.

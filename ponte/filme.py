@@ -451,7 +451,7 @@ class Filme(Dados):
             c.arquivo()
             if c.plano:
                 import planos2d
-                planos2d.verificar(c.plano)
+                planos2d.verificar(c.plano,self.fps,self.dimensoes())
             if c.personagens:
                 import elenco2d
                 elenco2d.conferir(c)

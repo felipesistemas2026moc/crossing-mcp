@@ -1,7 +1,9 @@
 <p align="center"><img src="desktop/web/brand.svg" width="68" alt=""></p>
 <h1 align="center">Crossing MCP</h1>
 <p align="center"><b>Do roteiro ao vídeo, com a IA que você escolher.</b><br>
-0.2.0-beta.3 · Windows e Linux · Português do Brasil · <a href="README.en.md">English</a></p>
+0.3.0-beta.1 · Windows e Linux · Português do Brasil · <a href="README.en.md">English</a></p>
+
+[Curadoria e áudio](ponte/CURADORIA.md) · [Articulações e contatos](ponte/ARTICULACAO.md) · [Treino e interpolação](ponte/ENTREMEIOS.md) · [Descida orbital](ponte/PLANETA.md)
 
 [Anime mosaicos, poses e efeitos](ponte/ANIMACAO.md) com biblioteca privada, tela dividida e ampliação neural opcional.
 
@@ -33,7 +35,7 @@ Instale na sua máquina Windows ou Linux. O download inclui código, receitas e 
 
 ## Instale
 
-Use Python 3.12 de 64 bits com venv e pip. [Baixe o código da versão](https://github.com/felipesistemas2026moc/crossing-mcp/archive/refs/tags/v0.2.0-beta.3.zip), extraia em uma pasta gravável e abra o terminal nela. O perfil básico atende ao exemplo 3D sem baixar pesos de IA.
+Use Python 3.12 de 64 bits com venv e pip. [Baixe o código da versão](https://github.com/felipesistemas2026moc/crossing-mcp/archive/refs/tags/v0.3.0-beta.1.zip), extraia em uma pasta gravável e abra o terminal nela. O perfil básico atende ao exemplo 3D sem baixar pesos de IA.
 
 **Windows · PowerShell**
 

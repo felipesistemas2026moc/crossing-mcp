@@ -1,7 +1,13 @@
-# Crossing MCP 0.2.0-beta.3
+# Crossing MCP 0.3.0-beta.1
+
+[Art review and sound](ponte/CURADORIA.md) · [2D rigs and contacts](ponte/ARTICULACAO.md) · [Inbetween tests](ponte/ENTREMEIOS.md) · [Orbital descent](ponte/PLANETA.md)
 
 [Install on Windows or Linux](https://github.com/felipesistemas2026moc/crossing-mcp#install) · [Português](https://github.com/felipesistemas2026moc/crossing-mcp/blob/main/README.pt-BR.md)
 
+- Submit private art revisions, inspect cell boundaries, review approved originals and hand off selected drawings using a local operator account.
+- Animate linked limbs, place effects on moving anchors and validate contact positions per frame. Align stereo sound events to shot frames.
+- Compare private inbetween models on the same unseen samples and train on authorized continuous sheets with protected cuts.
+- Fly through procedural clouds to a volcanic surface and control the trajectory with camera keys.
 - [Animate painted shots and transparent action sheets](GUIDE.en.md#animate-a-sheet-of-cels) with private search, optional AnimeVideo-v3 enlargement, split screens, contact shadows, six timed effects and continuous audio.
 - [Train a private inbetween model](GUIDE.en.md#train-and-use-a-private-inbetween-model) on authorized clips. Interpolate video or adjacent drawings, protect cuts and inspect errors on held-out frames. ToonCrafter requires a separate configured node.
 - Study movement in an authorized clip, inspect tracked body, face and hand landmarks and reuse a qualified body performance with a different cast. Each connection has a private library.

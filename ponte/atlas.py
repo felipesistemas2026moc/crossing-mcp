@@ -67,7 +67,13 @@ def matte(img,mode):
     if mode=='inteiro':
         check(np.min(img[:,:,3])==255,'FUNDO: use inteiro só para desenhos opacos.')
         return img
-    if mode=='preto':
+    if mode=='escuro':
+        # Low percentile from the frame, robust to sparks touching one edge.
+        edge=np.vstack((rgb[0],rgb[-1],rgb[:,0],rgb[:,-1]))
+        floor=np.percentile(edge,12,axis=0).astype('f')
+        check(floor.max()<90,'FUNDO: fundo de efeito muito claro.')
+        rgb=np.clip((rgb.astype('f')-floor)*(255/(255-floor)),0,255).astype('uint8')
+    if mode in ('preto','escuro'):
         # Preserve additive energy against dark backgrounds using straight RGB + alpha.
         v=rgb.max(axis=2).astype('f')
         alpha=np.clip((v-6)*255/249,0,255).astype('uint8')
@@ -140,11 +146,11 @@ def _source(path):
 
 
 def registrar_atlas(imagem:f.Arquivo,nome:str,grade:tuple[int,int],
-                    fundo:Literal['alfa','claro','preto','inteiro']='alfa',margem:int=0,
+                    fundo:Literal['alfa','claro','preto','escuro','inteiro']='alfa',margem:int=0,
                     escala:Literal[1,2,3,4]=1,categoria:Literal['ator','efeito','ambiente','plano']='ator',
                     etiquetas:list[str]|None=None,origem:str='',licenca:str='',validar_apenas:bool=True)->dict:
     """Registre poses ou VFX de um mosaico autorizado PNG/WebP/JPEG. Grade [colunas,linhas].
-    Margem interna por borda em pixels. Claro remove papel, preto extrai luz, inteiro mantém cenas com fundo.
+    Margem interna por borda em pixels. Claro remove papel, preto extrai luz, escuro estima o fundo cinza, inteiro mantém cenas com fundo.
     Escala 2–4 exige Real-ESRGAN local. Após validar, repita com validar_apenas=false e acompanhe tarefa."""
     check(len(nome.strip()) in range(1,101) and len(origem)<=240 and len(licenca)<=120 and
           len(etiquetas or [])<=36 and all(0<len(t.strip())<=60 for t in etiquetas or []),'NOME: confira nome, origem e etiquetas.')

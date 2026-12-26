@@ -1,8 +1,10 @@
 # Crossing MCP · English field guide
 
+[Art review and sound](ponte/CURADORIA.md) · [2D rigs and contacts](ponte/ARTICULACAO.md) · [Inbetween tests](ponte/ENTREMEIOS.md) · [Orbital descent](ponte/PLANETA.md)
+
 [Direct a 3D performance](ponte/PERFORMANCE.md) · [Edit in Blender](ponte/RIG.md) · [Neural redraw](ponte/REDRAW.md)
 
-**0.2.0-beta.3** · [Get started](README.en.md) · [Example projects](exemplos/planos.json) · [Release](https://github.com/felipesistemas2026moc/crossing-mcp/releases/tag/v0.2.0-beta.3)
+**0.3.0-beta.1** · [Get started](README.en.md) · [Example projects](exemplos/planos.json) · [Release](https://github.com/felipesistemas2026moc/crossing-mcp/releases/tag/v0.3.0-beta.1)
 
 ## Train and use a private inbetween model
 

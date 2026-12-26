@@ -39,6 +39,10 @@ def fase(t,p):
 class Universo:
     def __init__(self,p,w,h):
         self.p,self.w,self.h=p,w,h
+        if p.tipo=='planeta':
+            from planeta import Planeta
+            self.voo=Planeta(p,w,h)
+            return
         rng=np.random.default_rng(p.semente)
         y,x=np.mgrid[:h,:w].astype('f')
         self.X,self.Y=x,y
@@ -140,11 +144,13 @@ class Universo:
             q=r/scale
             n=amostra(self.n,416+a*206+11*s,420+b*206-7*s)
             v=amostra(self.m,360+a*139-8*s,530+b*139+6*s)
-            d=q/(self.frente+.035*n+.02*v)
+            # The slow lobes expand more densely than the fast bipolar plumes.
+            bulge=1+.088*np.cos(2*self.ang+.67)+.042*np.sin(5*self.ang-.73+u)
+            d=q/np.maximum(.52,bulge*self.frente+.035*n+.02*v)
             fil=amostra(self.plasma,490+215*a+n*15+v*7,520+214*b+v*17-n*6)
             dust=amostra(self.fino,480+178*a+fil*6+12*s,540+178*b-n*19)
             d+=.018*fil+.009*dust
-            shock=np.exp(-np.abs(d-1)*92)+.28*np.exp(-np.abs(d-1)*25)
+            shock=(np.exp(-np.abs(d-1)*92)+.28*np.exp(-np.abs(d-1)*25))*clip(.79+.32*fil)
             outer=np.exp(-((d-.84)*4.9)**2)
             folds=clip(1-np.abs(.72*fil+.24*v+.52*dust)*1.8)**2
             filaments=(folds*.84+np.exp(-np.abs(fil-.82)*6.3)+.18)*clip(.58+.37*n+.28*v)
@@ -158,17 +164,27 @@ class Universo:
             bg+=grad(np.exp(-d*6.9)*(1.8-u)*2.6,.5,.85,1.37)
             bg+=grad(.021/(.001+140*r*r)*(.28+exp(-u*10)),.66,.88,1.21)
             campo=np.zeros_like(bg)
-            for a1,b1,c1,e1 in self.raios:
-                ang=2*pi*a1+.09*u*(e1-.5)
-                raio=R*(.22+1.4*b1**.84)
-                ix=cos(ang)*self.h;iy=sin(ang)*self.h
-                X=round(self.w*.5+ix*raio);Y=round(self.h*.5+iy*raio)
-                k=(.04+.043*e1)*raio
-                brilho=.19+1.6*c1**4
-                cv.line(campo,(X,Y),(round(X-k*ix),round(Y-k*iy)),(float(brilho*.45),float(brilho*.22),float(brilho*.12)),1)
-                cv.circle(campo,(X,Y),int(c1**8*self.h/400),(float(brilho*2),float(brilho*.86),float(brilho*.4)),-1)
-            bg+=campo*(.93-.66*u)
-        bg+=grad(flash*(np.exp(-r*6)*14+1.8*np.exp(-np.abs(y)*190-np.abs(x)*2)),.81,.93,1.)
+            # Curved wakes sample earlier positions on the very same trajectory.
+            a1,b1,c1,e1=self.raios.T[:, :, None]
+            history=u*np.linspace(1,.875,6,dtype='f')
+            angle=2*pi*a1+.54*history*(e1-.5)+.023*np.sin(18*history+25*b1)
+            radius=.452*history**.74*(.2+1.34*b1**.84)*(1+.1*np.cos(2*angle+.67))
+            trail=np.stack((self.w*.5+self.h*radius*np.cos(angle),
+                            self.h*.5+self.h*radius*np.sin(angle)),axis=-1)
+            paths=np.int32(np.rint(trail*16))
+            for path,(_,_,c1,e1) in zip(paths,self.raios):
+                brightness=.1+1.74*float(c1)**4
+                color=(.86,.58,.31) if e1<.76 else (.28,.52,1.)
+                tint=tuple(k*brightness for k in color)
+                cv.polylines(campo,[path],False,tuple(.16*k for k in tint),1,shift=4)
+                cv.polylines(campo,[path[:3]],False,tuple(.43*k for k in tint),1,shift=4)
+                cv.circle(campo,tuple(path[0]),int(16*c1**8*self.h/355),tint,-1,shift=4)
+            bg+=campo*(.91-.47*u)
+        pulse=flash*(np.exp(-r*8.6)*(5.6+5*self.risco)+1.63*np.exp(-np.abs(y)*190-np.abs(x)*2))
+        bg+=grad(pulse,.67+.29*self.risco,.86,1.)
+        # Compress peak radiance without clipping the entire hot core to white.
+        if flash>.0001:
+            bg/=1+.195*flash*np.max(bg,axis=2,keepdims=True)
         return bg
 
     def buraco_negro(self,t):
@@ -258,4 +274,5 @@ class Universo:
         return bg
 
     def quadro(self,t):
+        if self.p.tipo=='planeta':return self.voo.quadro(t)
         return glow(getattr(self,self.p.tipo)(t),self.h)

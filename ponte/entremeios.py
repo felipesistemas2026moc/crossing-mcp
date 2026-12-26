@@ -46,23 +46,70 @@ def _norm(v):
     return cv.magnitude(v[...,0],v[...,1])
 
 
-def motion(a,b):
-    a,b = _small(a,512),_small(b,512)
-    ga,gb = (cv.cvtColor(im,cv.COLOR_BGR2GRAY) for im in (a,b))
-    err = cv.absdiff(ga,gb)
-    if err.mean()<.48:
-        return None,'pausa'
-    if err.mean()>46 or (err>54).mean()>.36:
-        return None,'corte'
-    flow = cv.DISOpticalFlow_create(cv.DISOPTICAL_FLOW_PRESET_FAST)
+def _contrast(gray):
+    # Local zero-mean contrast reduces flow errors when a flash changes exposure.
+    x=gray.astype('f')
+    d=x-cv.GaussianBlur(x,(19,19),6)
+    return np.uint8(np.clip(128+35*d/np.sqrt(cv.blur(d*d,(19,19))+100),0,255))
+
+
+def _consistency(v,r,grid):
+    delta=_norm(v+_warp(r,grid+v))
+    return 1/(1+delta/(.7+.06*_norm(v)))
+
+
+def _support(src,dst,v,confidence,grid):
+    # Require bidirectional agreement *and* matching local structure. Endpoint
+    # consistency alone accepts unrelated flat fills or two different skies.
+    uv=grid+v
+    h,w=src.shape
+    valid=(uv[...,0]>=0)&(uv[...,0]<w-1)&(uv[...,1]>=0)&(uv[...,1]<h-1)
+    a=src.astype('f')-128
+    b=_warp(dst,uv).astype('f')-128
+    def local(x):return cv.blur(x,(11,11))
+    nx=local(a*b)/np.sqrt((local(a*a)+64)*(local(b*b)+64))
+    accepted=(nx>.25)&(confidence>.30)&valid
+    return float(accepted.mean()),float((nx*valid).mean())
+
+
+def motion(a,b,report=None):
+    """Gather flow evidence without using the middle reference frame."""
+    _assert(a.shape==b.shape,'IMAGEM: desenhos com tamanhos diferentes.')
+    a,b=_small(a,512),_small(b,512)
+    ga,gb=(cv.cvtColor(im,cv.COLOR_BGR2GRAY) for im in (a,b))
+    err=cv.absdiff(ga,gb)
+    delta=float(err.mean())
+    if report is not None:
+        report.update(diferenca=round(delta,3),luz=round(float(gb.mean()-ga.mean()),2))
+    if delta<.48:
+        return None,'pausa' if cv.absdiff(a,b).mean()<2 else 'corte'
+    if min(ga.std(),gb.std())<4:return None,'corte'
+    major=delta>46 or (err>54).mean()>.36
+    flow=cv.DISOpticalFlow_create(cv.DISOPTICAL_FLOW_PRESET_FAST)
     flow.setFinestScale(1)
-    ab,ba = flow.calc(ga,gb,None),flow.calc(gb,ga,None)
-    grid = _grid(ga.shape[1],ga.shape[0])
-    def quality(v,r):
-        delta = _norm(v+_warp(r,grid+v))
-        return 1/(1+delta/(.7+.06*_norm(v)))
-    qa,qb=quality(ab,ba),quality(ba,ab)
-    if min(qa.mean(),qb.mean())<.39:
+    grid=_grid(ga.shape[1],ga.shape[0])
+    def estimate(x,y):
+        ab,ba=flow.calc(x,y,None),flow.calc(y,x,None)
+        qa,qb=_consistency(ab,ba,grid),_consistency(ba,ab,grid)
+        return ab,ba,qa,qb,float(min(qa.mean(),qb.mean()))
+    if not major:
+        ab,ba,qa,qb,q=estimate(ga,gb)
+        if report is not None:report['confianca']=round(q,4)
+        if q>=.39:
+            return (a,b,grid,ab,ba,qa,qb),'fluxo'
+    # Disambiguate an illumination change from a new shot. Refuse untextured
+    # saturations, inversion and unsupported motion instead of blending a cut.
+    na,nb=_contrast(ga),_contrast(gb)
+    ab,ba,qa,qb,q=estimate(na,nb)
+    sa,ca=_support(na,nb,ab,qa,grid)
+    sb,cb=_support(nb,na,ba,qb,grid)
+    coverage,agreement=min(sa,sb),min(ca,cb)
+    if report is not None:
+        report.update(contraste_local=True,cobertura=round(coverage,4),
+                      correlacao=round(agreement,4),confianca=round(q,4))
+    if major:
+        if coverage<.32 or agreement<.31 or q<.30:return None,'corte'
+    elif coverage<.26 or agreement<.26 or q<.265:
         return None,'oclusao'
     return (a,b,grid,ab,ba,qa,qb),'fluxo'
 
@@ -105,7 +152,7 @@ def _apply(a,b,pa,pb,z,t,detail):
     return a+(b-a)*m+k*(detail*z[:,1:2]+(pa-a)*z[:,2:3]+(pb-b)*z[:,3:4]),m
 
 
-def _fit(train,epochs,progress,cancel):
+def _fit(train,epochs,progress,cancel,selection=None):
     rng=np.random.default_rng(37)
     weights=[(rng.normal(size=s)*math.sqrt(1.5/s[0])).astype('f') if len(s)==2
              else np.zeros(s,'f') for s in SHAPES]
@@ -113,6 +160,7 @@ def _fit(train,epochs,progress,cancel):
     first=[np.zeros_like(w) for w in weights]
     second=[np.zeros_like(w) for w in weights]
     step=0
+    best=None
     for epoch in range(epochs):
         check=rng.permutation(len(train))
         for start in range(0,len(train),1024):
@@ -137,8 +185,14 @@ def _fit(train,epochs,progress,cancel):
                 q*=.999
                 q+=.001*g*g
                 w-=.002*(p/(1-.9**step))/(np.sqrt(q/(1-.999**step))+1e-8)
-        progress(.77+.20*(epoch+1)/epochs,f'Ajuste {epoch+1}/{epochs}')
-    return weights
+        # Selection is distinct from the final test. Keep a copy before
+        # updating weights so a poor last epoch cannot replace a better one.
+        if selection is not None:
+            error=evaluate(weights,selection)['mae_rede']
+            if best is None or error<best[0]:
+                best=(error,epoch+1,[w.copy() for w in weights])
+        progress(.77+.17*(epoch+1)/epochs,f'Ajuste {epoch+1}/{epochs}')
+    return (best[2],best[1]) if best else (weights,epochs)
 
 
 def _sample(data,truth,t,rng,test):
@@ -161,7 +215,7 @@ def evaluate(weights,val):
     pred,_=_apply(a,b,pa,pb,_predict(weights,x)[0],t,detail)
     def mae(y):
         return round(float(np.abs(np.clip(y,0,1)-truth).mean()*255),4)
-    return dict(pixels=len(val),mae_rede=mae(pred),mae_dissolucao=mae(pa*(1-t)+pb*t),mae_fluxo=mae((1-t)*a+t*b))
+    return dict(pixels=len(val),mae_rede=mae(pred),mae_dissolucao=mae(pa*(1-t)+pb*t),mae_fluxo=mae((1-t)*a+t*b),mae_repetir=mae(pa))
 
 def _sources(videos):
     _assert(1<=len(videos)<=8 and len(set(videos))==len(videos),'VIDEOS: envie de 1 a 8 vídeos diferentes.')
@@ -184,13 +238,15 @@ def _sources(videos):
 
 
 def treinar_entremeios(videos:list[f.Arquivo],autorizado:bool=False,nome:str='Movimento',
-                       fps:Literal[12,15,24,25,30,48,50,60]=24,epocas:int=12)->dict:
+                       fps:Literal[12,15,24,25,30,48,50,60]=24,epocas:int=12,comparar_com:f.Id|None=None)->dict:
     """Treine visibilidade e detalhe com MP4/MOV autorizados da conexão. Use a cadência real do material.
-    Reserva o último quinto de cada vídeo para medir erro. Modelo privado. Acompanhe tarefa até concluir."""
+    Reserve o quinto final de cada clipe para teste. comparar_com mede outra rede no mesmo teste. Cada treino cria um novo modelo privado, sem substituir o anterior."""
     _assert(autorizado is True,'DIREITOS: confirme autorização para treinar com as referências.')
     _assert(1<=epocas<=80 and 1<=len(nome.strip())<=80,'CONFIG: use 1–80 épocas e nome curto.')
     list(_sources(videos))
-    return tarefas.iniciar('treino2d',dict(videos=videos,nome=nome.strip(),fps=fps,epocas=epocas))
+    if comparar_com:_read(comparar_com)
+    return tarefas.iniciar('treino2d',dict(videos=videos,nome=nome.strip(),fps=fps,
+                                          epocas=epocas,comparar_com=comparar_com))
 
 
 def _weights(meta):
@@ -226,57 +282,233 @@ def consultar_entremeios(modelo:f.Id|None=None)->dict:
                 limites=LIMITS,tooncrafter='Use recomendar_fluxo com referencia e final para verificar o nó externo.')
 
 
+def _training_boundaries(n):
+    # Short clips may lack room for model selection. The last 20% remains
+    # reserved even in that case and never determines the checkpoint.
+    end=int(.8*n)
+    return (int(.7*n) if n>=40 else end),end
+
+
+def _independent(train_hashes,selection,test,metrics):
+    """Exclude exact decoded overlap across splits, including re-used takes."""
+    used=set(train_hashes)
+    result=[]
+    for name,entries in (('selecao',selection),('teste',test)):
+        current=set()
+        independent=[]
+        for j,ids,block,check in entries:
+            if not used.isdisjoint(ids):
+                metrics[j]['sobrepostos']+=1
+                continue
+            current.update(ids)
+            metrics[j][name]+=1
+            independent.append((j,block,check))
+        used.update(current)
+        result.append(independent)
+    return result
+
+
 def executar(op,progress,cancel):
     cv.setNumThreads(2)
+    previous=Rede(op['comparar_com']) if op.get('comparar_com') else None
+    if 'pranchas' in op:return _train_sheets(op,previous,progress,cancel)
     fps=op['fps']
-    rng=np.random.default_rng(134)
-    train,test=[],[]
+    rngs=[np.random.default_rng(i) for i in (134,135,136)]
+    pool=np.random.default_rng(137)
+    train,selection,test=[],[],[]
+    train_hashes=set()
     materiais=[]
     fontes=list(_sources(op['videos']))
     for j,(path,info) in enumerate(fontes):
         n=int(info['duracao']*fps)
-        split=int(.80*n)
+        cut,split=_training_boundaries(n)
         frames=captura._video(path,fps,0.,info['duracao'],n,cancel)
         buf=[]
-        metrics=dict(treino=0,teste=0,descartados=0)
+        metrics=dict(treino=0,selecao=0,teste=0,descartados=0,sobrepostos=0,
+                     inicio_teste=split,inicio_selecao=cut if cut<split else None)
         stride=max(1,round(n*len(fontes)/900))
+        checks=[]
+        eligible=0
         try:
             for i,rgb in enumerate(frames):
                 if cancel():raise InterruptedError()
                 a=cv.cvtColor(_small(rgb,288),cv.COLOR_RGB2BGR)
-                if i==split:buf.clear()
-                if buf:_assert(buf[-1].shape==a.shape,'VIDEO: dimensões variáveis.')
-                buf.append(a)
+                if i in (cut,split):buf.clear()
+                if buf:_assert(buf[-1][0].shape==a.shape,'VIDEO: dimensões variáveis.')
+                buf.append((a,hashlib.sha256(a.data).digest()))
                 if len(buf)>4:buf.pop(0)
                 if i%4==0:progress(.76*(j+(i+1)/n)/len(fontes),f'Clipe {j+1}, quadro {i+1}/{n}')
                 if len(buf)<3 or i%stride:continue
                 width=3 if len(buf)==4 and (i//stride)%3==0 else 2
-                seq=buf[-width-1:]
-                if rng.random()<.5:seq=seq[::-1]
+                seq,ids=zip(*buf[-width-1:])
+                role=0 if i<cut else (1 if i<split else 2)
+                rng=rngs[role]
+                if role==0 and rng.random()<.5:seq=seq[::-1]
                 data,reason=motion(seq[0],seq[-1])
                 if data is None:
                     metrics['descartados']+=1
                     continue
                 k=int(rng.integers(1,width))
-                held=i>=split
-                (test if held else train).append(_sample(data,seq[k],k/width,rng,held))
-                metrics['teste' if held else 'treino']+=1
+                block=_sample(data,seq[k],k/width,rng,role!=0)
+                if role==0:
+                    train.append(block)
+                    train_hashes.update(ids)
+                    metrics['treino']+=1
+                elif role==1:
+                    selection.append((j,ids,block,None))
+                else:
+                    # Bounded reservoir for an end-to-end check on complete
+                    # frames including occlusion handling, after model fitting.
+                    eligible+=1
+                    slot=len(checks) if len(checks)<4 else int(pool.integers(eligible))
+                    probe=None
+                    if slot<4:
+                        if slot<len(checks):
+                            prev=checks[slot]
+                            test[prev]=(*test[prev][:3],None)
+                            checks[slot]=len(test)
+                        else:checks.append(len(test))
+                        probe=(seq[0],seq[-1],seq[k],k/width)
+                    test.append((j,ids,block,probe))
         finally:
             frames.close()
-        _assert(metrics['treino'] and metrics['teste'],
-                f'AMOSTRAS: clipe {j+1} sem movimento suficiente em ambas as partes. Recorte ação contínua.')
         materiais.append(metrics)
+    selection,test=_independent(train_hashes,selection,test,materiais)
+    for j,m in enumerate(materiais):
+        _assert(m['treino'] and m['teste'],
+                f'AMOSTRAS: clipe {j+1} sem movimento independente em ambas as partes. Recorte ação contínua sem repetição.')
+    return _save_candidate(op,train,selection,test,materiais,previous,progress,cancel)
+
+
+def _sheet_digest(name):
+    h=hashlib.sha256()
+    with f.recurso(name,f.FOTOS).open('rb') as fp:
+        for block in iter(lambda:fp.read(1048576),b''):h.update(block)
+    return h.hexdigest()
+
+
+def treinar_pranchas(imagens:list[f.Arquivo],grade:tuple[int,int],sequenciais:bool=False,
+                     autorizado:bool=False,proteger:list[list[int]]|None=None,margem:int=0,
+                     nome:str='Pranchas',epocas:int=12,comparar_com:f.Id|None=None,
+                     validar_apenas:bool=True)->dict:
+    """Treino supervisionado opcional com 2–12 pranchas opacas de ação contínua, a intervalos iguais.
+    Declare sequenciais e autorizado. Última prancha para teste, penúltima para seleção se houver três
+    ou mais. proteger contém uma lista de pares por prancha. [4] isola o corte 4→5. Valida só as
+    fontes e a grade por padrão. Para avaliar os pares antes de treinar, use diagnosticar_entremeios."""
+    _assert(autorizado is True,'DIREITOS: confirme autorização para treino com todas as pranchas.')
+    _assert(sequenciais is True,'ORDEM: use desenhos consecutivos com tempos iguais, sem poses avulsas.')
+    _assert(2<=len(imagens)<=12 and len(set(imagens))==len(imagens),
+            'GRUPO: envie de 2 a 12 pranchas distintas.')
+    _assert(1<=epocas<=80 and 1<=len(nome.strip())<=80,'CONFIG: use 1–80 épocas e nome curto.')
+    if comparar_com:_read(comparar_com)
+    count=grade[0]*grade[1]
+    skips=proteger if proteger is not None else [[] for _ in imagens]
+    _assert(len(skips)==len(imagens) and all(len(row)<=63 and all(1<=k<count for k in row) for row in skips),
+            'PROTECAO: use uma lista de pares por prancha, começando pelo número 1.')
+    checks=[]
+    roles=['treino']*(len(imagens)-1)+['teste']
+    if len(roles)>2:roles[-2]='selecao'
+    available=[]
+    for name,row in zip(imagens,skips):
+        digest=_sheet_digest(name)
+        _assert(digest not in checks,'GRUPO: conteúdo duplicado. Separe tomadas diferentes.')
+        checks.append(digest)
+        next(_drawing_sequence([name],grade,margem))
+        available.append(sum(i not in row and i+1 not in row for i in range(1,count-1)))
+    _assert(min(available)>0 and available[-1]>=2 and sum(
+        n for n,role in zip(available,roles) if role=='treino')>=8,
+        'AMOSTRAS: reserve pelo menos 8 trios para treino e 2 para teste.')
+    if validar_apenas:
+        return dict(validar_apenas=True,papeis=roles,trios_possiveis=available,
+                    aviso='Grade validada. Verifique movimento e oclusões em diagnosticar_entremeios.')
+    return tarefas.iniciar('treino2d',dict(pranchas=imagens,grade=grade,margem=margem,
+            sequenciais=True,autorizado=True,proteger=skips,fingerprints=checks,papeis=roles,
+            nome=nome.strip(),epocas=epocas,comparar_com=comparar_com))
+
+
+def _train_sheets(op,previous,progress,cancel):
+    _assert(op.get('autorizado') is True and op.get('sequenciais') is True,
+            'DIREITOS: confirme autorização e sequência das imagens.')
+    train,selection,test=[],[],[]
+    used=set()
+    metrics=[]
+    rngs={name:np.random.default_rng(seed) for name,seed in
+          [('treino',134),('selecao',135),('teste',136)]}
+    count=op['grade'][0]*op['grade'][1]
+    for j,name in enumerate(op['pranchas']):
+        _assert(_sheet_digest(name)==op['fingerprints'][j],'ALTERADO: revalide a prancha antes do treino.')
+        role=op['papeis'][j]
+        rng=rngs[role]
+        manual=set(op['proteger'][j])
+        m=dict(papel=role,treino=0,selecao=0,teste=0,descartados=0,sobrepostos=0,protegidos=0)
+        metrics.append(m)
+        buf=[]
+        for i,a in enumerate(_drawing_sequence([name],op['grade'],op['margem'])):
+            if cancel():raise InterruptedError()
+            progress(.76*(j+(i+1)/count)/len(op['pranchas']),f'Prancha {j+1}, desenho {i+1}/{count}')
+            a=np.ascontiguousarray(_small(a,288))
+            buf=(buf+[(a,hashlib.sha256(a.data).digest())])[-3:]
+            if len(buf)<3:continue
+            if i in manual or i-1 in manual:
+                m['protegidos']+=1
+                continue
+            (a,truth,b),ids=zip(*buf)
+            if len(set(ids))!=3:
+                m['descartados']+=1
+                continue
+            if role=='treino' and rng.random()<.5:a,b=b,a
+            data,_=motion(a,b)
+            if data is None:
+                m['descartados']+=1
+                continue
+            block=_sample(data,truth,.5,rng,role!='treino')
+            if role=='treino':
+                used.update(ids)
+                train.append(block)
+                m['treino']+=1
+            elif role=='selecao':
+                selection.append((j,ids,block,None))
+            else:
+                test.append((j,ids,block,(a,b,truth,.5)))
+    selection,test=_independent(used,selection,test,metrics)
+    for j,m in enumerate(metrics):
+        _assert(m[m['papel']]>0,
+                f'AMOSTRAS: prancha {j+1} sem trios independentes e interpoláveis. Revise ordem, ângulos e cortes.')
+    return _save_candidate(op,train,selection,test,metrics,previous,progress,cancel)
+
+
+def _save_candidate(op,train,selection,test,materiais,previous,progress,cancel):
     _assert(len(train)>=8 and len(test)>=2,'AMOSTRAS: forneça mais quadros distintos.')
-    val=np.concatenate(test)
+    val=np.concatenate([row[1] for row in test])
+    choose=np.concatenate([row[1] for row in selection]) if selection else None
     progress(.77,'Ajustando a rede')
-    ws=_fit(np.concatenate(train),op['epocas'],progress,cancel)
+    ws,best_epoch=_fit(np.concatenate(train),op['epocas'],progress,cancel,choose)
     score=evaluate(ws,val)
     ident=f.uid()
-    meta=dict(modelo=ident,nome=op['nome'],versao=VERSION,epocas=op['epocas'],fps=op['fps'],
+    meta=dict(modelo=ident,nome=op['nome'],versao=VERSION,epocas=op['epocas'],fps=op.get('fps'),
+              origem='pranchas' if 'pranchas' in op else 'videos',
               parametros=sum(w.size for w in ws),amostras=len(train)*512,clipes=materiais,
+              epoca_escolhida=best_epoch,selecao_independente=choose is not None,
               validacao=score,limites=LIMITS)
-    meta['metrica']='Erro absoluto em pixels reservados, antes do filtro de oclusões. Menor é melhor.'
-    if score['mae_rede']>=min(score['mae_fluxo'],score['mae_dissolucao']):
+    meta['metrica']='Erro absoluto por canal em pixels reservados antes do filtro de oclusões, de 0 a 255. Menor é melhor.'
+    if previous:
+        meta['comparacao']=dict(modelo=op['comparar_com'],validacao=evaluate(previous.ws,val))
+    candidate=Rede.from_weights(ws)
+    tests=[]
+    for j,_,probe in test:
+        if probe is None:continue
+        if cancel():raise InterruptedError()
+        a,b,c,t=probe
+        data,_=motion(a,b)
+        if data is not None:tests.append(_measure(candidate,a,b,c,t,data,previous))
+    meta['quadros_ocultos']=_statistics(tests)
+    baseline=min(score[k] for k in ('mae_fluxo','mae_dissolucao','mae_repetir'))
+    if previous:baseline=min(baseline,meta['comparacao']['validacao']['mae_rede'])
+    ok=(score['mae_rede']<baseline and len(tests)>=2 and
+        meta['quadros_ocultos']['mae_rede']<meta['quadros_ocultos']['mae_repetir'] and
+        (not previous or meta['quadros_ocultos']['mae_rede']<meta['quadros_ocultos']['mae_anterior']))
+    meta['recomendacao']='revisar_previa' if ok else ('manter_anterior' if previous else 'experimental')
+    if not ok:
         meta['aviso']='Ganho não confirmado contra todas as referências. Confira contornos, pausas e oclusões.'
     if cancel():raise InterruptedError()
     doc=dict(**meta,pesos=[w.tolist() for w in ws])
@@ -288,6 +520,12 @@ def executar(op,progress,cancel):
 class Rede:
     def __init__(self,modelo):
         self.ws=_weights(_read(modelo))
+
+    @classmethod
+    def from_weights(cls,weights):
+        net=cls.__new__(cls)
+        net.ws=weights
+        return net
 
     def quadro(self,a,b,data,t):
         if t<=0:return a
@@ -311,10 +549,22 @@ class Rede:
             coef=cv.resize(z[...,i],(w,h))*2*t*(1-t)
             image+=(src.astype('f')-warped)*coef[...,None]
         # Avoid a second outline when conflicting vectors would expose a hidden region.
-        conflict=cv.absdiff(aa,bb).max(axis=2).astype('f')
-        risk=cv.blur(conflict,(7,7))
+        # Smooth changes in illumination should interpolate through a flash.
+        # At an occlusion, trust the endpoint that can be tracked backwards.
+        risk=cv.blur(cv.absdiff(aa,bb).max(axis=2).astype('f'),(7,7))
+        qa=_warp(data[5],data[2]+left)
+        qb=_warp(data[6],data[2]+right)
+        if abs(float(data[0].mean()-data[1].mean()))>8:
+            la,lb=(_contrast(cv.cvtColor(v,cv.COLOR_BGR2GRAY)) for v in (aa,bb))
+            mismatch=cv.blur(cv.absdiff(la,lb).astype('f'),(7,7))
+            support=cv.resize(np.minimum(qa,qb),(w,h))
+            risk*=1-np.clip((support-.22)*2,0,1)*np.clip((24-mismatch)/18,0,1)
         risk=np.clip((risk-13)/32,0,1)[...,None]
-        preferred=aa if t<.5 else bb
+        vote=cv.GaussianBlur(qa-qb,(7,7),1.6)
+        # Hysteresis around equal scores avoids unstable speckles at half-time.
+        vote=np.sign(vote)*np.maximum(0,np.abs(vote)-.12)
+        use_a=cv.resize(vote,(w,h))>2*t-1
+        preferred=np.where(use_a[...,None],aa,bb)
         image+=risk*(preferred.astype('f')-image)
         return np.clip(np.rint(image),0,255).astype('uint8')
 
@@ -328,6 +578,86 @@ def _art(file):
             _assert(img.convert('RGBA').getchannel('A').getextrema()==(255,255),
                     'ALFA: componha as camadas com o fundo antes de interpolar.')
         return cv.cvtColor(np.asarray(img.convert('RGB')),cv.COLOR_RGB2BGR)
+
+
+def _measure(net,a,b,truth,t,data,other=None):
+    def mae(im):return round(float(cv.absdiff(im,truth).mean()),4)
+    pred=net.quadro(a,b,data,t)
+    metrics=dict(mae_rede=mae(pred),mae_repetir=mae(a),
+                 mae_dissolucao=mae(cv.addWeighted(a,1-t,b,t,0)))
+    if other:metrics['mae_anterior']=mae(other.quadro(a,b,data,t))
+    return metrics
+
+
+def _statistics(samples):
+    if not samples:return dict(quantidade=0,melhores_que_repetir=0)
+    summary={key:round(sum(row[key] for row in samples)/len(samples),4) for key in samples[0]}
+    return dict(quantidade=len(samples),melhores_que_repetir=sum(
+        x['mae_rede']<x['mae_repetir'] for x in samples),**summary)
+
+
+def _drawing_sequence(imagens,grade,margem):
+    cols,rows=grade
+    _assert(1<=cols<=16 and 1<=rows<=16 and 0<=margem<=64 and
+            (len(imagens)==1 or cols*rows==1) and 2<=cols*rows*len(imagens)<=64,
+            'GRADE: 2 a 64 desenhos individuais ou uma prancha com até 64 células, margem de 0 a 64 px.')
+    size=None
+    for name in imagens:
+        sheet=_art(name)
+        h,w=sheet.shape[:2]
+        ch,cw=h//rows-2*margem,w//cols-2*margem
+        _assert(min(cw,ch)>=48,'GRADE: célula útil menor que 48 px.')
+        _assert(size is None or size==(cw,ch),'IMAGEM: desenhos com tamanhos diferentes.')
+        size=cw,ch
+        for i in range(rows*cols):
+            y,x=divmod(i,cols)
+            y=round(y*h/rows)+margem
+            x=round(x*w/cols)+margem
+            yield np.ascontiguousarray(_small(sheet[y:y+ch,x:x+cw],512))
+
+
+def diagnosticar_entremeios(imagens:list[f.Arquivo],modelo:f.Id|None=None,grade:tuple[int,int]=(1,1),
+                            margem:int=0,proteger:list[int]|None=None)->dict:
+    """Analise 2–64 desenhos opacos ou uma prancha [colunas, linhas], na ordem de leitura.
+    proteger=[4] exclui o par 4→5 e os trios que o cruzam. Com um modelo, oculta o desenho
+    central de cada trio contínuo e compara a previsão com repetir o anterior. Sem treino ou gravação."""
+    count=len(imagens)*grade[0]*grade[1]
+    _assert(len(proteger or [])<=63 and all(1<=i<count for i in proteger or []),
+            'PROTECAO: numere os pares de 1 até a quantidade de desenhos menos 1.')
+    protected=set(proteger or [])
+    net=Rede(modelo) if modelo else None
+    previous=[]
+    pairs=[]
+    scores=[]
+    references=[]
+    reasons=dict(pausa=0,protegido=0,corte=0,oclusao=0,fluxo=0)
+    for i,img in enumerate(_drawing_sequence(imagens,grade,margem)):
+        if previous:
+            brief=dict(par=i)
+            if i in protected:reason='protegido'
+            else:_,reason=motion(previous[-1],img,brief)
+            reasons[reason]+=1
+            pairs.append(dict(**brief,estado=reason))
+        if net and len(previous)==2:
+            # The withheld drawing is excluded from flow decisions, including
+            # the choice to skip a pair. Only explicit boundaries can veto it.
+            a,truth=previous
+            test=dict(desenho=i)
+            if i-1 in protected or i in protected:
+                state='protegido'
+            else:
+                data,state=motion(a,img)
+                if data is not None:
+                    score=_measure(net,a,img,truth,.5,data)
+                    scores.append(score)
+                    test.update(score)
+            references.append(dict(**test,estado=state))
+        previous=(previous+[img])[-2:]
+    return dict(desenhos=count,modelo=modelo,pares=pairs,contagem=reasons,
+                avaliacao=_statistics(scores),trios=references,
+                escala='Lado maior de até 512 px, erro absoluto por canal de 0 a 255. Menor é melhor.',
+                uso='Proteja cortes e impactos. Para oclusão envie outra pose. Fluxo indica suporte para teste. '
+                    'Para medir generalização, avalie em pranchas ausentes do treino e confira a prévia.')
 
 
 def _validate_drawings(images,intervals):

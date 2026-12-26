@@ -111,7 +111,9 @@ async def verificar(s,cliente,aprovar,revogar,local=True,estender=None):
         seq=await ferramenta('coreografar_3d',fps=24)
         check=await ferramenta('avaliar_atores_3d',poses=seq['fonte'])
         assert len(check['atores'])==2 and check['quadros']==144
-        assert {'validar_elenco','sonorizar_duelo','estudar_movimento','consultar_movimentos','transferir_estudo','registrar_atlas','consultar_atlas','catalogo_cenas','criar_sequencia','treinar_entremeios','consultar_entremeios','interpolar_desenhos'}<=lista
+        assert {'validar_elenco','sonorizar_duelo','estudar_movimento','consultar_movimentos','transferir_estudo','registrar_atlas','consultar_atlas','entregar_prancha','caixa_de_arte','ficha_entrega','buscar_acervo','inspecionar_prancha','diagnosticar_entremeios','treinar_pranchas','sonorizar_cenas','catalogo_cenas','criar_sequencia','treinar_entremeios','consultar_entremeios','interpolar_desenhos'}<=lista
+        assert (await ferramenta('caixa_de_arte'))['total']==0
+        assert (await ferramenta('buscar_acervo'))['total']==0
         assert (await ferramenta('consultar_atlas'))['itens']==[]
         assert (await ferramenta('consultar_entremeios'))['modelos']==[]
         a=await ferramenta('catalogo_cenas')
