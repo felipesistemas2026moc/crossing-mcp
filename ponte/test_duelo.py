@@ -45,7 +45,7 @@ class Duelo(unittest.TestCase):
     def test_projeto(self):
         pl=s.preparar_duelo()
         self.assertEqual(pl['golpes'],duelo.CONTATOS)
-        r=s.criar_duelo(resolucao='rascunho')
+        r=s.criar_duelo(usar_padrao=True,resolucao='rascunho')
         self.assertEqual(r['quadros'],540)
         p=f.abrir(r['projeto'])[0]
         with montagem.Pista(p) as pista:

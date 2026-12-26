@@ -377,6 +377,12 @@ def verificar_previa(filme,cancel=lambda:False):
             indices={meio}
             if filme.cenas[i].fonte.startswith('@') or i in pista.info:
                 indices.update(inicio+entrada+round((n-entrada-tr-1)*q) for q in (.2,.8))
+            cena=filme.cenas[i]
+            if cena.personagens and cena.fonte=='@duelo':
+                from duelo import CONTATOS
+                for t in (.2,1.06,*(cena.golpes_duelo or CONTATOS),6.15):
+                    local=round((t-cena.inicio)*pista.fps/cena.velocidade)
+                    if entrada<=local<n-tr:indices.add(inicio+local)
             anterior=None
             for q in sorted(indices):
                 if cancel():raise InterruptedError()

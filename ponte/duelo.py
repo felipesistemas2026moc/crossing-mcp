@@ -168,6 +168,8 @@ def _ator(t,lado,w,v):
 class Duelo:
     def __init__(self,w,h,c):
         self.w,self.h,self.c=w,h,c
+        import elenco2d
+        self.artes=elenco2d.carregar(c)
         self.arena=Arena(w,h,c.semente,f.recurso(c.fundo_duelo,f.FOTOS) if c.fundo_duelo else None)
         self.particulas=np.random.default_rng(c.semente+88).random((108,5)).tolist()
 
@@ -190,16 +192,26 @@ class Duelo:
         for lado,desenhar,cor in ((1,corpo_acao.desenhar,(30,182,255)),(-1,vesper.desenhar,(232,79,247))):
             if passe=='fundo' or passe==('hana' if lado<0 else 'vesper'):continue
             p=ator(t,lado,w,v)
+            arte=self.artes[int(lado<0)] if self.artes else None
+            espada=arte is None or (arte.rig is not None and arte.d.espada)
             if lado<0:img=img.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
             d=ImageDraw.Draw(img,'RGBA')
-            if config and config.arrasto and passe=='final' and s<=2*h:
+            if config and config.arrasto and passe=='final' and s<=2*h and (not arte or arte.rig):
                 foto.arrastar(img,p,ator(t-.048,lado,w,v),cor,config.arrasto)
             if passe=='final':
                 cinetica.sombra(d,p,chao)
             if passe!='efeitos':
-                desenhar(img,p,t,p['vento'],sat(p['forca']*c.intensidade))
-                arma(d,p,lado<0)
+                if arte is None:
+                    desenhar(img,p,t,p['vento'],sat(p['forca']*c.intensidade))
+                else:
+                    indice=min(range(len(CONTATOS)),key=lambda j:abs(t-CONTATOS[j]))
+                    dt=t-CONTATOS[indice]
+                    peso=curva(-.21,-.026,dt)*(1-curva(.06,.31,dt))
+                    alvo=(w*.5-lado*cam*s,chao-(salto(t)+ALTURAS[indice])*s)
+                    arte.desenhar(img,p,t,passe,alvo,peso)
+                if espada:arma(ImageDraw.Draw(img,'RGBA'),p,lado<0)
             if lado<0:img=img.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+            if not espada:continue
             pico=max(pulso(t,ti-.047,.187) for ti in CONTATOS)
             if pico>.025:
                 hist=[ator(t-i*.0065,lado,w,v) for i in range(22)]
@@ -226,6 +238,11 @@ class Duelo:
                     cv2.ellipse(luz,(round(ax),round(ay)),(round(r*.59),round(r)),(ti*160)%90-45,
                                 j*120+dt*240,111+j*120+dt*240,tuple(round(a*k) for a in (242,139,73)),
                                 max(1,round(.012*s*k)),cv2.LINE_AA)
+                # Clarão largo ligeiramente posterior ao núcleo laranja do contato.
+                brilho=exp(-((dt-.083)/.047)**2)
+                if brilho>.025:
+                    cv2.circle(luz,(round(ax),round(ay)),max(1,round(s*.053*brilho)),
+                               tuple(int(c*brilho) for c in (254,247,224)),-1,cv2.LINE_AA)
                 a=exp(-dt*23)
                 for i in range(8):
                     j=i*pi/4+.19

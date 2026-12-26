@@ -195,8 +195,8 @@ def filmar_3d(poses:f.Arquivo,camera:list[Plano]|None=None,expressoes:list[Expre
 def redesenhar_video(video:f.Arquivo,texto:str='',negativo:str='',forca:float=.46,coerencia:float=.55,
                      contorno:float=.75,semente:int=42,passos:int=24,cfg:float=6.5,cortes:list[float]|None=None,
                      horas:float=12.,retomar:bool=True,motor:Literal['comfyui','estilo_onnx']='comfyui',somente_verificar:bool=False,
-                     distribuir:bool=False)->dict:
-    """Redesenha o MP4 quadro a quadro via ComfyUI com texto ou estilo_onnx em CPU com estilo fixo sem texto. Envie os cortes em segundos. contorno=0 dispensa ControlNet. Retome repetindo o pedido. Use somente_verificar=true com os mesmos parâmetros para inspecionar checkpoints sem conexão nem nova inferência. distribuir=true divide nos cortes entre ComfyUI autorizados pelo operador via CROSSING_REDRAW_PORTS. Nunca inicia download de modelos."""
+                     distribuir:bool=False,proteger_elenco:f.Id|None=None)->dict:
+    """proteger_elenco recebe o projeto de duelo que gerou o MP4 para manter os pixels originais dos atores na máscara sincronizada. Redesenha o MP4 quadro a quadro via ComfyUI com texto ou estilo_onnx em CPU com estilo fixo sem texto. Envie os cortes em segundos. contorno=0 dispensa ControlNet. Retome repetindo o pedido. Use somente_verificar=true com os mesmos parâmetros para inspecionar checkpoints sem conexão nem nova inferência. distribuir=true divide nos cortes entre ComfyUI autorizados pelo operador via CROSSING_REDRAW_PORTS. Nunca inicia download de modelos."""
     op=locals().copy()
     import redesenho
     if op.pop('somente_verificar'):return redesenho.verificar_checkpoint(op)

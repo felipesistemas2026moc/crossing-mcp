@@ -75,7 +75,8 @@ def pintar(base,chave,path,info,n,fps,d,modelo,progress,controlar):
                 raise
         results=[None]*len(parts)
         with ThreadPoolExecutor(max_workers=len(parts)) as pool:
-            futures={pool.submit(run,j):j for j in range(len(parts))}
+            from contextvars import copy_context
+            futures={pool.submit(copy_context().run,run,j):j for j in range(len(parts))}
             try:
                 for fut in as_completed(futures):
                     results[futures[fut]]=fut.result()

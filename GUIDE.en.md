@@ -2,7 +2,7 @@
 
 [Direct a 3D performance](ponte/PERFORMANCE.md) · [Edit in Blender](ponte/RIG.md) · [Neural redraw](ponte/REDRAW.md)
 
-**0.1.0-beta.12** · [Get started](README.en.md) · [Example projects](exemplos/planos.json) · [Release](https://github.com/felipesistemas2026moc/crossing-mcp/releases/tag/v0.1.0-beta.12)
+**0.1.0-beta.13** · [Get started](README.en.md) · [Example projects](exemplos/planos.json) · [Release](https://github.com/felipesistemas2026moc/crossing-mcp/releases/tag/v0.1.0-beta.13)
 
 ## Production checks
 
@@ -37,15 +37,32 @@ Follow the [illustration guide](ponte/PRANCHAS.md) for a CPU rig or frame-by-fra
 ## Choreography
 
 1. Ask the client to call `avaliar_trabalho` and `recursos_acao`. Check the missing requirements on this machine. Keep direction and approval in the connected client. No job installs a model or starts ComfyUI.
-2. Try `criar_duelo` with `{"direcao":{"estilo":"cinema","hitstop":3},"resolucao":"rascunho"}` and inspect `previa`. Compare two drafts with different camera settings. Omitting `direcao` preserves the earlier camera. Set `direcao.tomadas` to `[{"segundo":0},{"segundo":0.7,"alvo":"olhar_hana","corte":true},{"segundo":1.2,"alvo":"geral","corte":true}]` to insert an eye close-up. Use `direcao.passe` to isolate the background, actors, masks or effects on solid backgrounds.
-3. Get a skeleton from `poses_duelo` or [import or capture motion](ponte/CAPTURA.md). Set `--perfil movimento` for CPU detection. Inspect coverage and identity at crossings. Try `montar_poses` with `{"trechos":[{"poses":"gerados/FILE.json","inicio":0,"fim":2,"velocidade":1.25}]}`. Replace the path with the returned source. Run `animar_poses` with `passe` set to `esqueleto`, then `final`. The retargeting uses the built-in drawings. Props and facial performances need separate direction.
+2. To request the built-in demonstration explicitly, try `criar_duelo` with `{"usar_padrao":true,"direcao":{"estilo":"cinema","hitstop":3},"resolucao":"rascunho"}` and inspect `previa`. Compare two drafts with different camera settings. Omitting `direcao` preserves the earlier camera. Set `direcao.tomadas` to `[{"segundo":0},{"segundo":0.7,"alvo":"olhar_hana","corte":true},{"segundo":1.2,"alvo":"geral","corte":true}]` to insert an eye close-up. Use `direcao.passe` to isolate the background, actors, masks or effects on solid backgrounds.
+3. Get a skeleton from `poses_duelo` or [import or capture motion](ponte/CAPTURA.md). Set `--perfil movimento` for CPU detection. Inspect coverage and identity at crossings. Try `montar_poses` with `{"trechos":[{"poses":"gerados/FILE.json","inicio":0,"fim":2,"velocidade":1.25}]}`. Replace the path with the returned source. Run `animar_poses` with `passe` set to `esqueleto`, then `final`. For the final pass supply one entry in `personagens` per captured actor, or explicitly choose `elenco=["hana","vesper"]` for the demonstration. Props and facial performances need separate direction.
 4. Use `planejar_3d` to [block a shot and export depth and line guides](ponte/BLOQUEIO.md). Set `comparar` to `true` to create a four-way preview. Depth from a 2D skeleton is an estimate. Fetch generated JSON, ZIP and BLEND files with authenticated `GET /v1/artefatos/gerados/NAME` and MP4 clips at `GET /v1/videos/gerados/NAME`. For uploads, `importar_midia` accepts `video` or `poses`. Uploaded reference video loses its audio.
 5. Only run `estilizar_video` when the [selected workflow](ponte/NEURAL.md) is available. Poll queued jobs with `tarefa`. Check hands, edges, identity and timing before scaling up. CPU-only users can still animate drawings and edit existing clips.
 6. Try `finalizar_movimento` on a constant-rate MP4 up to 30 seconds. Pass protected times in seconds in `preservar`. Review the result at normal speed as well as with `revisar_fluidez`. Optical flow can distort crossing limbs. Frame timing alone cannot assess animation quality.
 
 ## Eclipse
 
-Ask your agent to call `preparar_duelo` with a setting and musical direction. It returns separate image, ambience, score and effects briefs. Your client generates the media with its own tools or supplies existing files. Crossing animates two original fighters, their weapons and the arena with a nine-second choreography. A different background changes the distant landscape. Custom character drawings belong in `@anime`.
+Ask your agent to call `preparar_duelo` with a setting and musical direction. It returns separate image, ambience, score and effects briefs. Your client generates the media with its own tools or supplies existing files. Upload a separate transparent PNG for each fighter. Keep scenery in `fundo`. The server cannot read files or image URLs in another assistant's workspace. Clients must provide the bytes using `importar_midia` in the same authorized library.
+
+Call `validar_elenco` with the following structure, replacing the paths with the two returned `fonte` values.
+
+```json
+{"personagens":[
+  {"nome":"Ari","imagem":"midia/first.png","grade":[3,3],"sequencia":"combate"},
+  {"nome":"Sol","imagem":"midia/second.png","grade":[3,3],"sequencia":"combate"}
+]}
+```
+
+Pass the returned `personagens` unchanged to `criar_duelo`. Check `atores`, `fontes` and the proposed preview times. The two legacy camera targets `hana` and `vesper` refer to slots one and two. A 3×3 combat sheet runs from left to right and top to bottom. Draw guard, crouch, push-off, airborne stride, opposite stride, wind-up, horizontal thrust, aerial attack and landing. Keep figures at one scale, facing right with transparent gaps and the tip of the weapon ahead. For original timing, omit `sequencia` and supply `poses` with increasing `segundo` and one-based `celula`. Optional `apoio` and `contato` are normalized cell coordinates.
+
+For one full-body PNG per actor, omit `grade` and `sequencia`. Keep arms and legs separate. Supply normalized COCO18 `juntas` if the local DWPose model is unavailable. The rig retains visible piece lengths. Hidden details and changes of viewpoint need new drawings. `espelhar=true` corrects left-facing artwork. Crossing automatically faces the second actor toward the first. `espada=false` removes the generated blade from an articulated actor.
+
+Stop on an `ELENCO_` error. New duels require a cast. The built-in pair requires explicit `usar_padrao=true`. Never use that option to recover from a failed upload. Existing saved casts still load. `revisar_continuidade` compares file signatures, scales and joints, with visual review still required. In `redesenhar_video`, optionally set `proteger_elenco` to the source project ID of an uncut external duel. The synchronized mask keeps original actor pixels during neural background processing. Check the model in `recursos_acao` first.
+
+For timed stereo effects, send at least two distinct `impactos` and one sound each in `ar` and `piso` to `sonorizar_duelo`. Optional `tecido` and `detritos` add secondary sounds. Pass its returned source as `efeitos` with matching `golpes` and `inverter`.
 
 1. Upload one file at a time with `importar_midia`. The client reads up to 16 MiB, encodes the bytes directly as `dados_base64`, and sets `tipo` to `imagem` or `audio`. With the local API running, try `python -I -B instalacao/enviar_midia.py imagem your-panorama.png` in a terminal.
 2. Pass each returned `fonte` to `criar_duelo` as `fundo`, `ambiente`, `trilha`, `efeitos` or `voz`. All are optional. Use the same five increasing times in `golpes` for planning and rendering. Keep gaps of at least 0.25 s including the endpoints. Reposition the sound cues to match.

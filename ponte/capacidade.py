@@ -138,6 +138,9 @@ def tipos(texto):
     multi=bool(re.search(r'multivista|multi.?view|capturar_3d|triangula|captura (?:corporal )?3d',t))
     atuar=bool(re.search(r'coreograf|choreograph|filmar_3d|avaliar_atores_3d|\bluta\w*\b|combate|\bfight\w*\b|personage\w* (?:em )?3d|atores? (?:em )?3d|3d (?:character|actor)',t))
     desenho=bool(re.search(r'\b(?:anime|2d|sakuga)\b|sprite|desenho (?:animado|em movimento)|tracos? (?:de |em )?anime|duelo de espadas|hand[ -]?drawn|cel animation|animar_tracos',t))
+    if (re.search(r'\b(?:png|sprite|transparen\w*|personagens?|characters?)\b',t)
+            and re.search(r'\b(?:duelo|luta|fight|battle|combate|vs)\b',t)):
+        desenho=True
     if desenho and not re.search(r'\b3d\b|tridimensional|_3d\b|\bblender\b',t) and not multi and not rig:
         atuar=False
         if 'anime' not in nomes:nomes.append('anime')
@@ -178,6 +181,9 @@ def avaliar(pedido='',tipo='automatico',duracao=10,resolucao='fullhd',fps=24,arq
         duracao,resolucao,fps=p.resumo()['duracao'],p.resolucao,p.fps
         fontes += [c.fonte for c in p.cenas]+[a for a in (p.trilha,p.voz,p.ambiente) if a]
     alvos=tipos(pedido) if tipo=='automatico' else [tipo]
+    if tipo=='automatico' and ((projeto and any(c.personagens for c in p.cenas) and not pedido.strip()) or
+            (sum(x.lower().endswith(('.png','.webp')) for x in fontes)>=2 and re.search('(?i)duelo|luta|fight|combate|battle| vs ',pedido) and not re.search('(?i)3d|blender|wan|neural',pedido))):
+        alvos=['anime']
     if projeto and tipo=='automatico' and any(c.fonte=='@tracos' for c in p.cenas) and not pedido.strip():
         alvos=['anime']
     if tipo=='automatico' and re.search(r'\b(feminina|helena|narradora)\b',pedido,re.I) and 'narracao' not in alvos:
@@ -213,8 +219,14 @@ def avaliar(pedido='',tipo='automatico',duracao=10,resolucao='fullhd',fps=24,arq
             if any(e in f.FOTOS for e in ext):
                 fluxo='animar_tracos ou animar_imagem → previa → revisar_continuidade → exportar → tarefa → revisar_fluidez'
                 dica+=' Mosaicos com ângulos, fundos ou cortes diferentes servem de referência. Use como grade apenas desenhos registrados, com poses alinhadas e transparência.'
-            if projeto and any(c.fonte=='@tracos' for c in p.cenas):
+            if projeto and any(c.fonte in ('@tracos','@duelo','@mocap') for c in p.cenas):
                 fluxo='previa → revisar_continuidade → exportar → tarefa → revisar_fluidez'
+            if (re.search(r'(?i)duelo|luta|combate|fight|battle| vs ',pedido) and
+                    (re.search(r'(?i)png|personage|elenco|character|custom|atores|transparen',pedido) or any(e in f.FOTOS for e in ext))):
+                fluxo='preparar_duelo → importar_midia → validar_elenco → criar_duelo → previa → revisar → exportar → tarefa'
+                dica='Para dois atores use personagens com nome e imagem do PNG transparente de cada um. Se não conseguir preparar o elenco, pare e informe a causa. Nunca escolha exemplos automaticamente. Use sonorizar_duelo para sincronizar variações de efeitos.'
+                if not projeto and sum(e in f.FOTOS for e in ext)<2:
+                    cond.append('Envie as duas artes com importar_midia e valide os personagens antes de criar_duelo.')
         if chave=='mixagem':
             fluxo='importar_midia → mixar_som → ouvir_trecho'
             if not set(ext).intersection(f.VIDEOS) and not {'montagem','video_ia','atuacao_3d','multivista','redesenho','estilo_onnx','anime'}.intersection(alvos):

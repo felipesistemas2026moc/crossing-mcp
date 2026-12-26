@@ -111,7 +111,21 @@ async def verificar(s,cliente,aprovar,revogar,local=True,estender=None):
         seq=await ferramenta('coreografar_3d',fps=24)
         check=await ferramenta('avaliar_atores_3d',poses=seq['fonte'])
         assert len(check['atores'])==2 and check['quadros']==144
-        r=await ferramenta('criar_duelo',resolucao='rascunho')
+        assert {'validar_elenco','sonorizar_duelo'}<=lista
+        recusa=(await pedir('POST','/mcp',[200],headers=headers,json=dict(jsonrpc='2.0',id=2,method='tools/call',
+            params=dict(name='criar_duelo',arguments=dict(renderizar=True))))).json()['result']
+        assert recusa['isError'] and 'ELENCO_INCOMPLETO' in recusa['content'][0]['text']
+        par=[]
+        for i,b64 in enumerate(figuras()):
+            m=await ferramenta('importar_midia',tipo='imagem',dados_base64=b64)
+            assert m['transparencia']
+            par.append(dict(nome='Ator '+str(i),imagem=m['fonte'],grade=[2,1]))
+        resp=await ferramenta('validar_elenco',personagens=par)
+        r=await ferramenta('criar_duelo',personagens=resp['personagens'],resolucao='rascunho')
+        assert r['atores']==['Ator 0','Ator 1'] and not r['substituicoes']
+        antes=await rpc('tools/call',dict(name='previa',arguments=dict(projeto=r['projeto'],segundo=1.2)))
+        assert antes['content'][0]['type']=='image'
+        r=await ferramenta('criar_duelo',usar_padrao=True,resolucao='rascunho')
         p=await rpc('tools/call',dict(name='previa',arguments=dict(projeto=r['projeto'],segundo=1.2)))
         assert p['content'][0]['type']=='image'
         pasta=s.BIBLIOTECA.raiz/next(s.BIBLIOTECA.raiz.iterdir()).name/'exportados'
@@ -139,6 +153,19 @@ async def verificar(s,cliente,aprovar,revogar,local=True,estender=None):
     print(total,'respostas verificadas')
 
 
+def figuras():
+    from PIL import Image,ImageDraw
+    import io
+    for cor in ('#fd412a','#37eca7'):
+        a=Image.new('RGBA',(180,120))
+        d=ImageDraw.Draw(a)
+        d.rectangle((25,12,57,103),fill=cor)
+        d.ellipse((108,15,150,105),fill=cor)
+        b=io.BytesIO()
+        a.save(b,format='PNG')
+        yield base64.b64encode(b.getvalue()).decode()
+
+
 async def multiplos(cl,c):
     x=c.emitir_chave("Gemini")
     y=c.emitir_chave("DeepSeek")
@@ -163,6 +190,15 @@ async def multiplos(cl,c):
         r=await cl.post('/v1/tools/'+nome,json=args,headers=cab)
         if r.status_code!=200:raise RuntimeError((nome,r.status_code,r.text[:110]))
         return r.json()['resultado']
+    par=[]
+    for n,b64 in enumerate(figuras()):
+        m=await fazer(hx,'importar_midia',tipo='imagem',dados_base64=b64)
+        par.append(dict(nome='Externo '+str(n),imagem=m['fonte'],grade=[2,1]))
+    r=await fazer(hx,'criar_duelo',personagens=par,resolucao='rascunho')
+    assert len(r['fontes'])==2
+    for h,d in ((hy,dict(personagens=par)),(hx,dict(renderizar=True))):
+        erro=await cl.post('/v1/tools/criar_duelo',json=d,headers=h)
+        assert erro.status_code==422 and 'ELENCO_' in erro.json()['erro'],erro.text[:100]
     projeto=(await fazer(hx,'criar_filme',filme=dict(nome='Isolamento',cenas=[dict(fonte='@1',duracao=1)],
               resolucao='rascunho',fps=24)))['projeto']
     a,b=await asyncio.gather(fazer(hx,'recentes'),fazer(hy,'recentes'))

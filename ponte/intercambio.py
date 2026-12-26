@@ -52,7 +52,11 @@ def _imagem(dados,pasta):
             limpa = img.convert(modo)
             limpa.info.clear()
             limpa.save(destino,format='PNG',compress_level=3)
-            return destino,dict(largura=limpa.width,altura=limpa.height,transparencia=modo=='RGBA')
+            extrema=limpa.getchannel('A').getextrema() if modo=='RGBA' else (255,255)
+            alfa=extrema[0]<20 and extrema[1]>90
+            return destino,dict(largura=limpa.width,altura=limpa.height,transparencia=alfa,
+                orientacao_elenco=('Alfa detectado. Use validar_elenco antes de criar_duelo.' if alfa else
+                    'Sem silhueta transparente. Pode servir de fundo. Para lutador envie PNG com alfa real.'))
     except (Image.DecompressionBombError,OSError,SyntaxError,TypeError,EOFError,OverflowError) as exc:
         raise ValueError('Envie uma imagem estática PNG, JPEG ou WEBP válida.') from exc
 

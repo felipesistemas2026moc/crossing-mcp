@@ -1,6 +1,9 @@
-# Crossing MCP 0.1.0-beta.12
+# Crossing MCP 0.1.0-beta.13
 
 [Install on Windows or Linux](https://github.com/felipesistemas2026moc/crossing-mcp#install) · [Português](https://github.com/felipesistemas2026moc/crossing-mcp/blob/main/README.pt-BR.md)
+
+- Import transparent PNG fighters or 3×3 action sheets and check each actor with [the cast workflow](GUIDE.en.md#eclipse). A missing cast stops new duels. Clients requesting the built-in demonstration must pass `usar_padrao=true`.
+- Check media signatures across scenes, align layered sound effects with five contacts, and protect actor pixels during neural redraw.
 
 - Draw [editable 2D shots](GUIDE.en.md#draw-a-shot-in-2d) with `animar_tracos`. The planner now prioritizes drawing for anime fights and keeps explicit 3D requests on the 3D path.
 - Render a [ten-second action study](ponte/PERFORMANCE.md#ten-second-action-study) with `sequencia="emboscada"`. Pass its `filmagem` object to `filmar_3d` to try a hand seal, a kunai stance, evasion, a block, a counter and recovery. The new `smear` control works on any take and resets at cuts.

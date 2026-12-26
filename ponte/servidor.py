@@ -26,7 +26,7 @@ import sonoplastia
 import wan
 import capacidade
 import estudio_acao, encenacao3d
-import dialogo, pranchas, tracos
+import dialogo, pranchas, tracos, elenco2d
 import direcao
 import producao, editorial
 from versao import VERSAO
@@ -41,6 +41,7 @@ mcp=FastMCP('Crossing',log_level='ERROR',instructions=(
     'Para ir de uma ideia ao filme use produzir_ideia. Por padrão escreva e forneça roteiro. Só delegue a escrita ao servidor com roteirista=servidor por escolha expressa. '+
     ('A direção é exclusiva do cliente conectado. Escreva o texto e revise as prévias diretamente. ' if inteligencia.externa() else 'Consulte modelos_ia para uma segunda opinião opcional. ')+
     'Reveja com revisar_arte. Só use preferencias com aprovar ou retirar por solicitação expressa. '
+    'Para duelo com elenco próprio use preparar_duelo com nomes, importar_midia com PNG transparente por ator, validar_elenco e criar_duelo com personagens. Pare se faltar mídia ou houver recusa. Nunca use personagens de exemplo como substitutos. '
     'Para animar arte use animar_imagem com PNG isolado de corpo inteiro ou uma grade de poses desenhadas. '
     'Use revisar_continuidade e montar_dialogo para múltiplos atores. Para vídeo neural use recomendar_fluxo. '
     'Para animação e captura comece com recursos_acao. Para vídeo guia use capturar_movimento ou importar_poses, '
@@ -70,7 +71,7 @@ def recursos() -> dict:
         recomendacoes={k:dict(fluxo='produzir_ideia → tarefa',orientacao='Envie a gravação do cliente em audio_narracao. Use legendas_prontas ou transcrição local.') if f.voz_cliente() and k in ('narracao','filme_narrado') else dict(fluxo=v[0],orientacao=v[1]) for k,v in capacidade.GUIA.items()},
         modelos=dict(wan=env['wan'],piper=speech.PIPER.is_file() and not f.voz_cliente(),vozes=env['vozes'],whisper=env['whisper'],
         profundidade=(speech.MODELS/'depth-anything-v2-small.onnx').is_file(),voz_windows=os.name=='nt' and not f.voz_cliente()),
-        nativo={'@tracos':'Curvas 2D e poses vetoriais. Use animar_tracos.', '@desenho':'PNG articulado com COCO18 ou grade de desenhos. Use animar_imagem.', '@mocap':'Movimento COCO18 com um ou dois desenhos originais. Use animar_poses.', '@duelo':'Hana e Vesper em uma arena. 9 s, 60 fps, cinco contatos, panorama opcional.', '@aneis':'gigante gasoso com anéis','@mundo':'planeta oceânico','@voo':'voo entre estrelas','@acao':'Hana em ação, corrida, salto e golpe no telhado. Use 8 segundos, intensidade 1 e 60 fps. Para um trecho, ajuste inicio, duracao e velocidade.', '@anime':'atores e desenhos em camadas com poses, expressões, fala e câmera','@vale':'montanhas e reflexos no lago em 3D','@apresentador':'Lume, personagem 2D articulado pela voz e SRT'},
+        nativo={'@tracos':'Curvas 2D e poses vetoriais. Use animar_tracos.', '@desenho':'PNG articulado com COCO18 ou grade de desenhos. Use animar_imagem.', '@mocap':'Movimento COCO18 com um ou dois desenhos originais. Use animar_poses.', '@duelo':'Duelo 2D com 2 PNGs externos ou grades transparentes via personagens. validar_elenco, criar_duelo. Elenco interno apenas explícito.', '@aneis':'gigante gasoso com anéis','@mundo':'planeta oceânico','@voo':'voo entre estrelas','@acao':'Hana em ação, corrida, salto e golpe no telhado. Use 8 segundos, intensidade 1 e 60 fps. Para um trecho, ajuste inicio, duracao e velocidade.', '@anime':'atores e desenhos em camadas com poses, expressões, fala e câmera','@vale':'montanhas e reflexos no lago em 3D','@apresentador':'Lume, personagem 2D articulado pela voz e SRT'},
         limites='Até 100 cenas e 30 minutos. Formatos vertical, horizontal ou quadrado. Até 4K e 60 fps de saída.')
 
 
@@ -106,31 +107,45 @@ def montar_efeitos(duracao:float,eventos:list[sonoplastia.Efeito]) -> dict:
 
 @mcp.tool()
 def importar_midia(dados_base64:str,tipo:Literal['imagem','audio','video','poses']) -> dict:
-    """Envie imagem, áudio, poses JSON ou vídeo MP4 guia (até 30 s, normalizado sem áudio). Base64 puro até 16 MiB de entrada."""
+    """Para personagens envie um PNG transparente de corpo inteiro por chamada, tipo imagem. Use fonte em personagens[].imagem de validar_elenco e criar_duelo. Envie imagem, áudio, poses JSON ou vídeo MP4 guia (até 30 s, normalizado sem áudio). Base64 puro até 16 MiB de entrada."""
     import intercambio
     return intercambio.importar_midia(dados_base64,tipo)
 
 
+mcp.tool()(elenco2d.validar_elenco)
+mcp.tool()(sonoplastia.sonorizar_duelo)
+
+
 @mcp.tool()
 def preparar_duelo(ambiente:str='observatório nas montanhas sob um eclipse',musica:str='orquestral de ação',
-                   golpes:tuple[float,float,float,float,float]|None=None) -> dict:
-    """Plano de arte, som e contatos para a IA cliente produzir um duelo nativo. Não chama provedores, não cobra nem renderiza."""
+                   golpes:tuple[float,float,float,float,float]|None=None,personagens:list[str]|None=None) -> dict:
+    """Planeje o duelo com os nomes de dois personagens. Liste PNGs da conexão e valide com validar_elenco. Para gerar nova arte, importe cada PNG com importar_midia. Não chama provedores, não cobra nem renderiza."""
     from duelo import CONTATOS
-    f.Cena(fonte='@duelo',duracao=9,golpes_duelo=golpes).arquivo()
+    if personagens is not None and (len(personagens)!=2 or len({s.strip().casefold() for s in personagens})!=2 or
+                                     any(not 1<=len(s.strip())<=60 for s in personagens)):
+        raise ValueError('ELENCO_NOME: informe dois nomes distintos.')
+    f.Cena(fonte='@duelo',duracao=9,elenco=('hana','vesper'),golpes_duelo=golpes).arquivo()
     if not ambiente.strip() or len(ambiente)>600 or len(musica)>300:
         raise ValueError('Descreva um ambiente em até 600 caracteres e a música em até 300.')
     tempos=golpes or CONTATOS
     return dict(duracao=9,fps=60,golpes=tempos,quadros_contato=[round(t*60) for t in tempos],
         direcao=dict(estilo='cinema',hitstop=3,impacto_pb=False),
-        atores=['Hana','Vesper'],origem='O cliente usa seus geradores ou arquivos próprios. O servidor anima a coreografia nativa.',
+        atores=personagens or [],requer_elenco=True,
+        pngs_na_biblioteca=[a for a in f.inventario() if a.lower().endswith('.png')][:60],
+        arte_por_ator='PNG com transparência real, corpo inteiro voltado à direita, sem armas, braços separados do tronco e pés visíveis. Para poses difíceis prefira uma grade com arma desenhada e poses por segundo. Use espelhar=true para arte voltada à esquerda.',
+        controle='Se DWPose falhar, forneça juntas COCO18 [x,y] normalizadas ou grade [colunas,linhas]. Ordem COCO: nariz, pescoço, ombro/cotovelo/punho direitos, esquerdos, quadril/joelho/tornozelo direitos, esquerdos, olhos D/E, orelhas D/E.',
+        grade_combate=dict(grade=[3,3],sequencia='combate',ordem=['guarda','agachar','arranque','corrida no ar','passada oposta','preparar golpe','estocada horizontal','ataque aéreo','pouso'],instrucao='Nove figuras inteiras na mesma escala voltadas à direita com fundo transparente. Estocada e ataque aéreo com ponta mais à direita. Para personalizar use poses com tempos e âncoras no lugar da sequência.'),
+        audio='Use sonorizar_duelo com variações de impacto, deslocamento de ar, tecido e piso do cliente. O som de contato antecede a expansão do clarão.',
+        origem='O cliente usa seus geradores ou arquivos próprios. O servidor anima a coreografia nativa.',
         fundo=f'Panorama original de anime 2,4:1. {ambiente}. Plano distante, centro legível, atmosfera em camadas, horizonte perto da metade, sem atores, piso ou texto.',
         ambiente=f'9 segundos em estéreo. Som ambiente contínuo de {ambiente}, sem música ou fala.',
         efeitos=f'9 segundos, passos, espadas nos instantes {tempos}, salto e pouso. Sem música ou fala. Confira e alinhe os ataques na mixagem.',
         trilha=f'9 segundos de música instrumental original. {musica}. Crescente na subida, ápice em {tempos[-1]} s e cauda natural.',
         voz='Opcional. Só inclua gravação aprovada. Para a boca articulada use @anime em cena de diálogo.',
-        passos=['importar_midia uma vez por arquivo gerado','criar_duelo com as fontes e os mesmos golpes',
+        passos=['importar_midia por PNG com tipo imagem','validar_elenco com dois objetos nome e imagem',
+                'criar_duelo com os personagens validados e os mesmos golpes',
                 'previa nos contatos e intervalos','exportar e acompanhar tarefa','revisar_fluidez','mixar_som para comparar alternativas'],
-        limites='O panorama serve de fundo. Personagens e movimentos têm desenho e coreografia próprios. A direção e a geração externa dependem do cliente.')
+        limites='O cliente fornece os PNGs. O fundo não troca lutadores. Sem arte válida, pare e informe o motivo. Só use usar_padrao=true se solicitarem explicitamente Hana e Vesper.')
 
 
 @mcp.tool()
@@ -138,13 +153,23 @@ def criar_duelo(nome:str='Eclipse',fundo:f.Arquivo|None=None,trilha:f.Arquivo|No
                 ambiente:f.Arquivo|None=None,efeitos:f.Arquivo|None=None,voz:f.Arquivo|None=None,
                 golpes:tuple[float,float,float,float,float]|None=None,inverter:bool=False,
                 resolucao:f.Resolucao='fullhd',intensidade:f.Ganho=1.,semente:int=42,
-                renderizar:bool=False,direcao:f.DirecaoAcao|None=None) -> dict:
-    """Monta o duelo de 9 s a 60 fps. Envie as fontes de importar_midia. Envie direcao={} para a câmera de cinema. Com renderizar=true inicia também a exportação."""
-    cena=f.Cena(fonte='@duelo',duracao=9,fundo_duelo=fundo,golpes_duelo=golpes,inverter_duelo=inverter,direcao_acao=direcao,
+                renderizar:bool=False,direcao:f.DirecaoAcao|None=None,
+                personagens:list[f.Lutador]|None=None,usar_padrao:bool=False) -> dict:
+    """Duelo 2D de 9 s a 60 fps. Para elenco próprio envie dois personagens com nome e imagem (fonte de importar_midia, PNG transparente). Use validar_elenco antes. Sem substituição. usar_padrao=true exclusivamente para Hana e Vesper por escolha explícita. direcao={} ativa câmera de cinema."""
+    if usar_padrao and personagens is not None:
+        raise ValueError('ELENCO_CONFLITO: remova usar_padrao ao enviar personagens.')
+    if not usar_padrao and (personagens is None or len(personagens)!=2):
+        raise ValueError('ELENCO_INCOMPLETO: forneça dois personagens com nome e imagem de importar_midia. Nenhum vídeo foi criado.')
+    elenco=('hana','vesper') if usar_padrao else None
+    cena=f.Cena(fonte='@duelo',duracao=9,personagens=personagens,elenco=elenco,fundo_duelo=fundo,golpes_duelo=golpes,inverter_duelo=inverter,direcao_acao=direcao,
                 intensidade=intensidade,semente=semente,som_efeito=efeitos,volume_efeito=.78)
     plano=f.Filme(nome=nome,fps=60,cenas=[cena],resolucao=resolucao,fade=.12,normalizar=True,
                   ambiente=ambiente,volume_ambiente=.13,trilha=trilha,volume_trilha=.43,voz=voz)
+    from duelo import CONTATOS
     r=criar_filme(plano)
+    r.update(atores=[a.nome for a in cena.personagens] if cena.personagens else ['Hana','Vesper'],
+             fontes=[dict(nome=a.nome,imagem=a.imagem,sha256=a.sha256) for a in cena.personagens or []],
+             substituicoes=[],previas=sorted([.22,1.07,*(golpes or CONTATOS),6.14]))
     if renderizar:r['exportacao']=exportar(r['projeto'],reutilizar=False)
     return r
 

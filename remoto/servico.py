@@ -135,6 +135,7 @@ def criar(cofre):
         'Você escreve o roteiro e fornece a voz. Sem internet externa no motor. '
         'Inicie com diagnosticar, recursos_acao e avaliar_trabalho. Use importar_midia para os materiais do cliente. '
         'Para anime ou traço desenhado use 2D por padrão. Use animar_tracos com contornos e sombras por pose ou animar_imagem com desenhos sequenciais. Preserve a identidade e confira apoio dos pés. Só escolha 3D em anime se solicitado. Para luta em 3D use coreografar_3d ou capturar_3d, avaliar_atores_3d e filmar_3d com câmera fixa antes dos cortes. Para ação use direcao cinema, ambiente floresta e som_ambiente=true. Reutilize salvar_elenco_3d e combine movimentos com combinar_movimentos_3d. '
+        'Duelo 2D com outros personagens exige dois PNGs transparentes gerados pelo cliente. Use importar_midia por arte, validar_elenco, criar_duelo com personagens e confira as fontes. Se falhar, pare e informe o motivo. Nunca use exemplos no lugar do elenco pedido. '
         'Para animação use animar_imagem com uma figura inteira em PNG transparente ou uma grade de desenhos. '
         'Verifique recomendar_fluxo para vídeo neural, montar_dialogo para as vozes e revisar_continuidade antes da exportação. '
         'Respeite as etapas bloqueadas. Confira previa e revisar com visual=true. Envie previa_aprovada em exportar para fixar a revisão. '
@@ -237,7 +238,8 @@ def criar(cofre):
             return JSONResponse({'resultado':api_local.serializar(r)})
         except OverflowError:return api_local.erro(413,'Mídia muito grande.')
         except TimeoutError:return api_local.erro(408,'Envio expirado.')
-        except Exception:return api_local.erro(422,'Confira os argumentos da ferramenta e as mídias.')
+        except Exception as exc:
+            return api_local.erro(422,api_local.mensagem_ferramenta(exc,nome))
 
     app=mcp.streamable_http_app()
     app.router.redirect_slashes=False

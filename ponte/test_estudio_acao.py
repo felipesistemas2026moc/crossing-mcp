@@ -42,7 +42,7 @@ class Estudio(unittest.TestCase):
     def test_camadas(self):
         jpg=set()
         for canal in ('final','hana','vesper','mascara','efeitos','fundo','atores'):
-            projeto=s.criar_duelo(direcao=f.DirecaoAcao(passe=canal,impacto_pb=True),resolucao='rascunho')
+            projeto=s.criar_duelo(usar_padrao=True,direcao=f.DirecaoAcao(passe=canal,impacto_pb=True),resolucao='rascunho')
             jpg.add(s.previa(projeto['projeto'],duelo.CONTATOS[0]).data)
         self.assertEqual(len(jpg),7)
 
@@ -58,7 +58,7 @@ class Estudio(unittest.TestCase):
         self.assertAlmostEqual(quadros[0,0,1,0],1-seq[0,1,1,0],places=4)
         imagens=set()
         for canal in ('esqueleto','final','mascara'):
-            r=e.animar_poses(novo['fonte'],resolucao='rascunho',passe=canal)
+            r=e.animar_poses(novo['fonte'],elenco=('hana','vesper'),resolucao='rascunho',passe=canal)
             self.assertEqual(r['atores'],2)
             imagens.add(s.previa(r['projeto'],.25).data)
         self.assertEqual(len(imagens),3)

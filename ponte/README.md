@@ -1,4 +1,4 @@
-# Guia de produção · Crossing MCP 0.1.0-beta.12
+# Guia de produção · Crossing MCP 0.1.0-beta.13
 
 [Direção de movimento em 3D](PERFORMANCE.md#português) · [Blender](RIG.md) · [Redesenho neural](REDRAW.md)
 

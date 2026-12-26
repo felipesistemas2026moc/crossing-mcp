@@ -36,6 +36,19 @@ def erro(status, mensagem):
     return JSONResponse({'erro': mensagem}, status_code=status, headers=h)
 
 
+def mensagem_ferramenta(exc,nome):
+    causa=exc.__cause__
+    if nome in ('criar_duelo','validar_elenco','animar_poses','criar_filme','sonorizar_duelo','preparar_duelo'):
+        # Não inclua os argumentos da requisição ou a exceção interna no erro REST.
+        import re
+        achado=re.search(r'(?:ELENCO|SOM)_[A-Z_]+: [^\r\n]+',str(causa or exc))
+        if achado:
+            return achado.group().split(' [type=')[0][:350]
+        if nome in ('criar_duelo','validar_elenco'):
+            return 'ELENCO_INVALIDO: envie dois personagens com nome e imagem de importar_midia. Confira o PNG transparente, a grade e as juntas.'
+    return 'Confira os argumentos da ferramenta e as mídias.'
+
+
 def esquema(schema):
     """Resolve referências locais do Pydantic para uso fora de seu documento."""
     defs = schema.get('$defs', {})
@@ -276,7 +289,7 @@ class API:
                 return JSONResponse({'resultado':serializar(res)},headers=CAB)
             except Exception as exc:
                 causa = exc.__cause__
-                msg = str(causa) if type(causa) is ValueError else 'Confira os parâmetros e as mídias no Crossing.'
+                msg = str(causa) if type(causa) is ValueError else mensagem_ferramenta(exc,nome)
                 return erro(422,msg[:350])
 
 

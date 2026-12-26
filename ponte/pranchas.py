@@ -246,12 +246,21 @@ def revisar_continuidade(projeto:f.Id,corrigir:bool=False,referencia:f.Id|None=N
 
 def continuidade(filme,projeto=None,corrigir=False,referencia=None):
     modelos={};alertas=[];ajustes=[];anterior=None
+    fichas={}
     if referencia:
         anterior_filme,_=f.abrir(referencia)
         for cena in anterior_filme.cenas:
+            for a in cena.personagens or []:fichas.setdefault(a.nome,a)
             if cena.anime:
                 for ator in cena.anime.atores:modelos.setdefault(ator.nome,ator)
     for i,c in enumerate(filme.cenas,1):
+        for a in c.personagens or []:
+            primeira=fichas.setdefault(a.nome,a)
+            for campo in ('sha256','grade','escala','juntas'):
+                if getattr(primeira,campo)!=getattr(a,campo):
+                    alertas.append(dict(cena=i,ator=a.nome,campo=campo,aviso='Mudança de arte ou proporções. Revise o corte.'))
+            if a.grade!=(1,1) and a.ritmo*c.velocidade>filme.fps and not a.poses and a.sequencia=='ciclo':
+                alertas.append(dict(cena=i,ator=a.nome,campo='ritmo'))
         if c.fonte=='@anime' and c.anime:
             for a in c.anime.atores:
                 m=modelos.setdefault(a.nome,a)
@@ -273,6 +282,6 @@ def continuidade(filme,projeto=None,corrigir=False,referencia=None):
                 alertas.append(dict(cena=i,campo='altura',aviso='Mudança de escala. Confira a intenção do corte.'))
             anterior=d
         else:anterior=None
-    r=dict(projeto=projeto,avisos=alertas,ajustes=ajustes,atores=list(modelos))
+    r=dict(projeto=projeto,avisos=alertas,ajustes=ajustes,atores=list(dict.fromkeys([*modelos,*fichas])))
     if ajustes:r.update(f.salvar(f.Filme.model_validate(filme.model_dump()),projeto))
     return r

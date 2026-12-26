@@ -173,16 +173,17 @@ class Marionete:
             q[i+2]=q[i+1]+tam(p[i+2]-p[i+1])*vetor(ponta)
         return q
 
-    def desenhar(self,img,t,x,y,altura,lado):
-        q=self.pose(t)
+    def desenhar(self,img,t,x,y,altura,lado,pose=None,mascara=False):
+        q=self.pose(t) if pose is None else pose
         escala=altura/self.alt
         H,W=img.shape[:2]
         escala_xy=np.diag([escala*lado,escala])
         def tela(pt):return np.rint(np.array([x,y])+escala_xy@(pt-self.base)).astype(np.int32)
         anel=np.int32([tela(q[18]+rot(a)@np.array([self.alt*.091,0])) for a in np.linspace(0,2*pi,26)])
-        cv.fillConvexPoly(img,anel,self.pelve,cv.LINE_AA)
+        tinta=(255,255,255) if mascara else self.pelve
+        cv.fillConvexPoly(img,anel,tinta,cv.LINE_AA)
         for i,j in ((8,9),(11,12)):
-            cv.line(img,tela(q[18]),tela(q[i]+(q[j]-q[i])*.16),self.pelve,max(1,int(altura*.097)),cv.LINE_AA)
+            cv.line(img,tela(q[18]),tela(q[i]+(q[j]-q[i])*.16),tinta,max(1,int(altura*.097)),cv.LINE_AA)
         for i,j,origem,rec in self.partes:
             R=escala_xy@rot(ang(q[j]-q[i])-ang(self.p[j]-self.p[i]))
             pos=np.array([x,y])+escala_xy@(q[i]-self.base)-R@origem
@@ -195,4 +196,5 @@ class Marionete:
             pixel=cv.warpAffine(rec,m,(int(x1-x0),int(y1-y0)),flags=cv.INTER_LINEAR)
             area=img[y0:y1,x0:x1]
             a=(255-pixel[:,:,3:4]).astype(np.float32)/255.
-            area[:]=np.minimum(255.,area*a+pixel[:,:,:3]).astype(np.uint8)
+            tinta_pixel=pixel[:,:,3:4] if mascara else pixel[:,:,:3]
+            area[:]=np.minimum(255.,area*a+tinta_pixel).astype(np.uint8)

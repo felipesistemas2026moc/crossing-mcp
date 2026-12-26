@@ -246,6 +246,44 @@ class Tracos(Dados):
         return self
 
 
+class PoseDuelo(Dados):
+    segundo:float=Field(ge=0,le=1800,description='Tempo na coreografia, antes de ajustar a cadência dos golpes.')
+    celula:int=Field(ge=1,le=64,description='Índice a partir de 1, por linhas.')
+    apoio:tuple[Ponto,Ponto]|None=Field(default=None,description='Pivô dos pés dentro da célula, normalizado. Na ausência, centro inferior da figura.')
+    contato:tuple[Ponto,Ponto]|None=Field(default=None,description='Ponta da arma ou punho na célula. Alinha o contato no duelo.')
+
+
+class Lutador(Dados):
+    nome:str=Field(min_length=1,max_length=60)
+    imagem:Arquivo=Field(description='fonte de importar_midia, personagem inteiro com alfa real ou grade transparente.')
+    juntas:list[tuple[Ponto,Ponto]]=Field(default_factory=list,max_length=18,description='COCO18 normalizado no original. Sem pontos, tenta DWPose para imagem única.')
+    grade:tuple[int,int]=(1,1)
+    sequencia:Literal['ciclo','combate']='ciclo'
+    poses:list[PoseDuelo]=Field(default_factory=list,max_length=240)
+    ritmo:float=Field(default=12,ge=1,le=60)
+    espelhar:bool=Field(default=False,description='Ative se a arte original olha à esquerda. O segundo ator será virado para o primeiro.')
+    escala:float=Field(default=1,ge=.65,le=1.35)
+    espada:bool=Field(default=True,description='Desenhar espada na mão articulada. Grades incluem as armas na arte.')
+    sha256:str|None=Field(default=None,pattern='^[0-9a-f]{64}$',description='Identidade da imagem, preenchida pelo servidor. Omita no primeiro envio.')
+
+    @model_validator(mode='after')
+    def conferir(self):
+        x,y=self.grade
+        if not 1<=x<=16 or not 1<=y<=16 or x*y>64:
+            raise ValueError('ELENCO_GRADE: use 1 a 64 células, até 16 por lado.')
+        if self.sequencia=='combate' and (self.grade!=(3,3) or self.poses):
+            raise ValueError('ELENCO_GRADE: combate usa grade [3,3] sem poses manuais.')
+        if x*y==1 and (self.poses or len(self.juntas) not in (0,18)):
+            raise ValueError('ELENCO_POSE: use 18 pontos COCO ou omita juntas. poses exige uma grade.')
+        if x*y>1 and self.juntas:
+            raise ValueError('ELENCO_POSE: envie juntas apenas para imagem única.')
+        if self.poses and (self.poses[0].segundo!=0 or any(k.celula>x*y for k in self.poses)
+                or any(a.segundo>=b.segundo for a,b in zip(self.poses,self.poses[1:]))
+                or len({p.celula for p in self.poses})<2):
+            raise ValueError('ELENCO_POSE: comece em zero e ordene tempos crescentes com pelo menos duas células da grade.')
+        return self
+
+
 class Cena(Dados):
     tracos:Tracos|None=None
     desenho:Desenho|None=None
@@ -256,7 +294,8 @@ class Cena(Dados):
     golpes_duelo:tuple[float,float,float,float,float]|None=Field(default=None,description='Instantes dos cinco contatos de @duelo no ciclo de 9 s.')
     inverter_duelo:bool=False
     direcao_acao:DirecaoAcao|None=None
-    elenco:tuple[Literal['hana','vesper'],Literal['hana','vesper']]=('hana','vesper')
+    elenco:tuple[Literal['hana','vesper'],Literal['hana','vesper']]|None=None
+    personagens:list[Lutador]|None=Field(default=None,min_length=1,max_length=2,description='Arte externa em @duelo ou @mocap. Não combine com elenco.')
     poses:Arquivo|None=Field(default=None,description='Arquivo de movimento COCO18 normalizado para @mocap.')
     fonte: Arquivo = Field(description='@1 a @6, arquivo midia/ ou gerados/, ou 3D nativo @aneis, @mundo, @voo, @vale, @tracos para desenho vetorial em camadas, @mocap para dados de pose, @duelo para combate em 9 s, @acao para corpo inteiro em 8 s, personagem animado @apresentador ou @anime com campo anime.')
     duracao: float = Field(ge=.1, le=180, description='Segundos exibidos incluindo sobreposições.')
@@ -292,6 +331,20 @@ class Cena(Dados):
             raise ValueError('Combine @tracos com uma ficha tracos.')
         if (self.fonte=='@desenho') != bool(self.desenho):raise ValueError('Combine @desenho com uma ficha desenho.')
         if self.desenho:self.desenho.conferir()
+        if self.personagens is not None and self.fonte not in ('@duelo','@mocap'):
+            raise ValueError('ELENCO_FONTE: use personagens em @duelo ou @mocap.')
+        if self.fonte in ('@duelo','@mocap'):
+            if self.personagens is not None:
+                if self.elenco is not None:
+                    raise ValueError('ELENCO_CONFLITO: não misture personagens externos e elenco interno.')
+                if self.fonte=='@duelo' and len(self.personagens)!=2:
+                    raise ValueError('ELENCO_INCOMPLETO: envie dois personagens com nome e imagem.')
+                if len({p.nome.casefold() for p in self.personagens})!=len(self.personagens):
+                    raise ValueError('ELENCO_NOME: use nomes distintos para os atores.')
+            elif self.elenco is None and not (self.direcao_acao and self.direcao_acao.passe in ('esqueleto','fundo','efeitos')):
+                raise ValueError('ELENCO_AUSENTE: envie personagens com nome e imagem. Nenhum ator será substituído.')
+            elif self.fonte=='@duelo' and self.elenco is not None and self.elenco!=('hana','vesper'):
+                raise ValueError('ELENCO_ORDEM: use inverter_duelo para espelhar o duelo interno.')
         if self.direcao_acao and self.fonte not in ('@duelo','@mocap'):
             raise ValueError('Use direcao_acao com @duelo ou @mocap.')
         if self.direcao_acao and self.direcao_acao.passe=='esqueleto' and self.fonte!='@mocap':
@@ -377,6 +430,9 @@ class Filme(Dados):
             raise ValueError('Início da voz fora da sequência.')
         for c in self.cenas:
             c.arquivo()
+            if c.personagens:
+                import elenco2d
+                elenco2d.conferir(c)
             if c.som_efeito:
                 recurso(c.som_efeito,AUDIOS)
                 if c.instante_efeito>=c.duracao:

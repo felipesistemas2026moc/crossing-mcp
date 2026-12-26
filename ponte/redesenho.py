@@ -51,9 +51,12 @@ def _numero(x, minimo, maximo, campo):
 
 
 def _config(op):
-    _exigir(isinstance(op,dict) and set(op)<=set(PADRAO)|{'video','texto','distribuir'},
+    _exigir(isinstance(op,dict) and set(op)<=set(PADRAO)|{'video','texto','distribuir','proteger_elenco'},
             'Parâmetros de redesenho inválidos.')
     d=PADRAO|op
+    if d.get('proteger_elenco') is None:d.pop('proteger_elenco',None)
+    elif not isinstance(d['proteger_elenco'],str) or not re.fullmatch('[0-9a-f]{16}',d['proteger_elenco']):
+        raise ValueError('ELENCO_PROJETO: forneça o projeto de origem do duelo.')
     _exigir(type(d.get('distribuir',False)) is bool,'distribuir deve ser booleano.')
     if not d.get('distribuir'):d.pop('distribuir',None)
     _exigir(d['motor'] in ('comfyui','estilo_onnx'),'Use motor comfyui ou estilo_onnx.')
@@ -292,7 +295,42 @@ def _fonte(d):
             and max(w,h)<=4096 and not (w%2 or h%2),
             'Use MP4 de até 30 minutos com dimensões pares entre 64 pixels e UHD.')
     _exigir(all(s<info['duracao'] for s in d['cortes']),'Corte fora do vídeo.')
+    if d.get('proteger_elenco'):_plano_protegido(d,info)
     return path,info
+
+
+def _plano_protegido(d,info):
+    plano=f.abrir(d['proteger_elenco'])[0]
+    c=plano.cenas[0]
+    if (len(plano.cenas)!=1 or c.fonte!='@duelo' or not c.personagens or
+            (c.direcao_acao and c.direcao_acao.passe!='final') or
+            plano.dimensoes()!=(info['largura'],info['altura']) or
+            abs(plano.resumo()['duracao']-info['duracao'])>.05):
+        raise ValueError('ELENCO_PROJETO: use o projeto do duelo externo e o MP4 final na resolução e duração originais.')
+    return plano
+
+
+def _protecao(d,info,n,fps):
+    if not d.get('proteger_elenco'):return None
+    import duelo
+    plano=_plano_protegido(d,info)
+    if abs(float(fps)-plano.fps)>.001 or n!=plano.resumo()['quadros']:
+        raise ValueError('ELENCO_TEMPO: quadros e fps do vídeo diferem do duelo.')
+    c=plano.cenas[0].model_copy(deep=True)
+    if not c.direcao_acao:
+        c.direcao_acao=f.DirecaoAcao(estilo='classico',hitstop=0,tremor=0,arrasto=0,velocidade_fundo=0,linhas=0,aberracao=0)
+    c.direcao_acao.passe='mascara'
+    palco=duelo.Duelo(*plano.dimensoes(),c)
+    def aplicar(i,antes,depois):
+        segundos=c.inicio+i*c.velocidade/plano.fps
+        m=palco.quadro(segundos,plano.fps/c.velocidade)[:,:,0]
+        raio=max(1,round(m.shape[0]/420))
+        margem=cv.dilate(m,np.ones((2*raio+1,)*2,np.uint8))
+        alfa=np.maximum(cv.GaussianBlur(margem,(0,0),raio),m).astype(np.float32)/255
+        mescla=cv.blendLinear(antes,depois,alfa,1-alfa)
+        mescla[m>0]=antes[m>0]
+        return mescla
+    return aplicar
 
 
 def conferir(op:dict):
@@ -739,6 +777,7 @@ def _pintar(base,chave,path,info,n,fps,d,modelo,progress,controlar,estilo=None,i
     import itertools
     import rede_planos
     offset,total=intervalo or (0,n)
+    proteger=_protecao(d,info,total,fps)
     quadros=_quadros(path,w,h,total,controlar)
     selecionados=itertools.islice(quadros,offset,offset+n) if intervalo else quadros
     try:
@@ -787,6 +826,7 @@ def _pintar(base,chave,path,info,n,fps,d,modelo,progress,controlar,estilo=None,i
                     if ajuste is not None:
                         reprojecao,peso=ajuste
                         novo=cv.blendLinear(novo,reprojecao,1-peso,peso)
+                    if proteger:novo=proteger(i+offset,atual,novo)
                     soma=_guardar(base,i,soma,novo,metodo)
                     _marco(base,chave,n,i+1,soma)
                 if metodo in ('manual','corte'):

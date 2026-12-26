@@ -39,7 +39,7 @@ def gravar(dados,fps,w,h):
 
 def guia_duelo(golpes=None,fps=24,hitstop=3):
     from duelo import ator, CONTATOS
-    f.Cena(fonte='@duelo',duracao=9,golpes_duelo=golpes).arquivo()
+    f.Cena(fonte='@duelo',duracao=9,elenco=('hana','vesper'),golpes_duelo=golpes).arquivo()
     if not 1<=fps<=60:raise ValueError('Escolha de 1 a 60 fps.')
     cfg=f.DirecaoAcao(hitstop=hitstop)
     dados=[]
@@ -219,6 +219,10 @@ class Movimento:
             self.pisos.append(piso)
             self.cortes.append(cortes)
         if not any(self.escala) and not (c.direcao_acao and c.direcao_acao.passe=='esqueleto'):raise ValueError('Sem pescoço e quadril rastreáveis. Confira os dados de captura.')
+        from elenco2d import carregar
+        self.artes=carregar(c)
+        if self.artes and not all(self.escala):
+            raise ValueError('ELENCO_POSE: falta movimento rastreável de um personagem.')
         self.frames=frames
         self.arena=Arena(w,h,c.semente,f.recurso(c.fundo_duelo,f.FOTOS) if c.fundo_duelo else None)
 
@@ -245,7 +249,7 @@ class Movimento:
             return foto.compor(esqueleto(pts,w,h),None,config,0,0,g,False)
         img=foto.criar_fundo(self.arena,t,((w*.5*(1-z)-dx)/(.68*h*z),h*.68*z,h*.89*z+dy,g,inclinacao),0,config)
         for i,ator in enumerate(pts):
-            nome=self.c.elenco[i]
+            nome=('hana','vesper')[i] if self.c.elenco is None else self.c.elenco[i]
             if not self.escala[i] or passe not in ('final','atores','mascara',nome):continue
             espelho=i==1
             if espelho:
@@ -265,6 +269,9 @@ class Movimento:
                 cinetica.sombra(d,p,base+.051*p['s'])
             desenho=corpo_acao if nome=='hana' else vesper
             vento=.23+.59*min(1.,hypot(*atraso[2:4]))
-            desenho.desenhar(img,p,t,vento,sat(self.c.intensidade*.6))
+            if self.artes:
+                self.artes[i].desenhar(img,p,t,passe)
+            else:
+                desenho.desenhar(img,p,t,vento,sat(self.c.intensidade*.6))
             if espelho:img=img.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
         return foto.compor(np.asarray(img),np.zeros((h,w,3),np.uint8),config,0.,0.,g,False)
