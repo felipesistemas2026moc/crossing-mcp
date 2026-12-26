@@ -164,7 +164,9 @@ def _render(op,data,progress,cancel):
     ss=op['amostras']
     visible=np.zeros(len(models),dtype=int)
     with tempfile.TemporaryDirectory(prefix='crossing-3d-') as folder, ExitStack() as stack:
-        output=Path(folder)/'filme.mp4'
+        # The Windows runner may return a short name for its own TEMP prefix.
+        # Canonicalize only this newly created folder, never an input supplied by a client.
+        output=Path(folder).resolve(strict=True)/'filme.mp4'
         proc=bloqueio._encoder('cor',output,w,h,rate,stack)
         for n in range(end):
             if cancel():raise InterruptedError()

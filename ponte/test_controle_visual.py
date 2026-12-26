@@ -175,6 +175,20 @@ class Atores(Isolado):
             with self.assertRaisesRegex(ValueError,'resolução'):
                 c.finalizar(self.raiz/'outra.mp4',[])
 
+    def test_temporario_com_alias(self):
+        from contextlib import contextmanager
+        criar=tempfile.TemporaryDirectory
+        @contextmanager
+        def alias(*args,**kwargs):
+            with criar(*args,**kwargs) as d:
+                atalho=Path(d)/'alias'
+                atalho.mkdir()
+                yield str(atalho/'..')
+        with patch.object(palco.tempfile,'TemporaryDirectory',alias):
+            r=palco.executar('filmagem3d',self.config(4),lambda *a:None,lambda:False)
+        self.assertFalse(r['controle_visual']['erros'])
+        self.assertTrue(filme.recurso(r['fonte']).is_file())
+
     def test_publicacao_somente_apos_exame(self):
         with patch.object(controle,'video',return_value=dict(erros=['MP4 ilegível'],alertas=[],metricas={})), \
                 patch.object(midia,'publicar') as publicar:
