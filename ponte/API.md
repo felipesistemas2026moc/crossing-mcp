@@ -1,10 +1,10 @@
-# Travessia para clientes de IA por HTTP
+# Crossing para clientes de IA por HTTP
 
-O servidor Linux executa as ferramentas e mantém a biblioteca. Use esta ponte quando seu cliente puder chamar funções ou importar OpenAPI. O modelo sugere uma operação, o cliente envia os argumentos ao Travessia e devolve o resultado ao modelo. A escolha do provedor, a autorização de cada ação e o envio de dados ao modelo ficam no cliente.
+O servidor Linux executa as ferramentas e mantém a biblioteca. Use esta ponte quando seu cliente puder chamar funções ou importar OpenAPI. O modelo sugere uma operação, o cliente envia os argumentos ao Crossing e devolve o resultado ao modelo. A escolha do provedor, a autorização de cada ação e o envio de dados ao modelo ficam no cliente.
 
 ## Direção editorial com IA no Linux
 
-O Travessia também pode consultar um modelo instalado no próprio servidor, mesmo que seu cliente só faça chamadas HTTP. Para começar com uma ideia, consulte `modelos_ia` e depois use `produzir_ideia`. Para pedir uma opinião sobre um filme, use `consultar_ia`. Os mesmos nomes aparecem nos clientes MCP.
+O Crossing também pode consultar um modelo instalado no próprio servidor, mesmo que seu cliente só faça chamadas HTTP. Para começar com uma ideia, consulte `modelos_ia` e depois use `produzir_ideia`. Para pedir uma opinião sobre um filme, use `consultar_ia`. Os mesmos nomes aparecem nos clientes MCP.
 
 | Função | Quando usar |
 | --- | --- |
@@ -22,13 +22,13 @@ Para pedir só um roteiro, envie o corpo abaixo a `POST /v1/tools/consultar_ia`.
 }
 ```
 
-Para avaliação visual, inclua o campo `projeto` com o identificador real de uma revisão da biblioteca. O Travessia prepara uma folha de contato JPEG e a envia ao modelo escolhido junto com seu pedido. O modelo pode comentar os quadros visíveis. Para verificar duração, movimento, áudio ou sincronismo, use também `revisar` com o MP4 exportado.
+Para avaliação visual, inclua o campo `projeto` com o identificador real de uma revisão da biblioteca. O Crossing prepara uma folha de contato JPEG e a envia ao modelo escolhido junto com seu pedido. O modelo pode comentar os quadros visíveis. Para verificar duração, movimento, áudio ou sincronismo, use também `revisar` com o MP4 exportado.
 
 O resultado editorial validado inclui `modelo`, `visual`, `roteiro`, `genero`, `notas` e `sugestoes`. Cada sugestão reúne o número da cena, a partir de 1, e o texto em `sugestao`. As respostas continuam sujeitas a erros de interpretação. Revise o texto antes de aproveitá-lo em `planejar` ou `produzir`. A consulta recusa respostas com chamadas de ferramentas e não executa comandos do modelo.
 
 ### Selecionar modelos
 
-Use os identificadores anunciados por `modelos_ia`. O modo `automatico` considera a memória e as medições disponíveis para escolher entre os modelos integrados. Na seleção manual, `local:roteiro` atende a pedidos de texto e `local:visao` pode examinar a folha de contato. O processo de inferência é temporário e usa uma credencial própria. O cliente precisa somente da credencial da API do Travessia.
+Use os identificadores anunciados por `modelos_ia`. O modo `automatico` considera a memória e as medições disponíveis para escolher entre os modelos integrados. Na seleção manual, `local:roteiro` atende a pedidos de texto e `local:visao` pode examinar a folha de contato. O processo de inferência é temporário e usa uma credencial própria. O cliente precisa somente da credencial da API do Crossing.
 
 Para usar outros modelos locais, configure o ambiente **no Linux**, antes de iniciar a ponte. Os conectores consultam o inventário em `127.0.0.1` e exigem o nome exato de um modelo já disponível. Para Ollama, use `ollama:` seguido do identificador completo da tag. Para servidor compatível com Chat Completions, use `chat:` seguido do ID em `/v1/models`. Alterar o ambiente do PC que abriu o túnel não altera o servidor.
 
@@ -45,7 +45,7 @@ Os conectores não baixam modelos e não seguem redirecionamentos nem proxies HT
 
 ## No próprio Linux
 
-Em um terminal interativo da conta que mantém o Travessia, execute o comando abaixo a partir da pasta pessoal. A sessão usa o ambiente Python instalado no servidor.
+Em um terminal interativo da conta que mantém o Crossing, execute o comando abaixo a partir da pasta pessoal. A sessão usa o ambiente Python instalado no servidor.
 
 ```sh
 sh travessia/ponte/iniciar.sh api-terminal
@@ -88,14 +88,14 @@ Para um cliente MCP no próprio Linux, use `sh` com o caminho absoluto de `trave
 ## Atalho opcional no Windows
 
 1. Use a máquina com Python e o perfil SSH `travessia-host` já configurado, com a identidade do servidor conferida e autenticação por chave funcionando.
-2. Abra **Abrir API Travessia.cmd**. O atalho estabelece um túnel SSH e consulta a biblioteca. Deixe o terminal aberto.
+2. Abra **Open Crossing API.cmd**. O atalho estabelece um túnel SSH e consulta a biblioteca. Deixe o terminal aberto.
 3. Configure o endereço `http://127.0.0.1:17640` e o tipo de autenticação **Bearer**. Se o cliente tiver um campo de token, copie somente o valor depois de `Bearer`. Em um campo de cabeçalho completo, use a linha `Authorization` mostrada no terminal. Desative a persistência da credencial no cliente.
 4. Para clientes OpenAPI, importe `http://127.0.0.1:17640/openapi.json` com a mesma autenticação. O cliente precisa conseguir autenticar também o carregamento do esquema.
 5. Pressione Enter para encerrar. Uma nova sessão cria outra chave. Acompanhe trabalhos já enviados pela ferramenta `recentes` ao reconectar.
 
 Guarde o token apenas na sessão do cliente local. Qualquer pessoa que tenha a chave e acesso ao endereço poderá usar as ferramentas do seu acervo, inclusive criar vídeos e cancelar tarefas. Evite compartilhar capturas do terminal ou enviar o cabeçalho ao modelo. Confira os argumentos antes de autorizar ações custosas e trate o conteúdo das mídias como dados.
 
-O endereço só aceita conexões locais. Uma IA executada exclusivamente em uma nuvem externa precisará de um aplicativo intermediário no próprio Linux ou em uma máquina conectada ao túnel. A ponte fornece funções de vídeo. O chat e a inferência do modelo continuam no cliente escolhido. O Travessia não solicita chaves de provedores de IA.
+O endereço só aceita conexões locais. Uma IA executada exclusivamente em uma nuvem externa precisará de um aplicativo intermediário no próprio Linux ou em uma máquina conectada ao túnel. A ponte fornece funções de vídeo. O chat e a inferência do modelo continuam no cliente escolhido. O Crossing não solicita chaves de provedores de IA.
 
 ## Catálogos e chamadas
 
@@ -123,7 +123,7 @@ from getpass import getpass
 from http.client import HTTPConnection
 import json
 
-token = getpass("Token temporário do Travessia: ")
+token = getpass("Token temporário do Crossing: ")
 
 def consultar(metodo, caminho, dados=None):
     con = HTTPConnection("127.0.0.1", 17640, timeout=35)
@@ -148,7 +148,7 @@ print(consultar("POST", "/v1/tools/recentes", {})["resultado"])
 
 ### Fluxo de produção
 
-1. Consulte `recursos` para descobrir mídias e capacidades. Use a Central do Travessia para adicionar arquivos à biblioteca.
+1. Consulte `recursos` para descobrir mídias e capacidades. Use a Central do Crossing para adicionar arquivos à biblioteca.
 2. Chame `criar_filme` com o plano abaixo ou use `exemplo` com `{}`. Guarde o campo `projeto` devolvido.
 
 ```json
@@ -177,8 +177,8 @@ O corpo aceita até 512 KiB de JSON UTF-8 em 12 segundos com `Content-Type: appl
 | 422 | Confira os campos, as mídias e os recursos do servidor |
 | 429 | Aguarde uma das chamadas terminar |
 
-Na pasta do Travessia, execute `python -I -B ponte/abrir_api.py --testar` para conferir o túnel, a recusa de acesso sem chave, o catálogo, OpenAPI e a leitura da biblioteca. Esse modo encerra a sessão sem exibir a chave. Feche a sessão anterior antes de testar. Se a conexão falhar, confira a disponibilidade do servidor, o perfil SSH e se a porta 17640 está livre nas duas pontas.
+Na pasta do Crossing, execute `python -I -B ponte/abrir_api.py --testar` para conferir o túnel, a recusa de acesso sem chave, o catálogo, OpenAPI e a leitura da biblioteca. Esse modo encerra a sessão sem exibir a chave. Feche a sessão anterior antes de testar. Se a conexão falhar, confira a disponibilidade do servidor, o perfil SSH e se a porta 17640 está livre nas duas pontas.
 
 Para desenvolvedores, `python -I -B ponte/test_api.py` executa testes de integração em uma porta temporária de loopback com as dependências locais da ponte. Usa uma biblioteca descartável e dispensa SSH.
 
-Execute `python -I -B ponte/test_cliente_ia.py` para verificar os dois conectores com servidores locais simulados. O teste também valida os argumentos da criação de filme nos quatro formatos de catálogo e chama a função do Travessia em uma biblioteca temporária. A avaliação da qualidade de um modelo instalado exige uma consulta real.
+Execute `python -I -B ponte/test_cliente_ia.py` para verificar os dois conectores com servidores locais simulados. O teste também valida os argumentos da criação de filme nos quatro formatos de catálogo e chama a função do Crossing em uma biblioteca temporária. A avaliação da qualidade de um modelo instalado exige uma consulta real.

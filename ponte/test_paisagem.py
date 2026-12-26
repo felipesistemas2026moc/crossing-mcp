@@ -26,11 +26,43 @@ class Paisagem(unittest.TestCase):
     def test_percurso(self):
         c = cena()
         inicio = p.camera(c,0,640,360)
+        meio = p.camera(c,3,640,360)
         fim = p.camera(c,6,640,360)
-        self.assertGreater(fim[2],inicio[2]+30)
+        self.assertGreater(fim[2],inicio[2]+110)
+        self.assertLess(meio[1],4)
+        self.assertGreater(inicio[1]-meio[1],10)
+        self.assertGreater(fim[1]-meio[1],7)
+        self.assertGreater(inicio[4]-meio[4],.25)
         self.assertLess(fim[1],inicio[1])
         self.assertEqual(p.camera(cena(movimento='afastar'),6,640,360),inicio)
         self.assertNotEqual(p.camera(cena(movimento='lateral'),0,640,360),inicio)
+
+    def test_canal_navegavel(self):
+        m = p.mundo(42,'natural')
+        for movimento in ('manual','orbita'):
+            c = cena(movimento=movimento,intensidade=2.)
+            for t in np.linspace(0.,6.,81):
+                x,y,z,*_ = p.camera(c,t,640,360)
+                i = np.searchsorted(m.z,z)
+                j = round((x/(m.z[i]+p.ORIGEM)/p.LADO+1)*(p.LARGURA-1)/2)
+                self.assertLess(m.altura[i,j],0.)
+                self.assertGreater(y,2.9)
+
+    def test_agua_e_aves_com_camera_fixa(self):
+        c = cena(intensidade=0,camera=(.5,.5,.5,.5,1.,1.,0.,0.))
+        self.assertEqual(p.camera(c,0,640,360),p.camera(c,2,640,360))
+        a,b = [p.quadro(c,t,640,360) for t in (0.,2.)]
+        self.assertGreater(np.abs(a[230:].astype(float)-b[230:]).mean(),.2)
+        def bandos(t,d):
+            tela = np.zeros((360,640,3),np.uint8)
+            fundo = np.full((360,640),d,np.float32)
+            reflexo = tela.copy()
+            p._aves(tela,fundo,reflexo,fundo,0,3,40,480,0,180,180,320,t)
+            return tela,reflexo
+        direto,reflexo = bandos(2,160)
+        self.assertTrue(direto.any() and reflexo.any())
+        self.assertFalse(np.array_equal(direto,bandos(2.5,160)[0]))
+        self.assertFalse(bandos(2,15)[0].any())
 
     def test_espelho_e_oclusao(self):
         # A câmera está 2 m acima da água. À inclinação 0,1 a superfície
@@ -77,7 +109,8 @@ class Paisagem(unittest.TestCase):
 
     def test_emendas(self):
         c = cena()
-        a = p.quadro(c,1.,640,360)
+        # O giro da câmera acontece uma só vez, após a junção das faixas.
+        a = p._faixas(c,1.,640,360)
         m = p.mundo(42,'natural')
         b = p._regiao(m,c,1.,640,360,195,445)
         diferenca = np.abs(a[:,225:415].astype(float)-b[:,30:-30])

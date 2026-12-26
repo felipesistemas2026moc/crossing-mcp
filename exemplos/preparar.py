@@ -9,7 +9,7 @@ def gerar(destino):
     destino.mkdir(parents=True,exist_ok=False)
     fotos=destino/'assets'/'imagens'
     fotos.mkdir(parents=True)
-    config=dict(nome='Travessia • Horizontes',imagens=[],cenas=[],saida=dict(largura=1280,altura=720,fps=24))
+    config=dict(nome='Crossing • Horizontes',imagens=[],cenas=[],saida=dict(largura=1280,altura=720,fps=24))
     for i,(n,fonte,mov) in enumerate([
             ('viagem','@voo','aproximar'),('oceano','@mundo','orbita'),
             ('aneis','@aneis','afastar'),('aurora','@mundo','lateral'),

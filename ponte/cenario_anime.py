@@ -2,8 +2,9 @@
 import math
 import random
 
+import cv2
 import numpy as np
-from PIL import Image, ImageChops, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter
 
 
 def _cor(a, b, f):
@@ -66,11 +67,11 @@ class Cenario:
         k = min(2.1,2000/max(w,h),max(1.,min(1480/max(w,h),980/min(w,h))))
         self.W,self.H = max(80,round(w*k)),max(80,round(h*k))
         self.w,self.h = w,h = min(int(w),self.W),min(int(h),self.H)
-        self.mx,self.my = math.ceil(self.W*.073),math.ceil(self.H*.043)
+        self.mx,self.my = math.ceil(self.W*.110),math.ceil(self.H*.065)
         self.larg,self.alt = self.W+2*self.mx,self.H+2*self.my
         self.u = min(self.H,1.13*self.W)
         self.s = self.u/800
-        self.tela = (w+2*math.ceil(.073*w),h+2*math.ceil(.043*h))
+        self.tela = (w+2*math.ceil(.110*w),h+2*math.ceil(.065*h))
         self.sol = (self.X(.707),self.Y(.313 if self._noite else .16 if self._campo else .448))
         self.faiscas = []
         self.planos = []
@@ -88,8 +89,13 @@ class Cenario:
         raio = max(2,round(.148*min(self.h,self.w*1.13)))
         yy,xx = np.ogrid[-raio:raio+1,-raio:raio+1]
         self.halo = Image.fromarray(np.round(224*np.clip(1.-np.hypot(xx,yy)/raio,0,1)**2).astype(np.uint8))
-        self.motas = [(self.r.random(),self.r.random(),self.r.uniform(.4,1.35),
-                       self.r.random()*math.tau,self.r.uniform(.5,1.5)) for _ in range(31)]
+        r = random.Random(self.seed+174)
+        self.motas = [(r.random(),r.random(),r.uniform(.42,1.3),
+                       r.random()*math.tau,r.uniform(.6,1.4)) for _ in range(61)]
+        self.escala = min(self.h,self.w*1.13)/800
+        self.brilhos = {}
+        if not self._campo:
+            self._trem()
 
     def X(self,v):
         return self.mx+v*self.W
@@ -107,11 +113,10 @@ class Cenario:
         caixa = img.getbbox()
         if caixa:
             x,y,_,_ = caixa
-            plano = img.crop(caixa).convert('RGBa')
-            # Interpolação subpixel do vento sobre alfa pré-multiplicado, sem franjas escuras.
-            vizinho = ImageChops.offset(plano,1,0) if vento else None
+            plano = np.asarray(img.crop(caixa).convert('RGBa'))
+            # O deslocamento subpixel atua em alfa pré-multiplicado, sem franjas escuras.
             self.planos.append((plano,x-(self.tela[0]-self.w)//2,
-                                y-(self.tela[1]-self.h)//2,distancia,vento,vizinho))
+                                y-(self.tela[1]-self.h)//2,distancia,vento))
 
     def _ceu(self):
         w,h = self.larg,self.alt
@@ -236,7 +241,7 @@ class Cenario:
         opacidade = (243 if frente else 161) if not self._noite else (176 if frente else 105)
         rgba = Image.fromarray(np.clip(cor,0,255).astype(np.uint8))
         rgba.putalpha(Image.fromarray((alpha*opacidade).astype(np.uint8)))
-        self._guardar(rgba,.16 if frente else .075,.020 if frente else .013)
+        self._guardar(rgba,.16 if frente else .075,.074 if frente else .047)
 
     def _ondular(self,base,amplitude,passo):
         x = np.arange(self.larg,dtype=np.float32)
@@ -506,8 +511,13 @@ class Cenario:
         for y in (base,base+33*s,base+95*s):
             p.caixa(0,y,self.larg,7*s,tinta)
             p.caixa(0,y,self.larg,1.4*s,brilho)
+        self._guardar(p.img,.79)
+        p = self._plano()
         self._cerejeira(p)
-        self._guardar(p.img,.96)
+        for a,b in ((0, self.alt//2),(self.alt//2, self.alt)):
+            parte = self._plano()
+            parte.img.paste(p.img.crop((0,a,self.larg,b)),(0,a))
+            self._guardar(parte.img,.985,-1.)
 
     def _cerejeira(self,p):
         """Ramos na lateral do mirante. Aberturas entre os cachos deixam o céu à vista."""
@@ -563,51 +573,235 @@ class Cenario:
                 p.linha([(x+lado*25*s,self.alt),(x,y)],tronco,4*s)
                 tufo(x,y,s*r.uniform(1.1,2.4),r.choice((0,0,3,6)))
 
+    def _trem(self):
+        """Viaduto e trem suburbano. Os vagões correm entre o bairro e o mirante."""
+        s = self.escala
+        w,h = max(64,round(173*s)),max(12,round(32*s))
+        img = Image.new('RGBA',(4*w*2,h*2))
+        p = _Pincel(img)
+        r = random.Random(self.seed+132)
+        base = (63,76,125) if self._noite else (218,154,132)
+        sombra = (13,23,50) if self._noite else (74,52,87)
+        luz = (255,243,163) if self._noite else (255,218,143)
+        for i in range(4):
+            x = 2*w*i
+            p.caixa(x,h*.66,w*2,h,sombra)
+            p.d.rounded_rectangle((x,h*.23,x+2*w-3,1.79*h),radius=h*.32,fill=base,outline=sombra)
+            p.caixa(x+h*.2,h*.27,2*w-h*.54,h*.068,luz)
+            p.caixa(x+h*.11,h*1.33,2*w-h*.31,h*.2,(211,66,68))
+            for j in range(13):
+                a = x+w*(.052+j*.147)
+                porta = j in (1,6,11)
+                if porta:
+                    p.caixa(a-1,.43*h,w*.117,1.26*h,sombra)
+                p.caixa(a,h*.56,w*.103,.555*h,sombra)
+                p.caixa(a+1,h*.58,w*.092,.47*h,_cor(base,luz,r.uniform(.48,1.)))
+                if porta:
+                    p.caixa(a+w*.043,h*.5,1,1.15*h,sombra)
+                elif r.random()<.72:
+                    p.elipse(a+w*.048,h*.95,w*.025,h*.115,sombra)
+            for j in (.27,.96,1.43):
+                p.caixa(x+w*j,h*.1,w*.24,h*.155,sombra)
+        self.trem = img.resize((4*w,h),Image.Resampling.LANCZOS)
+        self.ponte = Image.new('RGBA',(self.tela[0],max(3,round(100*s))))
+        p = _Pincel(self.ponte)
+        p.caixa(0,0,self.tela[0],9*s,sombra)
+        p.caixa(0,0,self.tela[0],1.4*s,base)
+        for i in range(0,self.tela[0],max(12,round(123*s))):
+            p.pol([(i,8*s),(i+29*s,8*s),(i+22*s,17*s),(i+22*s,100*s),
+                   (i+8*s,100*s),(i+8*s,17*s)],sombra)
+
+    def _passagem(self,img,t,mx,my):
+        s = self.escala
+        x = round((self.w-self.tela[0])/2-mx*.615)
+        y = round(self.h*.816-my*.615)
+        img.paste(self.ponte,(x,y),self.ponte)
+        largura = self.trem.width
+        # A transição de um ciclo para o seguinte ocorre fora do enquadramento.
+        a = (t*.129+.325)%1
+        px = round((self.w*1.22+largura)*a-.11*self.w-largura-mx*.615)
+        img.paste(self.trem,(px,y-self.trem.height),self.trem)
+        self._luz(img,px+largura-2*s,y-10*s,24*s,(255,210,127),.94)
+        self._luz(img,px+3*s,y-10*s,15*s,(255,54,49),.78)
+
+    def _luz(self,img,x,y,r,cor,forca):
+        """Máscara radial reutilizada. Intensidade contínua, sem sortear nada por quadro."""
+        r = max(2,round(r))
+        x,y = round(x),round(y)
+        if x < -r or y < -r or x > img.width+r or y > img.height+r:
+            return
+        if r not in self.brilhos:
+            yy,xx = np.ogrid[-r:r+1,-r:r+1]
+            self.brilhos[r] = Image.fromarray(np.round(255*np.clip(1-np.hypot(xx,yy)/r,0,1)**3).astype('uint8'))
+        m = self.brilhos[r].point(lambda v:v*forca)
+        img.paste(cor,(x-r,y-r,x+r+1,y+r+1),m)
+
+    def _vento(self,plano,px,py,t,v):
+        # Campo suave em grade esparsa. Cada rajada viaja da esquerda para a direita,
+        # com deslocamento maior no alto das hastes e nas pontas dos ramos.
+        h,w = plano.shape[:2]
+        y,x = np.mgrid[0:h:17j,0:w:41j].astype(np.float32)
+        x = (px+x)/self.w
+        y = (py+y)/self.h
+        if v>0:
+            a = t*.72-x*7+y*4
+            dx = (.006*np.sin(a)+.004*np.sin(a*1.65-y*9))*self.w
+            dy = (.005*np.cos(a*.8)+.003*np.sin(t*.47+x*13+y*8))*self.h
+        else:
+            a = t*2.65-x*9+y*2
+            b = t*4.23-x*18+y*7
+            peso = np.clip(np.where(y>.5,(1.045-y)*5.3,(x+.115)*3.25),0,1)
+            dx = peso*(12*np.sin(a)+5*np.sin(b)+3.4*np.cos(t*1.76-x*23))*self.escala
+            dy = peso*(3.2*np.cos(a)+2*np.sin(b))*self.escala
+        mapa = cv2.resize(np.stack((dx,dy),axis=-1),(w,h),interpolation=cv2.INTER_CUBIC)
+        mapa[:,:,0] += np.arange(w,dtype=np.float32)
+        mapa[:,:,1] += np.arange(h,dtype=np.float32)[:,None]
+        return mapa
+
+    def _sobrepor(self,img,item,t,mx,my):
+        plano,px,py,d,v = item
+        x = px-mx*d+(self.w*v*math.sin(.29*t+.13) if v>0 else 0.)
+        y = py-my*d
+        i,j = round(x),round(y)
+        h,w = plano.shape[:2]
+        if v:
+            mapa = self._vento(plano,px,py,t,v)
+            mapa[:,:,0] += i-x
+            mapa[:,:,1] += j-y
+            a = cv2.remap(plano,mapa,None,cv2.INTER_LINEAR)
+        elif abs(i-x)+abs(j-y)>.025:
+            a = cv2.warpAffine(plano,np.float32([[1,0,x-i],[0,1,y-j]]),(w,h),flags=cv2.INTER_LINEAR)
+        else:
+            a = plano
+        parte = Image.frombuffer('RGBa',(w,h),a,'raw','RGBa',0,1)
+        img.paste(parte,(i,j),parte)
+
+    def _voo(self,img,t,mx,my):
+        """Andorinhas em formação e, à noite, uma chuva de meteoros esparsa."""
+        w,h,s = self.w,self.h,self.escala
+        p = ImageDraw.Draw(img,'RGBA')
+        if self._noite:
+            for i in range(3):
+                u = ((t*.255+.287*i+.061)%1)*4.35
+                if u>=1:
+                    continue
+                x = w*(.44+.25*i-.37*u)-mx*.068
+                y = h*(.012+.27*u+.048*(i%2))-my*.068
+                f = math.sin(math.pi*u)
+                for j in range(20):
+                    dx,dy = .0039*w,.00284*h
+                    p.line((x+j*dx,y-j*dy,x+(j+1)*dx,y-(j+1)*dy),
+                           fill=(189,217,255,round(225*f*(1-j/20)**1.7)),width=max(1,round(1.85*s)))
+                self._luz(img,x,y,13*s,(202,232,255),f)
+            return
+        for i in range(8):
+            a = i*2.685
+            d = (t*.087+.29)%1
+            x = w*(1.57*d-.28-.041*i+.026*math.cos(a))-mx*.24
+            y = h*(.313+.053*math.sin(a)+.053*math.cos(t*.58-a*.07)+.012*math.cos(t*1.76+i))-my*.24
+            tamanho = (6.6+2.18*math.sin(a))*s
+            batida = math.cos(a+t*(9.2+.23*i))
+            l = tamanho*(.81+.21*math.sin(a+t*1.34))
+            # Silhueta em duas asas, com intervalos de planeio.
+            ang = .29+(.44+.33*math.sin(.98*t+a))*batida
+            asa = tamanho*ang
+            tom = (37,61,93,191) if self._campo else (65,44,77,209)
+            p.polygon([(x-l,y-asa),(x-l*.56,y-asa*.51-1.7*s),(x,y-.64*s),
+                       (x+l*.48,y-asa*.77-1.06*s),(x+l,y-asa*1.26),
+                       (x+l*.35,y-asa*.33+.81*s),(x,y+1.16*s),(x-l*.4,y-asa*.28)],fill=tom)
+
+    @staticmethod
+    def _camera(t,x,y):
+        # A deriva é suave e limitada mesmo no extremo mecânico de cada eixo.
+        return (.089*max(-1.,min(1.,x))+.009*math.sin(t*.83),
+                .048*max(-1.,min(1.,y))+.005*math.sin(t*1.11))
+
+    def _particulas(self,img,t,mx,my,perto):
+        w,h = img.size
+        s = min(h,w*1.13)/800
+        p = ImageDraw.Draw(img,'RGBA')
+        for u,v,k,ang,drift in (self.motas[:14] if perto else self.motas[14:]):
+            passo = t*drift*(.167 if perto else .086)
+            ciclo = (u+passo)%1.64
+            fase = ang+t*(1.64+drift)-ciclo*4.6
+            cx = (ciclo-.32+.029*math.sin(fase))*w-mx*k
+            cy = (v*1.09-.076+.087*math.sin(ang+ciclo*4.1)+.026*math.sin(fase*1.59))*h-my*k
+            if not -.05*w<cx<1.05*w or not -.06*h<cy<1.06*h:
+                continue
+            a = (10.6 if perto else 4.3)*s*k
+            a = max(.85,a)
+            giro = ang+t*(2.21+drift*1.3)
+            if self._noite:
+                f = .52+.43*math.cos(giro)
+                self._luz(img,cx,cy,(24 if perto else 8)*s,(145,220,255),.75*f)
+                rad = max(.55,a*.22)
+                p.ellipse((cx-rad,cy-rad,cx+rad,cy+rad),fill=(212,248,255,round(226*f)))
+                continue
+            vx,vy = a*math.cos(fase),a*math.sin(fase)
+            largura = .11+.56*abs(math.sin(giro))
+            ux,uy = -vy*largura,vx*largura
+            alpha = round((.78+.22*math.cos(giro))*(192 if perto else 221))
+            if self._campo:
+                cor = (239,244,132) if ang<2.6 else (255,253,223)
+                base = (146,189,73) if ang<2.6 else (255,207,101)
+            else:
+                cor,base = (255,224,208),(249,121,152)
+            p.polygon([(cx-vx,cy-vy),(cx+ux,cy+uy),(cx+vx,cy+vy),
+                       (cx-ux*.7+vx*.39,cy-uy*.7+vy*.39),(cx-ux,cy-uy)],fill=base+(alpha,))
+            p.polygon([(cx-vx,cy-vy),(cx+ux,cy+uy),(cx+vx*.8,cy+vy*.8),
+                       (cx+vx*.14,cy+vy*.14)],fill=cor+(alpha,))
+
+    def primeiro_plano(self,img:Image.Image,t:float,x:float,y:float) -> None:
+        """Passe opcional sobre o RGB já com os atores, nas mesmas coordenadas da câmera."""
+        if img.mode!='RGB' or img.size!=self.saida:
+            raise ValueError('O primeiro plano requer um quadro RGB nas dimensões da cena.')
+        if not all(math.isfinite(v) for v in (t,x,y)):
+            raise ValueError('Tempo e câmera precisam ser finitos.')
+        u,v = self._camera(t,x,y)
+        self._particulas(img,t,u*img.width,v*img.height,True)
+        if not self._noite:
+            # Reflexos na lente acompanham o deslocamento relativo do disco solar.
+            for i,z in enumerate((.71,1.16,1.48,1.71)):
+                cx = (.707-.207*z-u*(.04+z*.4))*img.width
+                sy = .16 if self._campo else .448
+                cy = (sy+(.5-sy)*z-v*(.04+z*.4))*img.height
+                r = min(img.size)*(.079,.036,.022,.102)[i]
+                self._luz(img,cx,cy,r,(255,231,171) if i%2 else (167,247,242),
+                          .068+.054*math.sin(t*1.37+.23*i))
+
     def quadro(self,t:float,x:float,y:float) -> Image.Image:
         if not all(math.isfinite(v) for v in (t,x,y)):
             raise ValueError('Tempo e câmera precisam ser finitos.')
-        x = max(-1.,min(1.,x))
-        y = max(-1.,min(1.,y))
-        mx,my = self.w*.055*x, self.h*.031*y
+        u,v = self._camera(t,x,y)
+        mx,my = self.w*u,self.h*v
         x0 = (self.tela[0]-self.w)//2+round(mx*.04)
         y0 = (self.tela[1]-self.h)//2+round(my*.04)
         img = self.fundo.crop((x0,y0,x0+self.w,y0+self.h))
-        for plano,px,py,d,v,vizinho in self.planos:
-            dx = px-mx*d+self.w*v*math.sin(.086*t)
-            dy = py-my*d
-            if vizinho is not None:
-                plano = Image.blend(plano,vizinho,dx-math.floor(dx))
-                dx = math.floor(dx)
-            img.paste(plano,(round(dx),round(dy)),plano)
-        s = min(self.h,self.w*1.13)/800
-        brilho = .09+.039*math.sin(t*1.2)
+        for item in self.planos:
+            d = item[3]
+            if d==.19:
+                self._voo(img,t,mx,my)
+            if d==.79:
+                self._passagem(img,t,mx,my)
+            self._sobrepor(img,item,t,mx,my)
+        s = self.escala
+        brilho = .19+.079*math.sin(t*1.68)+.037*math.sin(t*2.53)
         halo = self.halo.point(lambda z:z*brilho)
         a = halo.width//2
         cx = round((self.sol[0]-self.mx)*self.w/self.W-mx*.04)-a
         cy = round((self.sol[1]-self.my)*self.h/self.H-my*.04)-a
         img.paste((196,222,255) if self._noite else (255,244,202),
                   (cx,cy,cx+halo.width,cy+halo.height),halo)
+        if not self._campo:
+            self._luz(img,self.w*.247-mx*.26,self.h*.224-my*.26,18*s,(255,81,44),
+                      .14+.78*max(0.,math.sin(3.4*t))**4)
+        self._particulas(img,t,mx,my,False)
         p = ImageDraw.Draw(img,'RGBA')
-        for u,v,k,ang,drift in self.motas:
-            cx = (((u+t*.014*drift+.016*math.sin(ang+t*1.2))%1)*1.18-.09)*self.w-mx*k
-            cy = ((v+t*k*.048)%1.18-.09)*self.h-my*k if not self._noite else self.h*(.52+v*.51-.028*math.cos(ang+t*.9))-my*k
-            if self._noite:
-                cx = (u+.008*math.sin(ang+t*.66))*self.w-mx*k
-            a = max(.7,2.7*s*k)
-            theta = ang+t*drift
-            if self._campo or self._noite:
-                cor = (255,254,176,round(117+99*math.cos(theta))) if self._noite else (255,255,215,174)
-                p.ellipse((cx-a,cy-a,cx+a,cy+a),fill=cor)
-            else:
-                vx,vy = a*math.cos(theta),a*math.sin(theta)
-                p.polygon([(cx-vx,cy-vy),(cx+vy*.55,cy-vx*.55),(cx+vx*1.5,cy+vy*1.5),
-                           (cx-vy*.55,cy+vx*.55)],fill=(255,208,190,180))
         for px,py,dist,fase in self.faiscas:
             cx,cy = px*self.w-mx*dist,py*self.h-my*dist
-            r = max(.65,s*(.8+.47*math.cos(fase+t*2)))
-            p.ellipse((cx-r,cy-r,cx+r,cy+r),fill=(224,243,255,round(88+60*math.sin(fase+t*2))))
+            r = max(.65,s*(1.2+.66*math.cos(fase+t*2)))
+            p.ellipse((cx-r,cy-r,cx+r,cy+r),fill=(224,243,255,round(109+85*math.sin(fase+t*2))))
         return img if img.size == self.saida else img.resize(self.saida,Image.Resampling.BICUBIC)
-
 
     def _pinheiro(self,p,x,y,t,c):
         r = self.r
@@ -755,4 +949,4 @@ class Cenario:
                     yy = cy+math.sin(phi+j*math.pi/3)*a*.76
                     p.elipse(xx,yy,a*.59,a*.54,cor)
                 p.elipse(cx,cy,a*.5,a*.45,(249,176,40))
-        self._guardar(p.img,.985)
+        self._guardar(p.img,.985,-1.)

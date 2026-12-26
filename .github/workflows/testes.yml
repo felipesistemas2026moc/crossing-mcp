@@ -26,7 +26,7 @@ jobs:
       - name: Instalação Windows
         if: runner.os == 'Windows'
         shell: cmd
-        run: call "Instalar Travessia.cmd" --perfil basico
+        run: call "Install Crossing.cmd" --perfil basico
       - name: Testes em processos isolados
         shell: pwsh
         run: |

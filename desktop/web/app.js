@@ -129,7 +129,7 @@ function status(state,label){$('#status').dataset.state=state;$('#status').textC
 function refreshStatus(){
  const changed=dirty();
  status(changed?'dirty':'saved',changed?'Alterações pendentes':'Salvo neste computador');
- document.title=`${changed?'• ':''}${cfg.nome||'Sem título'} · Travessia Studio`;
+ document.title=`${changed?'• ':''}${cfg.nome||'Sem título'} · Crossing Studio`;
  $('[data-do="undo"]').disabled=history.length===0;
  $('[data-do="redo"]').disabled=future.length===0;
 }
@@ -253,7 +253,7 @@ function renderLibrary(keep=false){
   const models={depth:'Profundidade',recorte:'Recorte de objetos',lama:'Reconstrução do fundo',clip:'Relação imagem e texto',whisper:'Transcrição da voz'};
   pane.innerHTML=`<div class="group">
     <div class="row">${icon('magic')}<h3>Montagem assistida</h3></div>
-    <p class="note">Escolha o que o Travessia pode alterar. Revise a montagem na sequência ou desfaça tudo com Ctrl+Z.</p>
+    <p class="note">Escolha o que o Crossing pode alterar. Revise a montagem na sequência ou desfaça tudo com Ctrl+Z.</p>
     ${check('auto.effects','Escolher efeitos',auto.effects)}
     ${check('auto.reorder','Reordenar imagens',auto.reorder)}
     ${check('auto.timing','Ajustar durações',auto.timing)}
@@ -690,14 +690,14 @@ function menuItem(act,key,title,line){
 function menu(){
  dialog('Projeto',
    menuItem('new','plus','Novo projeto','Começar com uma sequência vazia.')+
-   menuItem('open','folder','Abrir projeto ZIP','Importar um pacote do Travessia no Windows ou Android.')+
+   menuItem('open','folder','Abrir projeto ZIP','Importar um pacote do Crossing no Windows ou Android.')+
    menuItem('save','save','Salvar neste computador','Manter as alterações para a próxima abertura.')+
    menuItem('exportZip','download','Exportar projeto ZIP','Levar cenas, imagens e áudio para outro dispositivo.')+
    menuItem('demo','film','Abrir demonstração','Recarregar a montagem original de astronomia.')+
    menuItem('help','help','Ajuda e atalhos','Entender os controles e os recursos locais.'));
 }
 function help(){
- dialog('Travessia Studio',`
+ dialog('Crossing Studio',`
   <div class="group"><h3>Edite na sequência</h3>
     <p>Importe imagens para montar cenas. Arraste as cenas para reordenar ou use as setas sobre a sequência. Clique na régua para escolher o instante e arraste o controle abaixo do monitor para conferir os quadros.</p>
     <p>O monitor prioriza o tempo da narração. Durante a reprodução, efeitos complexos podem aparecer com menos quadros ou dar lugar ao recorte da imagem. Pause para calcular a prévia do instante escolhido.</p>
@@ -728,7 +728,7 @@ function exportDialog(){
     <div class="row"><strong class="ell">${esc(cfg.nome)}</strong><span class="spacer"></span><span class="chip">${clock(length,true)}</span></div>
     ${outputControls()}
     <div class="info" id="outputInfo"></div>
-    <p class="hint">A exportação é processada neste computador. Mantenha o Travessia aberto até o fim.</p>
+    <p class="hint">A exportação é processada neste computador. Mantenha o Crossing aberto até o fim.</p>
    </div>`,
   button('close','','Voltar','flat')+button('render','export','Iniciar exportação','primary'));
  updateSummary();
@@ -1302,7 +1302,7 @@ async function init(){
    env=await api('state');resetProject(env.config,true);
  }catch(e){
    status('error','Falha ao abrir');
-   dialog('Não foi possível abrir o projeto',`<p>${esc(e.message)}</p><p>Confira se o serviço do Travessia está ativo neste computador.</p>`,button('reload','reset','Tentar novamente','primary'));
+   dialog('Não foi possível abrir o projeto',`<p>${esc(e.message)}</p><p>Confira se o serviço do Crossing está ativo neste computador.</p>`,button('reload','reset','Tentar novamente','primary'));
  }finally{block(false);}
 }
 init();

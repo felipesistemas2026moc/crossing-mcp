@@ -1,6 +1,12 @@
-# Travessia MCP 0.1.0-beta.2
+# Crossing MCP 0.1.0-beta.3
 
-A segunda beta corrige a criação do cache no Windows quando o dono padrão dos arquivos é um grupo. Diretórios e arquivos novos recebem o identificador do usuário atual. As verificações de propriedade e de redirecionamento permanecem ativas. A mixagem limita o preenchimento ao número exato de amostras e impõe um teto de bytes no WAV temporário. As mídias, os formatos de projeto e a API são iguais aos da primeira beta.
+**Crossing MCP** is the new name of Travessia MCP. This release licenses the original code under GPL-3.0-or-later. The [English field guide](https://github.com/felipesistemas2026moc/crossing-mcp/blob/v0.1.0-beta.3/GUIDE.en.md) covers setup, a 3D shot, character animation, API access and English subtitles for six Portuguese demos. Existing media paths and MCP tool names remain compatible.
+
+[Watch Hana • Prism in Full HD at 60 fps](https://github.com/felipesistemas2026moc/crossing-mcp/releases/download/v0.1.0-beta.3/acao.mp4). The new `@acao` scene animates a full-body sprint and jump with adjustable timing. Hana now anticipates gestures and shifts her gaze as the camera moves. The 3D lake features a banked flight, birds and animated reflections. The new `desfocar` and `panorama` transitions connect shots. The eight MP4s use externally supplied sound.
+
+A terceira beta traz o nome Crossing MCP, a licença GPL-3.0 ou posterior para o código original e material em inglês. A biblioteca, os identificadores dos projetos e as variáveis de ambiente continuam compatíveis. As vozes, fontes e modelos mantêm as próprias licenças. A personagem Hana ganhou gestos articulados, olhar e cenário em movimento. O voo 3D passa entre ilhas e aves. A montagem incorpora panorâmica e mudança de foco. As novas demonstrações usam voz e efeitos do cliente. Para exigir voz externa, defina `TRAVESSIA_VOZ=cliente`.
+
+A segunda beta corrigiu a criação do cache no Windows quando o dono padrão dos arquivos é um grupo. Diretórios e arquivos novos recebem o identificador do usuário atual. As verificações de propriedade e de redirecionamento permanecem ativas. A mixagem limita o preenchimento ao número exato de amostras e impõe um teto de bytes no WAV temporário. As mídias, os formatos de projeto e a API são iguais aos da primeira beta.
 
 A primeira beta foi a 0.1.0-beta.1. Os números anteriores identificavam etapas internas de desenvolvimento e versões do Studio. Esta linha segue [versionamento semântico](https://semver.org/lang/pt-BR/). O contrato pode mudar durante a beta.
 
@@ -10,6 +16,6 @@ A primeira beta foi a 0.1.0-beta.1. Os números anteriores identificavam etapas 
 - Continuidade, efeitos sonoros, duração em quadros, revisão de movimento, estilos e notas privadas.
 - Capítulos com reaproveitamento e retomada de tarefas locais interrompidas.
 
-O pacote de código inclui receitas e sete vídeos em HD. [Guia e instalação](https://github.com/felipesistemas2026moc/travessia-mcp/tree/v0.1.0-beta.2) · [Avaliar a versão](https://github.com/felipesistemas2026moc/travessia-mcp/issues/new?template=feedback.md)
+O pacote de código inclui receitas e oito vídeos em HD e Full HD. [Guia e instalação](https://github.com/felipesistemas2026moc/crossing-mcp/tree/v0.1.0-beta.3) · [Avaliar a versão](https://github.com/felipesistemas2026moc/crossing-mcp/issues/new?template=feedback.md)
 
 **Limites conhecidos.** A verificação de referências é uma triagem. As vozes, o sincronismo e as sugestões visuais precisam de revisão. A animação usa personagens e desenhos dirigidos em camadas. O modo Wan depende de GPU e não foi validado na máquina usada para as demonstrações. A duração longa foi verificada no planejamento e em junções curtas. Os pesos de IA não estão no pacote.

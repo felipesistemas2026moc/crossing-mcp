@@ -300,6 +300,8 @@ def _copiar_wav(arq,destino):
 
 
 def narrar(texto,ritmo,voz,interpretacao='natural',pronuncias=None):
+    from filme import exigir_sintese
+    exigir_sintese()
     if not texto.strip() or not -5<=ritmo<=5 or len(texto)>12000:
         raise ValueError('Texto vazio, muito longo ou ritmo fora do intervalo de -5 a 5.')
     inicial,trechos=fala.planejar(texto,ritmo,voz,interpretacao,pronuncias)

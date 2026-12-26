@@ -59,6 +59,18 @@ def _ruido(rng):
     return amostrar
 
 
+def _canal(z):
+    return 4 + .042*z + 6*np.sin(.046*z-.8)
+
+
+# Profundidade, afastamento lateral do canal, raios e cota acima da água.
+# As pontas alternam de lado para que o voo revele sucessivos planos de relevo.
+ILHAS = ((32, 12, 7.4, 10, 3.8), (55, -13, 8, 11, 4.2),
+         (78, 14, 8.8, 11, 2.9), (103, -12, 6.6, 9, 2.1),
+         (130, 14, 9, 13, 3.4), (162, -16, 9, 15, 4.6),
+         (193, 21, 13, 12, 3.7))
+
+
 def _altura(rng, x, z):
     """Fundo alpino, vales de erosão e duas margens assimétricas."""
     ruido = _ruido(rng)
@@ -76,6 +88,14 @@ def _altura(rng, x, z):
     colina += (.95*medio+.26*fino+.15*ruido(x,z,.55))*_suave((margem+2)/10)
     colina *= 1-.78*_suave((z-215)/390)
     colina += 12*_suave((z-260)/270)
+    for pos,lado,rx,rz,alto in ILHAS:
+        a,b = np.searchsorted(z[:,0], (pos-rz*2,pos+rz*2))
+        fatia = slice(a,b)
+        u = (x[fatia]-float(_canal(pos))-lado+.64*medio[fatia])/rx
+        v = (z[fatia]-pos+.4*fino[fatia])/rz
+        relevo = alto*(1-u*u-v*v+.27*u*v) + .48*fino[fatia] + .39*medio[fatia]
+        relevo += .17*ruido(x[fatia],z[fatia],.36)
+        np.maximum(colina[fatia],relevo,out=colina[fatia])
 
     # Ruído de cristas deformado no domínio horizontal. Cada pico tem posição
     # e talude próprios. A erosão de baixa frequência mantém os maciços unidos.
@@ -98,7 +118,10 @@ def _altura(rng, x, z):
     rocha += detalhe+6*forma
     # Passagem de luz sobre o colo da montanha e transição para o sopé.
     rocha = np.minimum(rocha,z*(.077+.94*np.abs(x/(z+1)-SOL_X))+.12*detalhe)
-    return np.maximum(colina,rocha), detalhe
+    solo = np.maximum(colina,rocha)
+    # Mantém livre um corredor de voo para todas as sementes, inclusive em órbita.
+    canal = np.abs(x-_canal(z)) - 5 + .4*fino + 80*_suave((z-190)/55)
+    return np.minimum(solo,canal), detalhe
 
 
 def _sombra(alt, z):
@@ -187,6 +210,7 @@ class Mundo:
     ceu: np.ndarray
     vento: np.ndarray
     arvores: np.ndarray
+    luz_lago: np.ndarray
 
 
 @lru_cache(maxsize=2)
@@ -203,40 +227,56 @@ def mundo(semente,luz):
     linha,col = np.where((altura > .38)&(altura < 48)&(cima > .72)&(z < 430))
     indices = rng.choice(len(linha),min(5500,len(linha)),replace=False)
     a,b = linha[indices],col[indices]
-    arvores = np.column_stack([x[a,b],z[a,0],altura[a,b],rng.uniform(2.3,6.9,len(a)),
+    # Pinheiros maduros sobre as cristas e arbustos novos mais perto da água.
+    altos = rng.uniform(2.3,6.9,len(a))
+    altos *= 1+.67*_suave((altura[a,b]-.4)/2.8)*_suave((160-z[a,0])/130)
+    arvores = np.column_stack([x[a,b],z[a,0],altura[a,b],altos,
                               sombra[a,b],rng.random(len(a))]).astype(np.float32)
     contato = np.zeros_like(altura,np.uint8)
+    obstaculos = np.maximum(altura,0)
     for row,coluna,arv in zip(a,b,arvores):
         dx = 2*LADO*(arv[1]+ORIGEM)/(LARGURA-1)
         raio = max(1,round(.13*arv[3]/dx))
         ponto = (int(coluna),int(row))
+        # Envoltória das copas para testar a direção solar na superfície do
+        # lago. Cada ponto projeta uma sombra, mesmo fora do enquadramento.
+        r = max(1,int(.64*raio))
+        copa = obstaculos[row,max(0,coluna-r):coluna+r+1]
+        np.maximum(copa,arv[2]+.84*arv[3],out=copa)
         if arv[4] > .08:
             cv.line(contato,ponto,(int(coluna)-raio,int(row)-raio*6),
                     int(30+arv[4]*48),raio,cv.LINE_AA)
         cv.ellipse(contato,ponto,(raio,max(1,raio//2)),0,0,360,74,-1,cv.LINE_AA)
     contato = cv.GaussianBlur(contato,(0,0),1.26)
     cores = cv.multiply(cores,cv.cvtColor(255-contato,cv.COLOR_GRAY2RGB),scale=1/255.)
-    del Z, x, detalhe, sombra, cima
+    del Z, x, detalhe, sombra, cima, contato
+    luz_lago = cv.GaussianBlur(_byte(255*_sombra(obstaculos,z)),(0,0),1.65)
+    del obstaculos
     vento = rng.standard_normal((512,512),dtype=np.float32)
     vento = cv.GaussianBlur(vento,(0,0),.84)
-    return Mundo(z[:,0],altura,cores,_firmamento(rng,clima),vento,arvores)
+    return Mundo(z[:,0],altura,cores,_firmamento(rng,clima),vento,arvores,luz_lago)
+
+
+def _tempo(c,t):
+    k = min(1.,max(0., t/c.duracao))
+    u = .82*k + .18*k*k*(3-2*k)
+    return 1-u if c.movimento == 'afastar' else u
 
 
 def camera(c, t, w, h):
-    k = min(1.,max(0., t/c.duracao))
-    u = .72*k + .28*k*k*(3-2*k)
-    if c.movimento == 'afastar':
-        u = 1-u
+    """Voo em S. A câmera antecipa a próxima curva e raspa a água na saída."""
+    u = _tempo(c,t)
     x0,y0,x1,y1,z0,z1,_,_ = c.camera
-    avanco = 44*u*min(1.4,c.intensidade)
-    x = -4+6*math.sin(u*math.pi*.8)*c.intensidade
-    if c.movimento in ('lateral','orbita'):
-        x += 10*(u-.5)
-        avanco *= .49
-    olho = 14.5-5*u*min(1.,c.intensidade)
-    f = max(.79*w,.79*h)*(1+.21*(1-(z0+(z1-z0)*u)))
-    yaw = .047+.032*math.sin(1.6*u)+.11*(x0+(x1-x0)*u-.5)
-    linha = h*(.53-.025*u+.12*(y0+(y1-y0)*u-.5))
+    forca = min(1.,c.intensidade)
+    avanco = u*(125*forca+41*max(0.,c.intensidade-1))
+    lado = c.movimento in ('lateral','orbita')
+    curva = .046*avanco-.15
+    x = float(_canal(avanco)) + (2.2*math.cos(curva)*forca if lado else 0.)
+    mergulho = math.sin(math.pi*u)**2*forca
+    olho = 16.2 - 10.95*mergulho - 4.1*u*forca
+    f = .753*max(w,h)*(1+.24*(1-(z0+(z1-z0)*u))+.036*mergulho)
+    yaw = .044+(.224 if lado else .161)*math.cos(curva)+.15*(x0+(x1-x0)*u-.5)
+    linha = h*(.413+.129*mergulho+.056*u*forca+.13*(y0+(y1-y0)*u-.5))
     return x, olho, avanco, f, yaw, linha
 
 
@@ -291,11 +331,14 @@ def _projetar(alt, dist, base, f, olho, angulos):
 def _ondas(m,x,z,d,t):
     def vento(u,v):
         return cv.remap(m.vento,u,v,cv.INTER_LINEAR,borderMode=cv.BORDER_WRAP)
-    misto = vento(1.8*x+.38*z+t*.9,z*12.8+t*2.2)
+    # Ondas de gravidade mais longas e duas frentes de marolas em sentidos
+    # diferentes. As frequências menores que um pixel somem com a distância.
+    fundo = vento(.38*x+.22*z+t*.55,z*2.9-t*1.48)
+    misto = vento(1.8*x+.38*z+t*.9,z*11.8+t*2.2+.9*fundo)
     onda = vento(5.7*x-t*1.7,26*z+t*3.6)
-    mascara = _sat(145/np.maximum(d,1))
-    onda *= _sat(75/np.maximum(d,1))
-    return (misto+.63*onda)*mascara, onda*mascara
+    mascara = _sat(128/np.maximum(d,1))
+    onda *= _sat(39/np.maximum(d,1))
+    return (.62*fundo+misto+.54*onda)*mascara, (onda+.58*misto)*mascara
 
 
 @lru_cache(maxsize=1)
@@ -318,7 +361,26 @@ def _coniferas():
     return np.float32(tipos)
 
 
-def _bosque(m,saida,prof,espelho,dr,ox,oy,oz,f,yaw,linha,inicio,agua,d_lago,centro):
+def _folhagem(m,img,visivel,dist,ox,oy,f,yaw,linha,centro,reflexo):
+    """Sombra das agulhas em coordenadas métricas das copas próximas."""
+    py,px = np.nonzero(visivel & (dist<76))
+    for a in range(0,len(py),30000):
+        pos = py[a:a+30000],px[a:a+30000]
+        d = dist[pos]
+        x = ox+((pos[1].astype(np.float32)-centro)/f+yaw)*d
+        y = oy+(linha-pos[0].astype(np.float32))*d/f
+        if reflexo:
+            y = -y
+        u = (x*6.5+.85*d)[:,None]
+        v = (y*12-x*2.2)[:,None]
+        folhas = cv.remap(m.vento,u,v,cv.INTER_LINEAR,borderMode=cv.BORDER_WRAP)
+        agulhas = cv.remap(m.vento,u*3.5+v*.52,v*2,cv.INTER_LINEAR,borderMode=cv.BORDER_WRAP)
+        ganho = (.49*folhas+.41*agulhas)*_sat((76-d[:,None])/49)
+        cor = img[pos]
+        img[pos] = _byte(cor*(1+ganho)+_sat(ganho-.21)**2*np.float32([68,55,12]))
+
+
+def _bosque(m,saida,prof,espelho,dr,ox,oy,oz,f,yaw,linha,inicio,agua,d_lago,centro,t):
     """Coníferas em posições tridimensionais com teste de profundidade e reflexo."""
     h,w = prof.shape
     x,z,y,altura,sol,sorte = m.arvores.T
@@ -340,6 +402,8 @@ def _bosque(m,saida,prof,espelho,dr,ox,oy,oz,f,yaw,linha,inicio,agua,d_lago,cent
     ramos = np.empty_like(modelos)
     ramos[...,0] = dx+modelos[...,0]*th
     ramos[...,1] = dy+modelos[...,1]*th
+    vento = np.sin(x[ids]*.92+z[ids]*.47+1.7*t)
+    ramos[...,0] += .009*th*vento[:,None]*(1-modelos[...,1])**2
     copas = np.rint(ramos).astype(np.int32)
     peso = _sat((.9-modelos[...,1])*16)
     ramos[...,0] -= peso*(.026*th*np.sign(centro+(SOL_X-yaw)*f-dx)+.19*modelos[...,0]*th)
@@ -354,7 +418,7 @@ def _bosque(m,saida,prof,espelho,dr,ox,oy,oz,f,yaw,linha,inicio,agua,d_lago,cent
     base = np.float32([11,27,30])+luz[:,None]*np.float32([.82,1.,.57])
     bruma = 1-np.exp(-d[ids]*.00191-.14*np.exp(-y[ids]*.12)*_suave(d[ids]/120))
     cores = _byte(_mistura(base,(131,149,162),bruma)).astype(np.int32)
-    quina = (3+13*sorte[ids]**3+26*sol[ids])*(1-bruma)*_sat(tam[ids]/38)
+    quina = (2+8*sorte[ids]**3+19*sol[ids])*(1-bruma)*_sat(tam[ids]/38)
     bordas = _byte(cores+quina[:,None]*np.float32([1.,.82,.28]))
     profundidade = np.clip(np.rint(d[ids]*.5),1,253).astype(np.int32)
     camada = np.zeros((h,w,4),np.uint8)
@@ -377,7 +441,10 @@ def _bosque(m,saida,prof,espelho,dr,ox,oy,oz,f,yaw,linha,inicio,agua,d_lago,cent
             dist[visivel] = metros[visivel]
         else:
             visivel &= metros >= d_lago-1.1
+            dist[visivel] = metros[visivel]
         cv.copyTo(cv.cvtColor(mascara,cv.COLOR_RGBA2RGB),visivel.astype(np.uint8),fundo)
+        _folhagem(m,fundo,visivel,metros,ox,oy,f,yaw,linha if fundo is saida else linha-inicio,
+                  centro,fundo is espelho)
 
 
 def _neblina(im,m,dist,xi,yi,oy,clima,t):
@@ -395,6 +462,53 @@ def _neblina(im,m,dist,xi,yi,oy,clima,t):
     densidade = _suave((d-56)/160)*altura*(.054+.19*brilho)*_sat(.8+.42*nuvem)
     cor = np.float32(clima.horizonte)*np.float32([.95,.95,1.])
     im[a:b] = _byte(_mistura(im[a:b],cor,densidade))
+
+
+def _aves(im,prof,espelho,dr,ox,oy,oz,f,yaw,linha,inicio,centro,t):
+    """Bando em voo oblíquo, com batimentos individuais e trechos de planeio."""
+    for i in reversed(range(8)):
+        lado = (-1)**i
+        j = (i+1)//2
+        d = 105+lado*j*5.2+1.4*t-oz
+        if d < 3:
+            continue
+        a = 10.1*t+2.3*i
+        x = 28-7.7*t+j*4.1+1.3*math.cos(.81*t+i)
+        y = 10.5+.76*j+.9*math.sin(.82*t+i)+.056*math.cos(a)
+        tam = .97*f/d
+        px = centro+f*((x-ox)/d-yaw)
+        if px < -tam or px >= im.shape[1]+tam:
+            continue
+        batida = .08+.65*math.sin(a)*min(1.,max(0.,.68+math.sin(t+i)))
+        curva = .14*math.sin(.85*t-.72*i)
+        asa = np.float32([[-1,batida],[-.51,.52*batida+.13],[0,.02],
+                          [.51,.52*batida+.13],[1,batida],[.52,.49*batida+.024],
+                          [.15,-.05],[0,-.13],[-.15,-.05],[-.52,.49*batida+.024]])
+        asa[:,1] += curva*asa[:,0]
+        asa[:,0] *= 1-.32*batida**2
+        cor = (35+int(d*.24),43+int(d*.23),48+int(d*.24))
+        for img,dist,sinal,base in ((im,prof,-1,linha),(espelho,dr,1,linha-inicio)):
+            py = base+f*(oy+sinal*y)/d
+            if py < -tam or py >= img.shape[0]+tam:
+                continue
+            if d > dist[min(max(0,int(py)),len(img)-1),min(max(0,int(px)),img.shape[1]-1)]:
+                continue
+            pontos = np.rint((asa*(tam,tam*sinal)+(px,py))*16).astype(np.int32)
+            cv.fillPoly(img,[pontos],cor,lineType=cv.LINE_AA,shift=4)
+
+
+def _luz(im,xi,yi,clima):
+    """Espalhamento da luz solar na névoa entre os planos das árvores."""
+    a,b = np.searchsorted(-yi,(-SOL_Y-.31,-SOL_Y+.31))
+    l,r = np.searchsorted(xi[0],(SOL_X-.31,SOL_X+.31))
+    if a >= b or l >= r:
+        return
+    raios = (xi[:,l:r]-SOL_X)**2+(yi[a:b,None]-SOL_Y)**2
+    halo = _sat(1-raios/.095)**3
+    halo *= (.096+.19*np.exp(-raios*405))*clima.forca
+    recorte = im[a:b,l:r]
+    efeito = halo[...,None]*(np.float32(clima.sol)/255)
+    recorte[:] = _byte(recorte+(255-recorte)*efeito)
 
 
 def _regiao(m,c,t,total,h,esquerda,direita):
@@ -418,6 +532,14 @@ def _regiao(m,c,t,total,h,esquerda,direita):
         visivel,d,lin = _projetar(alt,dist,linhas,f,olho,angulos)
         xx = ((ox+xi*d)/(d+oz+ORIGEM)/LADO+1)*escala
         rgb = cv.remap(m.cores,xx,lin,cv.INTER_LINEAR,borderMode=cv.BORDER_REPLICATE)
+        # Textura de fraturas em coordenadas da encosta. A amostragem segue
+        # o ponto de interseção, inclusive na vista virtual abaixo da água.
+        perto = (d<150)&visivel
+        if perto.any():
+            pedra = cv.remap(m.vento,xx*2.31-lin,lin*2.8+.25*xx,cv.INTER_LINEAR,borderMode=cv.BORDER_WRAP)
+            filao = cv.remap(m.vento,xx*.66-lin*.16,lin*.51+.08*xx,cv.INTER_LINEAR,borderMode=cv.BORDER_WRAP)
+            k = _sat((150-d[perto])/110)*(.38*pedra[perto]+.22*filao[perto])
+            rgb[perto] = _byte(rgb[perto]*(1+k[:,None]))
         return rgb,d,visivel
     def ceu(angulos):
         xx = (xi+1)*((m.ceu.shape[1]-1)*.5)
@@ -437,28 +559,43 @@ def _regiao(m,c,t,total,h,esquerda,direita):
     espelho = ceu(inclinacao)
     cv.copyTo(reflexos,vr.astype(np.uint8),espelho)
     del reflexos, alt, vr
-    _bosque(m,saida,prof,espelho,dr,ox,oy,oz,f,yaw,linha,inicio,agua,d_lago,centro)
+    _bosque(m,saida,prof,espelho,dr,ox,oy,oz,f,yaw,linha,inicio,agua,d_lago,centro,t)
+    _aves(saida,prof,espelho,dr,ox,oy,oz,f,yaw,linha,inicio,centro,t)
     x = ox+xi*d_lago
     z = np.broadcast_to(oz+d_lago,x.shape)
     ond,ond2 = _ondas(m,x,z,d_lago,t)
-    u = np.arange(w,dtype=np.float32)[None,:]+f*.0035*ond2
-    v = np.arange(h-inicio,dtype=np.float32)[:,None]+f*.0105*ond
+    u = np.arange(w,dtype=np.float32)[None,:]+f*.0047*ond2
+    v = np.arange(h-inicio,dtype=np.float32)[:,None]+f*.016*ond
     refletido = cv.remap(espelho,u,v,cv.INTER_LINEAR,borderMode=cv.BORDER_REPLICATE)
     fresnel = .37+.63*(1-inclinacao[:,None])**4
     lago = _mistura(clima.agua,refletido,fresnel)
+    # A cor em águas rasas segue a cota real do leito. O vento recorta a
+    # linha de espuma contra as pedras na mesma escala espacial do reflexo.
+    ix = (x/(z+ORIGEM)/LADO+1)*escala
+    iz = np.log1p(z/ORIGEM)/PASSO
+    leito = cv.remap(m.altura,ix,iz,cv.INTER_LINEAR,borderMode=cv.BORDER_REPLICATE)
+    incid = cv.remap(m.luz_lago,ix,iz,cv.INTER_LINEAR,borderMode=cv.BORDER_REPLICATE).astype(np.float32)/255.
+    incid += (1-incid)*_suave((d_lago-210)/50)
+    raso = _sat((leito+3)/3)*_sat((165-d_lago)/95)
+    espuma = _sat((leito+.35+.14*ond)/.36)*_sat(.41+.83*ond2)*raso
+    lago += raso[...,None]*np.float32([5,22,17])+espuma[...,None]*50
+    lago *= (.78+.22*incid)[...,None]
     # Réstia solar estreita na direção especular, com cintilação das ondas.
     delta = xi-SOL_X+ond2*.009
     erro = np.abs(inclinacao[:,None]-SOL_Y+ond*.042)
     brilho = np.exp(-delta**2/(.00022+.003*inclinacao[:,None]**2) - erro*13)
-    brilho *= _sat(ond*1.4+.45)*clima.forca
-    lago += brilho[...,None]*np.float32(clima.sol)
+    brilho *= _sat(ond*1.42+.48)*clima.forca
+    brilho *= _sat((dr-d_lago)/40+.05)
+    brilho += _sat((ond-.39)*4)*np.exp(-delta**2*115-erro*8)*.74*_sat((dr-d_lago)/30)
+    lago += (brilho*incid)[...,None]*np.float32(clima.sol)
     cv.copyTo(_byte(lago),agua.astype(np.uint8),saida[inicio:])
     np.minimum(prof[inicio:],d_lago,out=prof[inicio:])
     _neblina(saida,m,prof,xi,yi,oy,clima,t)
+    _luz(saida,xi,yi,clima)
     return saida
 
 
-def quadro(c,t,w,h):
+def _faixas(c,t,w,h):
     """Processa a resolução de entrega com faixas sobrepostas para limitar memória."""
     m = mundo(c.semente,c.luz)
     faixa = min(w,max(384,2_200_000//h))
@@ -472,3 +609,18 @@ def quadro(c,t,w,h):
         trecho = _regiao(m,c,t,w,h,a,b)
         saida[:,inicio:fim] = trecho[:,inicio-a:fim-a]
     return saida
+
+
+def quadro(c,t,w,h):
+    """Inclinação da câmera nas curvas com recorte fixo para evitar bordas."""
+    saida = _faixas(c,t,w,h)
+    u = _tempo(c,t)
+    r0,r1 = c.camera[6:]
+    voo = min(c.intensidade,1.)*(3.2 if c.movimento in ('orbita','lateral') else 2.1)
+    angulo = r0+(r1-r0)*u + voo*math.sin(2*math.pi*u)
+    maximo = min(7.,max(abs(r0),abs(r1))+voo)
+    if maximo == 0:
+        return saida
+    zoom = 1+max(w/h,h/w)*math.sin(math.radians(maximo))
+    mat = cv.getRotationMatrix2D(((w-1)*.5,(h-1)*.5), np.clip(angulo,-7.,7.),zoom)
+    return cv.warpAffine(saida,mat,(w,h),flags=cv.INTER_LINEAR,borderMode=cv.BORDER_REPLICATE)

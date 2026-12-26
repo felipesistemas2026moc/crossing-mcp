@@ -1,4 +1,4 @@
-"""Interface HTTP da biblioteca do Travessia. Uma sessão por processo SSH."""
+"""Interface HTTP da biblioteca do Crossing. Uma sessão por processo SSH."""
 from pathlib import Path
 import asyncio
 import hmac
@@ -88,7 +88,7 @@ def openapi(tools):
                       for nome in ('grupo','nome')],
         'responses':{'200':{'description':'Vídeo MP4', 'content':{
             'video/mp4':{'schema':{'type':'string','format':'binary'}}}}}}}
-    return {'openapi':'3.1.0', 'info':{'title':'Travessia','version':VERSAO},
+    return {'openapi':'3.1.0', 'info':{'title':'Crossing','version':VERSAO},
             'servers':[{'url':BASE}], 'paths':paths, 'security':[{'bearer':[]}],
             'components':{'securitySchemes':{'bearer':{'type':'http','scheme':'bearer'}}}}
 
@@ -231,7 +231,7 @@ class API:
                 return JSONResponse({'resultado':serializar(res)},headers=CAB)
             except Exception as exc:
                 causa = exc.__cause__
-                msg = str(causa) if type(causa) is ValueError else 'Confira os parâmetros e as mídias no Travessia.'
+                msg = str(causa) if type(causa) is ValueError else 'Confira os parâmetros e as mídias no Crossing.'
                 return erro(422,msg[:350])
 
 
@@ -264,7 +264,7 @@ def executar(porta=PORTA,terminal=False):
     def pronto():
         if terminal:
             # Somente após bind bem-sucedido, diretamente no TTY, fora do logger.
-            texto = (f'\033[?1049h\033[2J\033[HTravessia   /   http://127.0.0.1:{porta}\n\n'
+            texto = (f'\033[?1049h\033[2J\033[HCrossing   /   http://127.0.0.1:{porta}\n\n'
                      'Catálogo  /v1/tools     OpenAPI  /openapi.json\n'
                      'Copie a credencial apenas no campo reservado do cliente local.\n\n'
                      f'Authorization: Bearer {chave}\n\n'

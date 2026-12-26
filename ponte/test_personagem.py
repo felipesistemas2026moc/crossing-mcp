@@ -46,7 +46,30 @@ class Hana(unittest.TestCase):
             with self.subTest(pose=pose):
                 gesto=quadro(pose=pose)
                 self.assertGreater(mudou(repouso,gesto,limites),30000)
-                self.assertEqual(mudou(repouso,gesto,(320,390,713,605)),0)
+                # O ombro acompanha a mão e a cabeça compensa o movimento.
+                self.assertGreater(mudou(repouso,gesto,(320,390,713,605)),15000)
+                self.assertEqual(gesto[500,540,3],255)
+
+    def test_transicao_das_maos(self):
+        config=dict(_pose_base='repouso',_chaves=[
+            dict(segundo=.85,pose='acenar'),dict(segundo=1.4,olhar=.2),
+            dict(segundo=2.65,pose='repouso'),dict(segundo=3.6,pose='peito')])
+        def altura(t):
+            return personagem._pose(config,t)[2]
+        self.assertEqual(altura(.5),0)
+        self.assertTrue(0<altura(.71)<altura(.85)<altura(1.1))
+        self.assertEqual(altura(1.4),1)
+        self.assertTrue(0<altura(2.65)<altura(2.55)<1)
+        self.assertEqual(altura(3),0)
+        self.assertEqual(personagem._pose(config,4)[0],'peito')
+        valores=[altura(i/60) for i in range(241)]
+        self.assertLess(max(abs(a-b) for a,b in zip(valores,valores[1:])),.09)
+
+    def test_peso_e_inercia(self):
+        mov=[personagem._atuar({},i/24,.2,.5,0,'neutra') for i in range(95)]
+        for nome,limite in [('dx',50),('dy',30),('rot',.13),('inercia',.5)]:
+            valores=[m[nome] for m in mov]
+            self.assertGreater(max(valores)-min(valores),limite,nome)
 
     def test_expressao_e_fala(self):
         anterior=quadro(boca=0)

@@ -11,6 +11,13 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 BASE = Path(__file__).resolve().parents[1]
+def voz_cliente():
+    return os.getenv('TRAVESSIA_VOZ')=='cliente' or (BASE.name=='app' and (BASE.parent/'.voz-cliente').is_file())
+
+def exigir_sintese():
+    if voz_cliente():
+        raise ValueError('Síntese local desativada. Forneça áudio da IA conectada ou gravação própria em audio_narracao para produzir_ideia ou em voz para criar_filme.')
+
 HOME = Path(os.environ.get('TRAVESSIA_MCP_HOME') or BASE / 'Filmes').resolve()
 FOTOS = ('.jpg', '.jpeg', '.png', '.webp')
 VIDEOS = ('.mp4', '.mov', '.mkv', '.webm')
@@ -43,7 +50,7 @@ def uid():
 def pasta(nome):
     local = HOME / nome
     if local.resolve() != local or local.parent != HOME:
-        raise ValueError('Diretório redirecionado fora da área do Travessia.')
+        raise ValueError('Diretório redirecionado fora da área do Crossing.')
     local.mkdir(exist_ok=True, parents=True)
     return local
 
@@ -129,12 +136,14 @@ class Anime(Dados):
 
 class Cena(Dados):
     anime:Anime|None=None
-    fonte: Arquivo = Field(description='@1 a @6, arquivo midia/ ou gerados/, ou 3D nativo @aneis, @mundo, @voo, @vale personagem animado @apresentador ou @anime com campo anime.')
+    batidas_acao:tuple[float,float,float,float,float]|None=Field(default=None,description='Em @acao, segundos do arranque, salto, primeiro golpe, pouso e segundo golpe no ciclo de oito segundos.')
+    inverter_acao:bool=False
+    fonte: Arquivo = Field(description='@1 a @6, arquivo midia/ ou gerados/, ou 3D nativo @aneis, @mundo, @voo, @vale, @acao para corpo inteiro em 8 s, personagem animado @apresentador ou @anime com campo anime.')
     duracao: float = Field(ge=.1, le=180, description='Segundos exibidos incluindo sobreposições.')
     inicio: float = Field(default=0, ge=0, le=86400, description='Entrada no clipe em segundos, antes do ajuste de velocidade.')
     velocidade: float = Field(default=1, ge=.25, le=4)
     som: Ganho = Field(default=1, description='Volume do áudio do clipe. Zero silencia.')
-    transicao: Literal['corte','dissolver','preto','luz','cortina'] = 'corte'
+    transicao: Literal['corte','dissolver','preto','luz','cortina','panorama','desfocar'] = 'corte'
     fusao: float = Field(default=.5, ge=.04, le=5, description='Segundos de sobreposição com a próxima cena.')
     ajuste: Literal['preencher','conter'] = 'preencher'
     efeito: Literal['livre','estatica','paisagem','retrato','agua','nuvens','galaxia','estrela','disco','telescopio'] = 'livre'
@@ -159,8 +168,14 @@ class Cena(Dados):
     volume_efeito: Ganho = .65
 
     def arquivo(self):
+        if (self.batidas_acao or self.inverter_acao) and self.fonte!='@acao':
+            raise ValueError('Batidas e inversão de ação exigem @acao.')
+        if self.batidas_acao:
+            pontos=(0.,*self.batidas_acao,8.)
+            if any(b-a<.20-1e-8 for a,b in zip(pontos,pontos[1:])):
+                raise ValueError('Separe as cinco batidas de ação por 0,2 s ou mais entre 0 e 8 segundos.')
         if self.anime and self.fonte!='@anime':raise ValueError('Use a fonte @anime com a ficha anime.')
-        if self.fonte in ('@aneis','@mundo','@voo','@vale','@apresentador','@anime'):
+        if self.fonte in ('@aneis','@mundo','@voo','@vale','@acao','@apresentador','@anime'):
             return None
         return recurso(self.fonte)
 

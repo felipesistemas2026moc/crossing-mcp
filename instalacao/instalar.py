@@ -39,7 +39,7 @@ class Seguro(urllib.request.HTTPRedirectHandler):
 
 def obter(arq,doc):
     if not doc['url'].startswith('https://'):raise ValueError('Origem inválida.')
-    req=urllib.request.Request(doc['url'],headers={'User-Agent':'TravessiaMCP/0.1.0-beta.2'})
+    req=urllib.request.Request(doc['url'],headers={'User-Agent':'CrossingMCP/0.1.0-beta.3'})
     with urllib.request.build_opener(Seguro).open(req,timeout=90) as src,arq.open('xb') as dst:
         while data:=src.read(1024*512):
             if dst.tell()+len(data)>doc['bytes']:raise ValueError('O servidor enviou mais bytes que o previsto.')
@@ -134,7 +134,7 @@ def main():
         rodar('-m','pip','--disable-pip-version-check','install','--no-cache-dir','--only-binary=:all:',
               '-r',str(root/'ponte/requirements.txt'))
     rodar('-m','pip','--disable-pip-version-check','check')
-    rodar('-c',"import sys;sys.path[:0]=['ponte','.'];import servidor,api_local,cv2,onnxruntime,tokenizers,piper_tts,pywhispercpp;print('Travessia MCP',servidor.VERSAO)")
+    rodar('-c',"import sys;sys.path[:0]=['ponte','.'];import servidor,api_local,cv2,onnxruntime,tokenizers,piper_tts,pywhispercpp;print('Crossing MCP',servidor.VERSAO)")
     for chave,doc in itens.items():pacote(chave,doc,args)
     print('Pronto. Comando MCP\n"'+str(py)+'" -I -B "'+str(aqui/'executar.py')+'" mcp')
 

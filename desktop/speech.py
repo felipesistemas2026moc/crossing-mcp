@@ -16,7 +16,11 @@ MODEL=MODELS/"ggml-base.bin"
 SAPI=Path(os.environ.get("TRAVESSIA_SAPI") or HOME/"Voz.exe")
 FLAGS=getattr(subprocess,'CREATE_NO_WINDOW',0)
 
+def voz_cliente():
+    return os.getenv('TRAVESSIA_VOZ')=='cliente' or (HOME.name=='app' and (HOME.parent/'.voz-cliente').is_file())
+
 def piper_voices():
+    if voz_cliente():return {}
     names={}
     for path in sorted(MODELS.glob('*.onnx')):
         if not re.fullmatch(r'[a-z]{2,3}_[A-Z]{2}-[\w.-]+',path.stem):
@@ -30,6 +34,7 @@ def piper_voices():
     return {VOICE:PIPER,**names} if VOICE in names else names
 
 def voices():
+    if voz_cliente():return []
     names=list(piper_voices())
     if SAPI.is_file():
         try:
@@ -69,6 +74,7 @@ def convert(src,dst,hz,folder,cancel):
          '-map','0:a:0','-ac','1','-ar',str(hz),'-c:a','pcm_s16le',dst],cancel,folder)
 
 def narrate(config,root,options,progress,cancel):
+    if voz_cliente():raise ValueError('A síntese local está desativada. Importe a voz do cliente.')
     text=str(options.get('text','')).strip()
     if not 1<=len(text)<=15000: raise ValueError("A narração deve ter de 1 a 15.000 caracteres.")
     names=voices()

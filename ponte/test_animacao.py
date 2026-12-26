@@ -9,6 +9,28 @@ os.environ['TRAVESSIA_MCP_HOME']=tmp.name
 import filme as f,animacao,servidor as s,montagem
 
 class Desenho(unittest.TestCase):
+    def test_emendas_camera(self):
+        import numpy as np
+        for largura in (48,127,318):
+            a=np.zeros((63,largura,3),np.uint8)
+            b=np.full_like(a,255)
+            for modo in ('panorama','desfocar'):
+                self.assertTrue(np.array_equal(montagem.unir(a,b,modo,0.),a))
+                self.assertTrue(np.array_equal(montagem.unir(a,b,modo,1.),b))
+                media=[]
+                for t in np.linspace(0,1,21):
+                    img=montagem.unir(a,b,modo,t)
+                    self.assertEqual(img.shape,a.shape)
+                    media.append(img.mean())
+                self.assertTrue(np.all(np.diff(media)>=-1))
+                self.assertAlmostEqual(media[10],127.5,delta=1)
+
+    def test_olhar_continuo(self):
+        ator=f.Ator(chaves=[dict(segundo=i,x=.5,y=.5,escala=1,olhar=2*i-1) for i in (0,1)])
+        self.assertAlmostEqual(animacao.interpolar(ator,.92)[0]['olhar'],0)
+        ator.chaves[0].curva='degrau'
+        self.assertEqual(animacao.interpolar(ator,.92)[0]['olhar'],-1)
+
     def test_trajetoria(self):
         atriz=f.Ator(chaves=[dict(segundo=0,x=0,y=.5,escala=1,pose='acenar',curva='linear'),
                              dict(segundo=1,x=1,y=.6,escala=1.5,pose='apontar',falar=False)])

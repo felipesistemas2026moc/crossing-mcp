@@ -25,7 +25,8 @@ def abrir(testar=False):
             if endereco!=BASE+'/':
                 raise RuntimeError('Confira o SSH e se a Central já está aberta em outra janela.')
             with http.open(ADDRESS,timeout=8) as r:
-                if b'Travessia' not in r.read():
+                pagina=r.read()
+                if not any(marca in pagina for marca in (b'Crossing',b'Travessia')):
                     raise RuntimeError('A Central não respondeu.')
             if testar:
                 for rota in ('/central.js','/central.css','/','/app.js','/api/state','/central/arquivos'):
@@ -45,7 +46,7 @@ def abrir(testar=False):
                                 assert clip.status==206 and b'ftyp' in clip.read(128)
                             print('MP4 via SSH verificado')
                 return
-            print('Central do Travessia aberta em',ADDRESS,flush=True)
+            print('Central do Crossing aberta em',ADDRESS,flush=True)
             webbrowser.open(ADDRESS)
             input('Mantenha esta janela aberta durante o uso. Pressione Enter para desconectar.')
         finally:

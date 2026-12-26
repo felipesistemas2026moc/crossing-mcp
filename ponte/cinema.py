@@ -1,4 +1,4 @@
-"""Câmera, fotometria por plano e acabamento determinístico do Travessia."""
+"""Câmera, fotometria por plano e acabamento determinístico do Crossing."""
 from functools import lru_cache
 import math
 import cv2 as cv

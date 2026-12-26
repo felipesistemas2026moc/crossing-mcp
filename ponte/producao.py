@@ -33,7 +33,7 @@ def decidir(ideia,fontes,tecnica,modo,env):
     elif tecnica=='montagem':
         if not fontes:raise ValueError('A montagem exige fotos, vídeos ou cenários nativos.')
         for item in fontes:
-            if item not in ('@mundo','@aneis','@voo','@vale','@apresentador','@anime'):f.recurso(item)
+            if item not in ('@mundo','@aneis','@voo','@vale','@acao','@apresentador','@anime'):f.recurso(item)
     elif fontes:raise ValueError('Para incluir as fontes use montagem ou automática.')
     return tecnica
 
@@ -124,7 +124,7 @@ def distribuir_falas(arquivo,duracao,n):
 
 def selecionar(fontes,falas,reordenar,cancel):
     """Só reordena as fotos. Preserva posições de vídeo e associa pelo assunto e pelo texto."""
-    idx=[i for i,n in enumerate(fontes) if n not in ('@mundo','@aneis','@voo','@vale','@apresentador','@anime') and f.recurso(n).suffix.lower() in f.FOTOS]
+    idx=[i for i,n in enumerate(fontes) if n not in ('@mundo','@aneis','@voo','@vale','@acao','@apresentador','@anime') and f.recurso(n).suffix.lower() in f.FOTOS]
     pos={}
     imagens=[]
     for i in idx:
@@ -225,7 +225,7 @@ def montar(op,perfil,autor,voz,legendas,tecnica,progress,cancel):
         if tecnica=='grafismo':
             titulo=(autor['titulo'] if i==0 else ' '.join(falas[i].split()[:5]))[:52]
             cena.update(titulo=titulo.rstrip('.,;'),detalhe=f'{i+1:02d}    /    {count:02d}',luz='natural',movimento='lateral')
-        if fonte not in ('@mundo','@aneis','@voo','@vale','@apresentador','@anime') and f.recurso(fonte).suffix.lower() in f.VIDEOS:
+        if fonte not in ('@mundo','@aneis','@voo','@vale','@acao','@apresentador','@anime') and f.recurso(fonte).suffix.lower() in f.VIDEOS:
             info=midia.sondar(f.recurso(fonte))
             if info['duracao']<duracao*.25:raise ValueError(f'Vídeo curto demais na cena {i+1}. Use um clipe mais longo ou mais cenas.')
             cena.update(som=.14,movimento='manual',velocidade=min(1,info['duracao']/duracao))

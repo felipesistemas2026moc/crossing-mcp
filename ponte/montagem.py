@@ -66,6 +66,33 @@ def rotular(pixels,c,u,cor):
 
 def unir(a,b,modo,v):
     v=fx.smooth(v)
+    if modo in ('panorama','desfocar'):
+        if v<=0:return a.copy()
+        if v>=1:return b.copy()
+        h,w=a.shape[:2]
+        pulso=4*v*(1-v)
+        if modo=='panorama':
+            # Panorama horizontal contínuo. O obturador acompanha a velocidade,
+            # com duas tomadas contíguas em vez de misturar dois rostos.
+            raio=min(w//4,round(.055*w*pulso))
+            inicio=v*w
+            margem=raio+2
+            i=math.floor(inicio)
+            esquerda=cv.copyMakeBorder(a[:,max(0,i-margem):],0,0,max(0,margem-i),0,cv.BORDER_REPLICATE)
+            direita=cv.copyMakeBorder(b[:,:min(w,i+margem)],0,0,0,max(0,i+margem-w),cv.BORDER_REPLICATE)
+            faixa=np.concatenate([esquerda,direita],axis=1)
+            if raio:faixa=cv.blur(faixa,(raio*2+1,1))
+            return cv.addWeighted(faixa[:,margem:margem+w],1-(inicio-i),
+                                  faixa[:,margem+1:margem+w+1],inicio-i,0)
+        # Mudança de foco com um pico de desfoque na troca dos planos.
+        peso=fx.smooth(max(0,min(1,(v-.22)/.56)))
+        quadro=cv.addWeighted(a,1-peso,b,peso,0)
+        sigma=min(h,w)*.023*pulso**2
+        if sigma<.25:return quadro
+        fator=max(1,round(sigma/3))
+        if fator>1:quadro=cv.resize(quadro,(max(1,w//fator),max(1,h//fator)),interpolation=cv.INTER_AREA)
+        quadro=cv.GaussianBlur(quadro,(0,0),sigma/fator)
+        return cv.resize(quadro,(w,h),interpolation=cv.INTER_LINEAR) if fator>1 else quadro
     if modo=='cortina':
         h,w=a.shape[:2]
         peso=np.clip((v*1.16-.015-np.arange(w,dtype=np.float32)/w)/.14,0,1)
@@ -174,6 +201,14 @@ class Pista:
                     ref=cinema.media(leitor.ler(meio))
                 finally:
                     leitor.fechar()
+        elif c.fonte=='@acao':
+            from acao import Sequencia,relogio
+            if i not in self.fontes:self.fontes[i]=Sequencia(w,h,c.semente)
+            t=c.inicio+n*c.velocidade/self.fps
+            pixels=self.fontes[i].quadro(relogio(t,c.batidas_acao),c.intensidade,self.fps/c.velocidade)
+            if c.inverter_acao:pixels=cv.flip(pixels,1)
+            self.methods.add('Ação · cinemática inversa, trajetória em arcos e panorâmica')
+            if casar:ref=cinema.media(self.fontes[i].quadro(c.inicio,c.intensidade,self.fps/c.velocidade))
         elif c.fonte=='@vale':
             pixels=paisagem.quadro(c,n/self.fps,w,h)
             self.methods.add('Vale 3D · terreno, sombras e reflexos do lago')

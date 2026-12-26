@@ -28,16 +28,16 @@ sh instalar.sh --perfil criador --verificar
 ### PowerShell no Windows
 
 ```powershell
-& ".\Instalar Travessia.cmd" --perfil criador --planejar
-& ".\Instalar Travessia.cmd" --perfil criador
-& ".\Instalar Travessia.cmd" --perfil criador --verificar
+& ".\Install Crossing.cmd" --perfil criador --planejar
+& ".\Install Crossing.cmd" --perfil criador
+& ".\Install Crossing.cmd" --perfil criador --verificar
 & ".\.venv\Scripts\python.exe" -I -B instalacao/executar.py central
 ```
 
-Abra o endereço indicado pela Central. Os atalhos adicionais `Abrir Travessia.cmd`, `Abrir API Travessia.cmd` e `Participar Travessia.cmd` são para um **servidor remoto** já configurado com o alias SSH `travessia-host` e o código em `~/travessia`. Para uso na própria máquina escolha `central`, `api-terminal` ou `mcp` no lugar do último argumento do comando Python.
+Abra o endereço indicado pela Central. Os atalhos adicionais `Open Crossing.cmd`, `Open Crossing API.cmd` e `Join Crossing.cmd` são para um **servidor remoto** já configurado com o alias SSH `travessia-host` e o código em `~/travessia`. Para uso na própria máquina escolha `central`, `api-terminal` ou `mcp` no lugar do último argumento do comando Python.
 
 `--planejar` lista as origens, tamanho e SHA-256 dos arquivos extras. `--verificar` e `--offline` conferem uma instalação já feita sem baixar nada. `--reparar` permite repor arquivos gerenciados divergentes, após conferir se você deseja substituir esses arquivos. As dependências Python são conferidas por `pip check` e importação. Um download de modelo ou motor que não coincide com o manifesto é rejeitado.
 
-Você pode instalar perfis em sequência. Para dirigir as cenas com uma IA externa, instale somente os recursos técnicos necessários. Com `audio_narracao` e `legendas_prontas`, as etapas de síntese e transcrição são dispensadas. Para impedir consultas a modelos de linguagem do servidor, defina `TRAVESSIA_DIRECAO=cliente` no ambiente do MCP antes de iniciá-lo. Para usar modelos maiores já servidos por Ollama ou outro servidor compatível em loopback, consulte o [guia de conexão](../ponte/API.md). Use o identificador completo de `modelos_ia` em `modelo` e escolha `roteirista="servidor"`. O cliente pode também simplesmente produzir o texto e enviá-lo em `roteiro`.
+Você pode instalar perfis em sequência. Para dirigir as cenas com uma IA externa, instale somente os recursos técnicos necessários. Com `audio_narracao` e `legendas_prontas`, as etapas de síntese e transcrição são dispensadas. Para desativar a síntese local do MCP e do Studio, defina `TRAVESSIA_VOZ=cliente` no ambiente de cada processo antes de iniciá-lo. Envie gravações ou use os recursos de fala da IA conectada. Para impedir consultas a modelos de linguagem do servidor, defina `TRAVESSIA_DIRECAO=cliente` no ambiente do MCP antes de iniciá-lo. Para usar modelos maiores já servidos por Ollama ou outro servidor compatível em loopback, consulte o [guia de conexão](../ponte/API.md). Use o identificador completo de `modelos_ia` em `modelo` e escolha `roteirista="servidor"`. O cliente pode também simplesmente produzir o texto e enviá-lo em `roteiro`.
 
 Se houver erro de memória, use `diagnosticar` e `avaliar_trabalho` e revise o perfil. Para atualizar, mantenha os diretórios de mídia separados, faça backup, extraia a nova versão e valide uma prévia antes de migrar. `TRAVESSIA_MCP_HOME` seleciona a biblioteca, `TRAVESSIA_HOME` o projeto Studio, `TRAVESSIA_MODELS` os modelos técnicos e `TRAVESSIA_DIRETOR` os modelos de linguagem. O instalador grava apenas na árvore da versão que está sendo instalada.

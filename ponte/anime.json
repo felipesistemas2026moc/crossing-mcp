@@ -1,21 +1,24 @@
 {
-  "nome": "Hana • Além da colina",
+  "nome": "Hana • A luz voltou",
   "resolucao": "hd",
   "fps": 24,
-  "inicio_voz": 0.55,
-  "fade": 0.32,
+  "inicio_voz": 0,
+  "fade": 0.2,
   "cor": "#FFE091",
   "cenas": [
     {
       "fonte": "@anime",
-      "duracao": 2.75,
+      "duracao": 2.875,
+      "transicao": "desfocar",
+      "fusao": 0.375,
       "anime": {
         "cenario": "cidade",
+        "cadencia": 24,
         "camera": [
-          -0.85,
-          0.25,
+          -0.87,
           0.38,
-          -0.1
+          0.72,
+          -0.27
         ],
         "atores": [
           {
@@ -23,33 +26,53 @@
             "chaves": [
               {
                 "segundo": 0,
-                "x": 0.37,
-                "y": 0.655,
-                "escala": 1.13,
+                "x": 0.27,
+                "y": 0.58,
+                "escala": 1.02,
                 "pose": "repouso",
                 "expressao": "neutra",
-                "olhar": 0.45,
+                "olhar": -0.34,
+                "giro": 2
+              },
+              {
+                "segundo": 0.41,
+                "x": 0.31,
+                "y": 0.6,
+                "escala": 1.09,
+                "pose": "repouso",
+                "expressao": "surpresa",
+                "olhar": 0.82,
+                "giro": -3
+              },
+              {
+                "segundo": 1.32,
+                "x": 0.345,
+                "y": 0.62,
+                "escala": 1.14,
+                "pose": "apontar",
+                "expressao": "surpresa",
+                "olhar": 0.98,
+                "giro": -2
+              },
+              {
+                "segundo": 2.23,
+                "x": 0.37,
+                "y": 0.63,
+                "escala": 1.19,
+                "pose": "apontar",
+                "expressao": "alegre",
+                "olhar": 0.22,
                 "giro": 1
               },
               {
-                "segundo": 0.85,
-                "x": 0.388,
-                "y": 0.635,
-                "escala": 1.16,
-                "pose": "acenar",
-                "expressao": "alegre",
-                "olhar": 0.03,
-                "giro": 0
-              },
-              {
-                "segundo": 2.65,
-                "x": 0.415,
-                "y": 0.627,
-                "escala": 1.23,
+                "segundo": 2.84,
+                "x": 0.4,
+                "y": 0.65,
+                "escala": 1.31,
                 "pose": "repouso",
                 "expressao": "alegre",
-                "olhar": 0.18,
-                "giro": -1
+                "olhar": 0.08,
+                "giro": 1
               }
             ]
           }
@@ -58,16 +81,17 @@
     },
     {
       "fonte": "@anime",
-      "duracao": 2.625,
-      "transicao": "preto",
+      "duracao": 2.875,
+      "transicao": "panorama",
       "fusao": 0.375,
       "anime": {
         "cenario": "cidade",
+        "cadencia": 24,
         "camera": [
-          0.35,
-          -0.2,
-          0.94,
-          -0.6
+          0.65,
+          -0.36,
+          -0.45,
+          0.13
         ],
         "atores": [
           {
@@ -75,33 +99,53 @@
             "chaves": [
               {
                 "segundo": 0,
-                "x": 0.46,
-                "y": 0.81,
-                "escala": 1.91,
+                "x": 0.45,
+                "y": 0.76,
+                "escala": 1.61,
                 "pose": "repouso",
                 "expressao": "surpresa",
-                "olhar": 0.72,
-                "giro": -2
-              },
-              {
-                "segundo": 1,
-                "x": 0.454,
-                "y": 0.825,
-                "escala": 1.99,
-                "pose": "peito",
-                "expressao": "determinada",
-                "olhar": 0.6,
+                "olhar": 0.33,
                 "giro": 0
               },
               {
-                "segundo": 2.6,
-                "x": 0.432,
-                "y": 0.855,
-                "escala": 2.13,
+                "segundo": 0.56,
+                "x": 0.49,
+                "y": 0.73,
+                "escala": 1.58,
                 "pose": "peito",
                 "expressao": "alegre",
-                "olhar": 0.52,
+                "olhar": -0.06,
+                "giro": 3
+              },
+              {
+                "segundo": 1.52,
+                "x": 0.536,
+                "y": 0.755,
+                "escala": 1.69,
+                "pose": "peito",
+                "expressao": "determinada",
+                "olhar": 0.41,
                 "giro": 0
+              },
+              {
+                "segundo": 2.2,
+                "x": 0.52,
+                "y": 0.77,
+                "escala": 1.76,
+                "pose": "peito",
+                "expressao": "alegre",
+                "olhar": 0.85,
+                "giro": -1
+              },
+              {
+                "segundo": 2.82,
+                "x": 0.31,
+                "y": 0.74,
+                "escala": 1.6,
+                "pose": "repouso",
+                "expressao": "alegre",
+                "olhar": 0.96,
+                "giro": -4
               }
             ]
           }
@@ -111,13 +155,16 @@
     {
       "fonte": "@anime",
       "duracao": 3,
+      "transicao": "corte",
+      "fusao": 0.25,
       "anime": {
         "cenario": "noite",
+        "cadencia": 24,
         "camera": [
-          -0.64,
-          0.4,
-          0.68,
-          -0.54
+          -0.92,
+          0.48,
+          0.94,
+          -0.3
         ],
         "atores": [
           {
@@ -125,33 +172,63 @@
             "chaves": [
               {
                 "segundo": 0,
-                "x": 0.368,
-                "y": 0.57,
-                "escala": 1.14,
-                "pose": "apontar",
-                "expressao": "determinada",
-                "olhar": 0.68,
+                "x": 0.53,
+                "y": 0.61,
+                "escala": 1.13,
+                "pose": "repouso",
+                "expressao": "alegre",
+                "olhar": -0.4,
+                "giro": 2
+              },
+              {
+                "segundo": 0.49,
+                "x": 0.372,
+                "y": 0.604,
+                "escala": 1.09,
+                "pose": "acenar",
+                "expressao": "alegre",
+                "olhar": -0.05,
                 "giro": -2
               },
               {
-                "segundo": 1.35,
-                "x": 0.34,
-                "y": 0.6,
-                "escala": 1.18,
-                "pose": "apontar",
+                "segundo": 1.23,
+                "x": 0.32,
+                "y": 0.59,
+                "escala": 1.04,
+                "pose": "acenar",
                 "expressao": "alegre",
-                "olhar": 0.53,
-                "giro": -1
+                "olhar": 0.32,
+                "giro": 1
               },
               {
-                "segundo": 2.92,
-                "x": 0.32,
-                "y": 0.64,
-                "escala": 1.25,
-                "pose": "repouso",
+                "segundo": 1.61,
+                "x": 0.356,
+                "y": 0.58,
+                "escala": 1.05,
+                "pose": "apontar",
+                "expressao": "determinada",
+                "olhar": 0.94,
+                "giro": -2
+              },
+              {
+                "segundo": 2.29,
+                "x": 0.397,
+                "y": 0.61,
+                "escala": 1.12,
+                "pose": "apontar",
                 "expressao": "alegre",
-                "olhar": 0.65,
-                "giro": 0
+                "olhar": 0.54,
+                "giro": -2
+              },
+              {
+                "segundo": 2.98,
+                "x": 0.43,
+                "y": 0.63,
+                "escala": 1.21,
+                "pose": "apontar",
+                "expressao": "alegre",
+                "olhar": 0.98,
+                "giro": -1
               }
             ]
           }

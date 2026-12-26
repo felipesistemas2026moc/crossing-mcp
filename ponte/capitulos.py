@@ -168,7 +168,7 @@ def criar(nome:str,projetos:list[str]):
     if not isinstance(nome,str) or not 1<=len(nome.strip())<=90:
         raise ValueError('Escolha um nome de até 90 caracteres.')
     if not isinstance(projetos,list) or not projetos:
-        raise ValueError('Escolha pelo menos um projeto salvo no Travessia.')
+        raise ValueError('Escolha pelo menos um projeto salvo no Crossing.')
     serie=f.uid()
     doc=dict(versao=VERSAO,serie=serie,nome=nome.strip(),blocos=[],estado='pronta',
              mensagem='Projetos enfileirados.',quadros=0)

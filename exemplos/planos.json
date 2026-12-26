@@ -1,0 +1,459 @@
+{
+  "acao": {
+    "nome": "Hana • Prisma",
+    "fps": 60,
+    "resolucao": "fullhd",
+    "fade": 0.12,
+    "ambiente": "midia/acao.wav",
+    "volume_ambiente": 1,
+    "normalizar": true,
+    "cenas": [
+      {
+        "fonte": "@acao",
+        "duracao": 8,
+        "intensidade": 1.0,
+        "semente": 42
+      }
+    ]
+  },
+  "anime": {
+    "nome": "Hana • A luz voltou",
+    "resolucao": "hd",
+    "fps": 24,
+    "inicio_voz": 0,
+    "fade": 0.2,
+    "cor": "#FFE091",
+    "cenas": [
+      {
+        "fonte": "@anime",
+        "duracao": 2.875,
+        "transicao": "desfocar",
+        "fusao": 0.375,
+        "anime": {
+          "cenario": "cidade",
+          "cadencia": 24,
+          "camera": [
+            -0.87,
+            0.38,
+            0.72,
+            -0.27
+          ],
+          "atores": [
+            {
+              "nome": "Hana",
+              "chaves": [
+                {
+                  "segundo": 0,
+                  "x": 0.27,
+                  "y": 0.58,
+                  "escala": 1.02,
+                  "pose": "repouso",
+                  "expressao": "neutra",
+                  "olhar": -0.34,
+                  "giro": 2
+                },
+                {
+                  "segundo": 0.41,
+                  "x": 0.31,
+                  "y": 0.6,
+                  "escala": 1.09,
+                  "pose": "repouso",
+                  "expressao": "surpresa",
+                  "olhar": 0.82,
+                  "giro": -3
+                },
+                {
+                  "segundo": 1.32,
+                  "x": 0.345,
+                  "y": 0.62,
+                  "escala": 1.14,
+                  "pose": "apontar",
+                  "expressao": "surpresa",
+                  "olhar": 0.98,
+                  "giro": -2
+                },
+                {
+                  "segundo": 2.23,
+                  "x": 0.37,
+                  "y": 0.63,
+                  "escala": 1.19,
+                  "pose": "apontar",
+                  "expressao": "alegre",
+                  "olhar": 0.22,
+                  "giro": 1
+                },
+                {
+                  "segundo": 2.84,
+                  "x": 0.4,
+                  "y": 0.65,
+                  "escala": 1.31,
+                  "pose": "repouso",
+                  "expressao": "alegre",
+                  "olhar": 0.08,
+                  "giro": 1
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "fonte": "@anime",
+        "duracao": 2.875,
+        "transicao": "panorama",
+        "fusao": 0.375,
+        "anime": {
+          "cenario": "cidade",
+          "cadencia": 24,
+          "camera": [
+            0.65,
+            -0.36,
+            -0.45,
+            0.13
+          ],
+          "atores": [
+            {
+              "nome": "Hana",
+              "chaves": [
+                {
+                  "segundo": 0,
+                  "x": 0.45,
+                  "y": 0.76,
+                  "escala": 1.61,
+                  "pose": "repouso",
+                  "expressao": "surpresa",
+                  "olhar": 0.33,
+                  "giro": 0
+                },
+                {
+                  "segundo": 0.56,
+                  "x": 0.49,
+                  "y": 0.73,
+                  "escala": 1.58,
+                  "pose": "peito",
+                  "expressao": "alegre",
+                  "olhar": -0.06,
+                  "giro": 3
+                },
+                {
+                  "segundo": 1.52,
+                  "x": 0.536,
+                  "y": 0.755,
+                  "escala": 1.69,
+                  "pose": "peito",
+                  "expressao": "determinada",
+                  "olhar": 0.41,
+                  "giro": 0
+                },
+                {
+                  "segundo": 2.2,
+                  "x": 0.52,
+                  "y": 0.77,
+                  "escala": 1.76,
+                  "pose": "peito",
+                  "expressao": "alegre",
+                  "olhar": 0.85,
+                  "giro": -1
+                },
+                {
+                  "segundo": 2.82,
+                  "x": 0.31,
+                  "y": 0.74,
+                  "escala": 1.6,
+                  "pose": "repouso",
+                  "expressao": "alegre",
+                  "olhar": 0.96,
+                  "giro": -4
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "fonte": "@anime",
+        "duracao": 3,
+        "transicao": "corte",
+        "fusao": 0.25,
+        "anime": {
+          "cenario": "noite",
+          "cadencia": 24,
+          "camera": [
+            -0.92,
+            0.48,
+            0.94,
+            -0.3
+          ],
+          "atores": [
+            {
+              "nome": "Hana",
+              "chaves": [
+                {
+                  "segundo": 0,
+                  "x": 0.53,
+                  "y": 0.61,
+                  "escala": 1.13,
+                  "pose": "repouso",
+                  "expressao": "alegre",
+                  "olhar": -0.4,
+                  "giro": 2
+                },
+                {
+                  "segundo": 0.49,
+                  "x": 0.372,
+                  "y": 0.604,
+                  "escala": 1.09,
+                  "pose": "acenar",
+                  "expressao": "alegre",
+                  "olhar": -0.05,
+                  "giro": -2
+                },
+                {
+                  "segundo": 1.23,
+                  "x": 0.32,
+                  "y": 0.59,
+                  "escala": 1.04,
+                  "pose": "acenar",
+                  "expressao": "alegre",
+                  "olhar": 0.32,
+                  "giro": 1
+                },
+                {
+                  "segundo": 1.61,
+                  "x": 0.356,
+                  "y": 0.58,
+                  "escala": 1.05,
+                  "pose": "apontar",
+                  "expressao": "determinada",
+                  "olhar": 0.94,
+                  "giro": -2
+                },
+                {
+                  "segundo": 2.29,
+                  "x": 0.397,
+                  "y": 0.61,
+                  "escala": 1.12,
+                  "pose": "apontar",
+                  "expressao": "alegre",
+                  "olhar": 0.54,
+                  "giro": -2
+                },
+                {
+                  "segundo": 2.98,
+                  "x": 0.43,
+                  "y": 0.63,
+                  "escala": 1.21,
+                  "pose": "apontar",
+                  "expressao": "alegre",
+                  "olhar": 0.98,
+                  "giro": -1
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "voz": "midia/anime.wav",
+    "legendas": "midia/anime.pt.srt",
+    "normalizar": true,
+    "ambiente": "midia/vento.wav",
+    "volume_ambiente": 0.032
+  },
+  "orla": {
+    "nome": "Orla",
+    "resolucao": "hd",
+    "fps": 24,
+    "cenas": [
+      {
+        "fonte": "midia/orla1.jpg",
+        "duracao": 2.5,
+        "transicao": "panorama",
+        "fusao": 0.375,
+        "camera": [
+          0.52,
+          0.56,
+          0.47,
+          0.51,
+          0.9,
+          0.71,
+          2.0,
+          -0.7
+        ],
+        "som_efeito": "midia/bolhas.wav",
+        "instante_efeito": 1.03,
+        "volume_efeito": 0.95
+      },
+      {
+        "fonte": "midia/orla2.jpg",
+        "duracao": 3,
+        "transicao": "desfocar",
+        "fusao": 0.5,
+        "camera": [
+          0.44,
+          0.55,
+          0.56,
+          0.47,
+          0.8,
+          0.91,
+          -2.0,
+          0
+        ]
+      },
+      {
+        "fonte": "midia/orla3.jpg",
+        "duracao": 3.375,
+        "transicao": "corte",
+        "fusao": 0.25,
+        "camera": [
+          0.52,
+          0.51,
+          0.5,
+          0.5,
+          0.78,
+          1,
+          0.8,
+          0
+        ]
+      }
+    ],
+    "fade": 0.23,
+    "formato": "horizontal",
+    "voz": "midia/orla.wav",
+    "legendas": "midia/orla.pt.srt",
+    "normalizar": true
+  },
+  "vale": {
+    "nome": "O vale",
+    "fps": 24,
+    "resolucao": "hd",
+    "fade": 0.16,
+    "cenas": [
+      {
+        "fonte": "@vale",
+        "duracao": 6,
+        "semente": 42,
+        "intensidade": 1.0,
+        "movimento": "aproximar",
+        "luz": "dourada"
+      }
+    ],
+    "ambiente": "midia/vale.wav",
+    "volume_ambiente": 0.64,
+    "normalizar": false
+  },
+  "lume": {
+    "nome": "Lume e a primeira estrela",
+    "resolucao": "hd",
+    "fps": 24,
+    "cenas": [
+      {
+        "fonte": "@apresentador",
+        "duracao": 8.5,
+        "transicao": "corte",
+        "fusao": 0.25
+      }
+    ],
+    "fade": 0.23,
+    "formato": "horizontal",
+    "voz": "midia/lume.wav",
+    "legendas": "midia/lume.pt.srt",
+    "normalizar": true
+  },
+  "aneis": {
+    "nome": "Os anéis de Saturno",
+    "resolucao": "hd",
+    "fps": 24,
+    "cenas": [
+      {
+        "fonte": "@voo",
+        "duracao": 3.25,
+        "transicao": "desfocar",
+        "fusao": 0.625
+      },
+      {
+        "fonte": "@aneis",
+        "duracao": 5.875,
+        "transicao": "corte",
+        "fusao": 0.25
+      }
+    ],
+    "fade": 0.23,
+    "formato": "horizontal",
+    "voz": "midia/aneis.wav",
+    "legendas": "midia/aneis.pt.srt",
+    "normalizar": true
+  },
+  "vertical": {
+    "nome": "Mude o ponto de vista",
+    "resolucao": "hd",
+    "fps": 24,
+    "cenas": [
+      {
+        "fonte": "@voo",
+        "duracao": 3.5,
+        "transicao": "desfocar",
+        "fusao": 0.5
+      },
+      {
+        "fonte": "@mundo",
+        "duracao": 4,
+        "transicao": "corte",
+        "fusao": 0.25
+      }
+    ],
+    "fade": 0.23,
+    "formato": "vertical",
+    "voz": "midia/vertical.wav",
+    "legendas": "midia/vertical.pt.srt",
+    "normalizar": true
+  },
+  "mata": {
+    "nome": "Antes do sol",
+    "resolucao": "hd",
+    "fps": 24,
+    "cenas": [
+      {
+        "fonte": "midia/mata1.jpg",
+        "duracao": 3.5,
+        "transicao": "dissolver",
+        "fusao": 0.75,
+        "movimento": "aproximar",
+        "acabamento": true,
+        "deslocamento": [
+          0.055,
+          -0.037
+        ]
+      },
+      {
+        "fonte": "midia/mata2.jpg",
+        "duracao": 3.5,
+        "transicao": "desfocar",
+        "fusao": 0.75,
+        "movimento": "lateral",
+        "acabamento": true,
+        "deslocamento": [
+          0.055,
+          -0.037
+        ]
+      },
+      {
+        "fonte": "midia/mata3.jpg",
+        "duracao": 3.5,
+        "transicao": "corte",
+        "fusao": 0.25,
+        "movimento": "afastar",
+        "acabamento": true,
+        "deslocamento": [
+          0.055,
+          -0.037
+        ]
+      }
+    ],
+    "fade": 0.23,
+    "formato": "horizontal",
+    "voz": "midia/mata.wav",
+    "legendas": "midia/mata.pt.srt",
+    "normalizar": true
+  }
+}

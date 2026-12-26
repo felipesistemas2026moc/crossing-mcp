@@ -51,7 +51,7 @@ async function enviar(files){
       if(!r.ok)throw Error(doc.error);
       nomes.push(doc.fonte);
     }
-    el('status').textContent='Disponível no Travessia · '+nomes.join(', ');
+    el('status').textContent='Disponível no Crossing · '+nomes.join(', ');
   }catch(e){el('status').textContent=e.message;}
   finally{enviando=false;el('arquivos').value='';await listar();}
 }

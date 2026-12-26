@@ -1,4 +1,4 @@
-"""Travessia Studio. Servidor do editor local restrito à interface de loopback."""
+"""Crossing Studio. Servidor do editor local restrito à interface de loopback."""
 import contextlib
 import datetime
 import io
@@ -26,7 +26,8 @@ from PIL import Image, ImageDraw, ImageFont
 HERE=Path(__file__).resolve().parent
 HOME=HERE.parent
 WEB=HERE/'web'
-USER=Path(os.getenv('TRAVESSIA_HOME') or Path.home()/'Videos'/'Travessia Studio').resolve()
+_legacy=Path.home()/'Videos'/'Travessia Studio'
+USER=Path(os.getenv('TRAVESSIA_HOME') or (_legacy if _legacy.is_dir() else Path.home()/'Videos'/'Crossing Studio')).resolve()
 ROOT=USER/'Projeto'
 OUT=USER/'Exportações'
 LIMIT=4*1024*1024
@@ -87,7 +88,7 @@ def process(job,body):
     def progress(p,msg): update(job,progress=round(min(1,max(0,p)),4),message=str(msg))
     cancel=job['stop'].is_set
     result={'files':[]}
-    slug=re.sub(r'[^a-zA-Z0-9À-ÿ_-]+','-',cfg['nome']).strip('-')[:58] or 'Travessia'
+    slug=re.sub(r'[^a-zA-Z0-9À-ÿ_-]+','-',cfg['nome']).strip('-')[:58] or 'Crossing'
     base=slug+'-'+datetime.datetime.now().strftime('%Y%m%d-%H%M%S')+'-'+job['data']['id'][:6]
     try:
         with tempfile.TemporaryDirectory(prefix='travessia-tarefa-') as folder:
@@ -109,7 +110,7 @@ def process(job,body):
             elif action=='export':
                 progress(.1,'Conferindo as mídias do projeto')
                 projects.export(cfg,ROOT,path('.zip'))
-                result['report']='Projeto portátil com imagens, áudio e edição. Abra o ZIP direto no Travessia Studio.'
+                result['report']='Projeto portátil com imagens, áudio e edição. Abra o ZIP direto no Crossing Studio.'
                 if sum(s['duracao'] for s in cfg['cenas'])>1800 or any(s['duracao']>180 for s in cfg['cenas']):
                     result['report']+=' No Android, use cenas de até 180 segundos e projetos de até 30 minutos.'
             elif action=='probe':
@@ -167,7 +168,7 @@ def start(body):
     return {'id':key}
 
 class Handler(BaseHTTPRequestHandler):
-    server_version='Travessia'
+    server_version='Crossing'
     sys_version=''
     def log_message(self,*args): pass
     def headers_for(self,kind,size,status=200,extra=None):

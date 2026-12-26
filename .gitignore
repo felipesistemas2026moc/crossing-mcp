@@ -28,6 +28,7 @@ acelerador/
 !exemplos/*.mp4
 *.wav
 *.srt
+!exemplos/*.en.srt
 *.sqlite*
 desktop/Projeto/
 desktop/Exportações/

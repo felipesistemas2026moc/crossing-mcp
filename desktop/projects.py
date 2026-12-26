@@ -416,7 +416,7 @@ def _v13(config):
             and [c.get('tipo') for c in config['cenas']] ==
             ['disco','galaxia','estrela','disco','telescopio','disco']
             and config['cenas'][4].get('legenda') == 'JAMES WEBB: O UNIVERSO JOVEM'):
-        config['nome'] = 'Travessia • Buracos negros'
+        config['nome'] = 'Crossing • Buracos negros'
         config['estilo'] = dict(titulo='570 ANOS-LUZ', subtitulo='DOIS BURACOS NEGROS',
                                 marca='TRAVESSIA', aviso='REPRESENTAÇÃO VISUAL · SIMULAÇÃO',
                                 estrelas=True)
@@ -562,7 +562,7 @@ def _from_zip(file, root):
         meta = entries[manifest]
         _require(0<meta.file_size<=MAX_JSON, 'Descrição do projeto vazia ou acima de 4 MiB.')
         document = _manifest(archive.read(meta))
-        _require('imagens' in document and 'cenas' in document, 'O ZIP não contém um projeto do Travessia.')
+        _require('imagens' in document and 'cenas' in document, 'O ZIP não contém um projeto do Crossing.')
         if manifest.endswith('config.json'):
             _v13(document)
 
@@ -641,7 +641,7 @@ def upload(file: Path, name: str, root: Path) -> dict:
                 seconds = _to_wav(file,ext,wav)
                 ext,file = '.wav',wav
             else:
-                raise ValueError('Tipo de arquivo não suportado pelo Travessia.')
+                raise ValueError('Tipo de arquivo não suportado pelo Crossing.')
             path = _unique_path(file,name,ext)
             _commit(root,{path:file})
             return {'path':path,'duration':seconds}

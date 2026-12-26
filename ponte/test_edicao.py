@@ -11,6 +11,19 @@ import servidor as s,filme as f, editorial, preferencias, sonorizacao, direcao, 
 import numpy as np
 
 class Publicacao(unittest.TestCase):
+    def test_voz_externa(self):
+        with patch.dict(os.environ,{'TRAVESSIA_VOZ':'cliente'}):
+            self.assertFalse(s.speech.voices())
+            self.assertIn('audio_narracao',s.diagnosticar()['recursos'])
+            self.assertNotIn('narracao',s.diagnosticar()['recursos'])
+            with self.assertRaisesRegex(ValueError,'audio_narracao'):s.narrar('Oi!',voz='Helena')
+            with self.assertRaisesRegex(ValueError,'audio_narracao'):s.produzir_ideia('Oi',roteiro='Oi!')
+            with self.assertRaisesRegex(ValueError,'audio_narracao'):s.produzir('Filme','Oi!',['@1'])
+            plano=s.avaliar_trabalho(pedido='dublagem feminina',tipo='narracao')
+            self.assertIn('audio_narracao',str(plano['etapas']))
+            self.assertNotIn('Helena',str(plano['etapas']))
+            self.assertFalse(s.recursos()['ambiente']['vozes'])
+
     def setUp(self):
         self.plano=f.Filme(nome='Teste',cenas=[dict(fonte='@apresentador',duracao=1.5)])
         self.id=f.salvar(self.plano)['projeto']

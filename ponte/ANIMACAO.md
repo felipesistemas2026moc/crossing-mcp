@@ -35,7 +35,22 @@ O exemplo abaixo é uma cena para `criar_filme`. O objeto completo vai em `filme
 - `cenario` aceita `cidade`, `noite` ou `campo`. Um arquivo `fundo` substitui o cenário. A câmera liga duas posições por `[x0,y0,x1,y1]` com coordenadas entre −1 e 1. Nos cenários nativos as camadas percorrem distâncias diferentes.
 - Até oito atores por cena, desenhados na ordem indicada. Use `atores: []` para um plano aberto. Mude `cabelo`, `roupa`, `olhos` e `lenco` em cores hexadecimais. `propagar_cores=true` em `dirigir_ator` aplica a paleta a todos os atores de mesmo nome.
 - `x` e `y` definem o centro da camada em frações da tela. `escala` é altura relativa, `giro` é dado em graus e `opacidade` vai de 0 a 1. Defina até 80 chaves por ator em ordem crescente. A curva da chave de partida pode ser `linear`, `suave` ou `degrau`.
-- As poses de Hana são `repouso`, `acenar`, `apontar` e `peito`. As expressões são `neutra`, `alegre`, `surpresa`, `determinada` e `triste`. Elas mudam no instante da chave. Olhar entre −1 e 1. Use `espelhar` para inverter o ator.
+- As poses de Hana são `repouso`, `acenar`, `apontar` e `peito`. As expressões são `neutra`, `alegre`, `surpresa`, `determinada` e `triste`. Hana antecipa os gestos e interpola os braços entre poses. As expressões seguem o instante da chave. O olhar varia entre −1 e 1 e se move nos últimos 160 ms antes da chave, exceto em degrau. Use `espelhar` para inverter o ator.
 - `falar` seleciona quem articula a boca no áudio global. Nas conversas alterne esse valor a cada fala. A abertura acompanha o áudio, com aproximação das formas do português quando há SRT. A animação tem um único canal de narração por filme.
 - `desenho` aceita imagem própria, inclusive PNG transparente ou uma sequência horizontal de quadros iguais. Exemplo de ator `{"nome":"Vento","desenho":"midia/vento.png","quadros":8,"cadencia":12}`. A largura deve ser divisível por `quadros`. Até 64 quadros por folha e 36 megapixels combinados por cena. A folha repete o ciclo e segue as chaves de posição. Prepare seus desenhos para novas anatomias, estilos, roupas e movimentos específicos.
 - O recurso nativo faz animação dirigida em camadas e desenho procedural. Uma instrução em texto não cria automaticamente um conjunto ilimitado de personagens ou cenas 3D. Para episódios, divida em projetos e use [capítulos](CAPITULOS.md). Escolha desenhos e referências que tenha autorização para utilizar.
+
+
+## Transições e duração
+
+A transição pertence à cena que termina. Experimente `"transicao":"desfocar","fusao":0.375` entre um plano médio e um detalhe. A nitidez diminui, a nova tomada entra e o foco retorna. Use `panorama` para atravessar horizontalmente o corte com desfoque proporcional à velocidade. A 24 fps, cada fusão de 0,375 segundo usa nove quadros de sobreposição. O exemplo de Hana tem 210 quadros de material e duas fusões de nove quadros, resultando em 192 quadros e oito segundos.
+
+## Corpo inteiro em 60 fps
+
+Use `criar_filme` com o objeto abaixo e solicite `previa` em 0,6, 2,1, 4,5 e 5,5 segundos. Valide a ação num rascunho antes de exportar. A cena `@acao` gera os movimentos da personagem, a câmera, o telhado e os dois prismas sem exigir pesos de IA.
+
+```json
+{"filme":{"nome":"Prisma","resolucao":"fullhd","fps":60,"cenas":[{"fonte":"@acao","duracao":8,"intensidade":1,"semente":42,"batidas_acao":[0.62,3.06,4.51,5.34,6.565]}]}}
+```
+
+Os cinco tempos indicam arranque, salto, primeiro golpe, pouso e segundo golpe. Defina-os em ordem crescente entre 0 e 8 segundos, com no mínimo 0,2 segundo entre os marcos e as extremidades. A interpolação preserva a ordem e suaviza a velocidade. Para repetir um detalhe em câmera lenta use outra cena com `inicio=4`, `velocidade=0.5` e `duracao=2`. Para inverter a direção, use `inverter_acao=true`. A intensidade controla o brilho, não a duração. Ao mudar os tempos, ajuste os efeitos de áudio também. A coreografia é específica desta fonte. Para outros personagens use a composição em camadas.

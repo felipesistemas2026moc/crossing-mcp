@@ -49,7 +49,7 @@ def _esquema():
 
 
 ESQUEMA = _esquema()
-_SISTEMA = """Você é editor de vídeo do Travessia. Escreva em português do Brasil.
+_SISTEMA = """Você é editor de vídeo do Crossing. Escreva em português do Brasil.
 Responda somente com um objeto JSON. Use as quatro chaves abaixo, sem outras chaves.
 roteiro: texto final conciso, pronto para narração, ou o roteiro revisado.
 genero: escolha cinema, documentario, social, infantil, educacao, publicidade, redes_sociais ou contemplativo.

@@ -1,8 +1,10 @@
 # Como reproduzir as demonstrações
 
-As sete amostras foram renderizadas em CPU. Os MP4 incluem os cortes e o áudio finais. Não há música. Os tempos e os pixels de uma nova renderização podem variar com o motor de voz, os modelos, as bibliotecas e o equipamento.
+As oito amostras foram renderizadas em CPU. Os MP4 incluem os cortes e o áudio finais. Não há música. Os tempos e os pixels de uma nova renderização podem variar com o motor de voz, os modelos, as bibliotecas e o equipamento.
 
-1. Instale os perfis `voz` e `legendas` para reproduzir as falas originais. O perfil `visuais` acrescenta análise de fotos e profundidade.
+Para editar os cortes exatos da beta.3, abra [planos.json](planos.json) e selecione um dos oito objetos. Forneça seus arquivos nos caminhos relativos indicados ou remova os campos opcionais `voz`, `legendas`, `ambiente` e `som_efeito` para trabalhar sem esses sons. Passe o objeto em `filme` a `criar_filme`. Os planos com fotos usam os cenários gerados no passo 2. Para uma montagem automática diferente, use as receitas abaixo.
+
+1. Grave a locução do campo `roteiro` ou peça a uma IA com síntese de fala. Salve o WAV indicado em `audio_narracao` na biblioteca, junto com um SRT de mesmo tempo em `legendas_prontas`. Para gerar o SRT com Whisper, instale o perfil `legendas` e omita o campo de legendas. Os MP4 incluem a interpretação final. A voz privada do Sound e os arquivos de áudio isolados ficam com o autor. As [legendas em inglês](../GUIDE.en.md#watch-in-english) acompanham os tempos dos exemplos publicados. O perfil `visuais` acrescenta análise de fotos e profundidade.
 2. Para ORLA e a mata, gere seis imagens com `.venv/bin/python -I -B exemplos/cenarios.py Filmes/midia`. No Windows use `.venv\Scripts\python.exe`. O script substitui os arquivos `orla1.jpg` a `orla3.jpg` e `mata1.jpg` a `mata3.jpg` no destino. Escolha uma pasta vazia.
 3. Escolha uma entrada em [receitas.json](receitas.json). Passe o objeto a `produzir_ideia` com os campos comuns abaixo. Os títulos dos vídeos estão em `nome`. O roteiro fornecido é preservado.
 4. Consulte `tarefa` até obter `concluida`. Compare a prévia e os avisos. O arquivo indicado em `resultado.fonte` é relativo à biblioteca.
@@ -19,6 +21,10 @@ As sete amostras foram renderizadas em CPU. Os MP4 incluem os cortes e o áudio 
 }
 ```
 
+### Hana em movimento
+
+O objeto `acao` em [planos.json](planos.json) inclui um campo de ambiente para a mixagem original. Retire `ambiente` para renderizar a sequência sem som. Veja [como ajustar a coreografia](../ponte/ANIMACAO.md).
+
 ### Paisagem em 3D
 
 Envie este projeto a `criar_filme` no campo `filme` e passe o ID a `exportar`. O tempo de processamento cresce com o número de pixels.
@@ -28,15 +34,15 @@ Envie este projeto a `criar_filme` no campo `filme` e passe o ID a `exportar`. O
   "nome": "O vale",
   "resolucao": "hd",
   "fps": 24,
-  "cenas": [{"fonte":"@vale","duracao":6,"semente":42,"intensidade":1}]
+  "cenas": [{"fonte":"@vale","duracao":6,"semente":42,"intensidade":1,"movimento":"aproximar","luz":"dourada"}]
 }
 ```
 
 ### Animação de Hana
 
-Use `exemplo_anime` sem argumentos para ver uma versão silenciosa. Para a versão falada, chame `narrar` com Helena e interpretação automática e forneça o texto abaixo. Gere um SRT com `transcrever`. Passe os dois nomes relativos a `exemplo_anime` nos campos `voz` e `legendas`. A amostra publicada ajusta a locução para a janela de oito segundos antes de transcrever.
+Use `exemplo_anime` sem argumentos para ver uma versão silenciosa. Para a versão falada, prepare uma gravação de até oito segundos com o texto abaixo e gere um SRT com `transcrever` ou forneça as legendas. Passe os dois nomes relativos a `exemplo_anime` nos campos `voz` e `legendas`. A amostra publicada usa uma pausa após a pergunta e uma chamada com energia no plano final.
 
-> O sol já vai se pôr. Mas eu fiz uma promessa. Vou seguir a luz até encontrar o meu caminho.
+> Olha... Tá vendo aquela luz? Eu sabia que ela ia voltar. Vem! É por ali!
 
 A [sequência editável](../ponte/anime.json) mostra o cenário, os cortes e os tempos das poses. Use `dirigir_ator` para alterar um ator. Para substituir o cenário ou acrescentar desenhos próprios, abra o filme, altere a ficha `anime` com `editar` e gere outra revisão. [Detalhes do motor](../ponte/ANIMACAO.md).
 

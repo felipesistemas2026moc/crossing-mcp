@@ -15,12 +15,22 @@ def interpolar(ator,t):
             b=ponto
             break
         a=b=ponto
-        for k in ('expressao','pose','olhar','falar'):
+        for k in ('expressao','pose','falar'):
             v=getattr(ponto,k)
             if v is not None:dados[k]=v
     u=0 if a.segundo==b.segundo else max(0,min(1,(t-a.segundo)/(b.segundo-a.segundo)))
     if a.curva=='suave':u=u*u*(3-2*u)
     if a.curva=='degrau':u=0
+    # O olhar chega ao alvo um instante antes do corpo. Preserve chaves em degrau.
+    anterior=ator.olhar
+    for ponto in chaves:
+        if ponto.segundo>t:break
+        if ponto.olhar is not None:anterior=ponto.olhar
+    dados['olhar']=anterior
+    if a is not b and b.olhar is not None and a.curva!='degrau':
+        janela=min(.16,b.segundo-a.segundo)
+        r=max(0,min(1,1+(t-b.segundo)/janela))
+        dados['olhar']=anterior+(b.olhar-anterior)*r*r*(3-2*r)
     return dados,tuple((1-u)*getattr(a,k)+u*getattr(b,k) for k in ('x','y','escala','giro','opacidade'))
 
 def montar(tela,imagem,pos,espelhar):
@@ -100,8 +110,11 @@ class Composicao:
                 key=(tempo,ab,dados['pose'],dados['expressao'],dados['olhar'])
                 if i not in self.cache or self.cache[i][0]!=key:
                     img=Image.new('RGBA',(1080,1440))
+                    dados['_chaves']=ator.model_dump(exclude_none=True)['chaves']
+                    dados['_pose_base']=ator.pose
                     desenhar(img,dados,tempo,ab)
                     self.cache[i]=(key,img)
                 img=self.cache[i][1]
             montar(fundo,img,pos,ator.espelhar)
+        if not self.ficha.fundo:self.fundo.primeiro_plano(fundo,t,x,y)
         return np.asarray(fundo).copy()

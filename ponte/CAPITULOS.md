@@ -1,11 +1,11 @@
 # Produção por capítulos
 
-Cada capítulo corresponde a um projeto já salvo no Travessia, com até 30 minutos de duração. Organize os identificadores das revisões na ordem do filme. Você pode repetir um projeto. Uma sequência de três projetos de vinte minutos pode gerar uma hora de vídeo.
+Cada capítulo corresponde a um projeto já salvo no Crossing, com até 30 minutos de duração. Organize os identificadores das revisões na ordem do filme. Você pode repetir um projeto. Uma sequência de três projetos de vinte minutos pode gerar uma hora de vídeo.
 
 ## Preparar o filme
 
 1. Escolha como primeiro capítulo o projeto que tem a resolução, o formato e a taxa de quadros desejados para o filme inteiro.
-2. Confira o início e o fim de cada capítulo. Os cortes entre projetos são diretos. O Travessia mantém as transições e os fades internos de cada projeto. Para uma passagem sem escurecimento, ajuste o campo `fade` dos projetos envolvidos.
+2. Confira o início e o fim de cada capítulo. Os cortes entre projetos são diretos. O Crossing mantém as transições e os fades internos de cada projeto. Para uma passagem sem escurecimento, ajuste o campo `fade` dos projetos envolvidos.
 3. Use `criar_serie` com um nome e a lista de projetos. Guarde o identificador `serie` retornado. A criação confere as revisões e calcula a duração sem renderizar.
 4. Solicite `exportar_serie` com esse identificador e acompanhe a tarefa. A ferramenta `consultar_serie` mostra quais capítulos já estão prontos. Quando terminar, abra o caminho relativo indicado em `fonte` dentro de `exportados/`. Reprodutores compatíveis permitem navegar pelos capítulos com os nomes dos projetos.
 
@@ -17,7 +17,7 @@ O áudio é estéreo a 48 kHz. Um capítulo mudo recebe silêncio até a frontei
 
 Em caso de cancelamento, reinício ou erro, corrija o problema indicado e exporte novamente **a mesma série**. A retomada acontece na fronteira entre capítulos. O capítulo em andamento pode precisar ser refeito. Não há reinício automático de tarefas depois que o processo termina.
 
-O Travessia grava o estado da fila e seus blocos em `series/`. Reserve espaço para esses arquivos e para o MP4 final. Os blocos permanecem disponíveis após a exportação para recompor o filme. Preserve as mídias originais, os projetos e a pasta de séries.
+O Crossing grava o estado da fila e seus blocos em `series/`. Reserve espaço para esses arquivos e para o MP4 final. Os blocos permanecem disponíveis após a exportação para recompor o filme. Preserve as mídias originais, os projetos e a pasta de séries.
 
 Ao retomar, o sistema verifica o conteúdo de fotos, clipes, áudios, legendas, referências de cor e blocos já produzidos com SHA-256. Ele refaz capítulos que perderam arquivos ou cujas mídias mudaram. Se a única perda for o MP4 final, basta repetir a união. Um arquivo final válido pode ser reaproveitado quando nada mudou. O sistema preserva saídas anteriores ao gerar uma nova versão.
 

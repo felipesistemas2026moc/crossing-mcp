@@ -317,7 +317,9 @@ class Cache:
                           fonte=self._hash(path) if path else c.fonte)
         desktop = RAIZ.parent/'desktop'
         modulos = [RAIZ/'montagem.py', RAIZ/'cinema.py', desktop/'engine_fx.py']
-        if c.fonte == '@vale':
+        if c.fonte == '@acao':
+            modulos.extend(RAIZ/n for n in ('acao.py','telhado.py','corpo_acao.py','personagem.py'))
+        elif c.fonte == '@vale':
             modulos.append(RAIZ/'paisagem.py')
         elif path is None:
             modulos.append(RAIZ/'cosmos.py')

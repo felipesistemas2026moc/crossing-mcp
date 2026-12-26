@@ -23,11 +23,18 @@ class TestCenario(unittest.TestCase):
                 original = np.asarray(imagem,dtype=np.float32)
                 self.assertGreater(original.std(),26)
                 cores[nome] = original.mean(axis=(0,1))
+                primeiro = np.asarray(cena.quadro(1/24,0,0))
+                # Uma fração de pixel já muda quase toda a paisagem. Medimos a
+                # intensidade do movimento e a continuidade entre fotogramas.
+                passo = np.abs(primeiro-original).mean()
+                self.assertGreater(passo,.16)
+                self.assertLess(passo,6)
                 for instante in (.5,4.1,120):
                     movel = np.asarray(cena.quadro(instante,0,0))
-                    mudanca = np.any(movel!=original,axis=2).mean()
-                    self.assertGreater(mudanca,.007)
-                    self.assertLess(mudanca,.6)
+                    mudanca = np.abs(movel-original)
+                    self.assertGreater(mudanca.mean(),1.4*passo)
+                    self.assertLess(mudanca.mean(),30.)
+                    self.assertGreater(np.any(mudanca>5,axis=2).mean(),.08)
                 self.assertTrue(np.array_equal(original,np.asarray(cena.quadro(0,0,0))))
         self.assertGreater(cores['campo'][1],cores['noite'][1])
         self.assertGreater(cores['cidade'][0],cores['noite'][0])
@@ -63,6 +70,27 @@ class TestCenario(unittest.TestCase):
         cena = Cenario('campo',-3,160,90)
         with self.assertRaises(ValueError):
             cena.quadro(float('nan'),0,0)
+        with self.assertRaises(ValueError):
+            cena.primeiro_plano(Image.new('RGB',(161,90)),0,0,0)
+
+    def test_sobreposicao_e_continuidade(self):
+        for nome in ('cidade','noite','campo'):
+            with self.subTest(nome=nome):
+                cena = Cenario(nome,9,320,180)
+                imagens = []
+                for t in (0,.5,0):
+                    tela = Image.new('RGB',cena.saida,(100,100,100))
+                    cena.primeiro_plano(tela,t,.3,-.5)
+                    imagens.append(np.asarray(tela))
+                self.assertTrue(np.array_equal(imagens[0],imagens[2]))
+                self.assertFalse(np.array_equal(imagens[0],imagens[1]))
+                fracao = np.any(imagens[0]!=100,axis=2).mean()
+                self.assertGreater(fracao,0)
+                self.assertLess(fracao,.09)
+                # O vento curva pontas e bases de forma independente.
+                a,x,y,_,_ = cena.planos[-1]
+                mapa = cena._vento(a,x,y,0,-1)-cena._vento(a,x,y,.5,-1)
+                self.assertGreater(mapa[:,:,0].std(),.1)
 
 
 if __name__=='__main__':

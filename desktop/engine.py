@@ -1,4 +1,4 @@
-"""Motor de vídeo local do Travessia Studio.
+"""Motor de vídeo local do Crossing Studio.
 
 Os caminhos dos recursos são relativos à pasta do projeto. O módulo não
 baixa modelos nem cria processos até que uma exportação seja solicitada.
@@ -256,7 +256,7 @@ def interpolate(before, middle, after):
 def _frames(line, workers, cancelled):
     # A fila contém no máximo um quadro por worker e um quadro à espera da
     # codificação. Coleta em ordem cronológica mesmo se os cálculos inverterem.
-    pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix='Travessia')
+    pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix='Crossing')
     pending = deque()
     previous = last_index = None
     try:

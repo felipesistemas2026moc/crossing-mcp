@@ -6,7 +6,7 @@ A análise observa o trecho usado na montagem, incluindo a velocidade e o enquad
 
 O rastreamento compara quadros vizinhos e também intervalos próximos de 125 ms. O ajuste de câmera separa o deslocamento dominante de movimentos locais. O indicador de tremor usa o percentil 78 da distância entre a trajetória observada e uma trajetória suavizada, em coordenadas normalizadas pela largura e pela altura. Pausas de pelo menos 0,38 s e movimentos locais divergentes geram avisos. Água, paralaxe, objetos independentes e pausas deliberadas também podem produzir esses sinais.
 
-Ao solicitar a correção, o Travessia habilita a estabilização apenas para trechos com indícios de tremor, movimento global confiável e ajuste para preencher o quadro. Durante a exportação, o motor mede a trajetória completa antes de aplicar o deslocamento. Preserva panorâmicas lineares e pode manter o original se detectar cortes, deformação, pouca textura ou movimento excessivo. Um pequeno recorte fixo evita bordas vazias. A correção se limita ao deslocamento horizontal e vertical. Revise elementos perto das margens.
+Ao solicitar a correção, o Crossing habilita a estabilização apenas para trechos com indícios de tremor, movimento global confiável e ajuste para preencher o quadro. Durante a exportação, o motor mede a trajetória completa antes de aplicar o deslocamento. Preserva panorâmicas lineares e pode manter o original se detectar cortes, deformação, pouca textura ou movimento excessivo. Um pequeno recorte fixo evita bordas vazias. A correção se limita ao deslocamento horizontal e vertical. Revise elementos perto das margens.
 
 ## Acabamento
 

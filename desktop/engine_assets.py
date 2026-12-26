@@ -1,4 +1,4 @@
-"""Leitura, análise de profundidade e separação dos planos do Travessia."""
+"""Leitura, análise de profundidade e separação dos planos do Crossing."""
 from __future__ import annotations
 
 import hashlib

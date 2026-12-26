@@ -79,9 +79,9 @@ def abrir(testar=False):
         raise RuntimeError('Use um terminal interativo para exibir a credencial.')
     with sessao(SSH,BASE) as (token,total,proc):
         if testar:
-            print(f'Travessia OK. {total} ferramentas, OpenAPI, autenticação e leitura da biblioteca verificados.')
+            print(f'Crossing OK. {total} ferramentas, OpenAPI, autenticação e leitura da biblioteca verificados.')
             return
-        print(f'\nTravessia   /   {total} ferramentas disponíveis\n')
+        print(f'\nCrossing   /   {total} ferramentas disponíveis\n')
         print('Endereço   ',BASE)
         print('Catálogo   ',BASE+'/v1/tools')
         print('OpenAPI    ',BASE+'/openapi.json')

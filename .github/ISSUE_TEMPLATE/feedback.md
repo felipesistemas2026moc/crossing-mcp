@@ -1,5 +1,5 @@
 ---
-name: Avaliação do Travessia
+name: Avaliação do Crossing
 about: Conte o que funcionou, relate um problema ou sugira uma melhoria.
 title: ""
 labels: ""
@@ -25,7 +25,7 @@ Conte o que funcionou, o que faltou e o resultado que esperava. Para sugestões,
 
 ## Ambiente
 
-- Versão do Travessia e do Python
+- Versão do Crossing e do Python
 - Windows ou Linux e versão
 - Perfil de instalação e conexão por MCP ou HTTP
 - Técnica e resolução, se aplicável

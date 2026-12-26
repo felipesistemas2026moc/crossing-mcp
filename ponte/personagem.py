@@ -1,4 +1,4 @@
-"""Hana, exploradora original do Travessia. Ilustração articulada em RGBA."""
+"""Hana, exploradora original do Crossing. Ilustração articulada em RGBA."""
 from __future__ import annotations
 
 from functools import lru_cache
@@ -21,6 +21,95 @@ _OURO='#ffbc54'
 _CLARO='#fff6c5'
 _COBRE='#985137'
 _PADRAO=dict(cabelo='#17647A',olhos='#D98B32',roupa='#FFF0CC',lenco='#D63742')
+
+
+def _suave(u):
+    u=max(0.,min(1.,u))
+    return u*u*(3-2*u)
+
+
+def _arco(t,chaves):
+    """Curva de ação com tangente contínua. Independe da ordem de renderização."""
+    t%=chaves[-1][0]
+    for (ti,vi),(tf,vf) in zip(chaves,chaves[1:]):
+        if ti<=t<tf:
+            return vi+(vf-vi)*_suave((t-ti)/(tf-ti))
+    return chaves[-1][1]
+
+
+def _pulso(t,centro,largura):
+    return math.exp(-((t-centro)/largura)**2)
+
+
+_PESO=((0,-.22),(.19,-.57),(.74,.96),(.97,.76),(1.26,.8),(1.83,-.84),
+       (2.06,-.71),(2.42,-.8),(2.92,.62),(3.38,.43),(4.1,-.22))
+_NOD=((0,.02),(.2,.38),(.56,-.44),(.86,.04),(1.17,-.07),(1.39,.98),
+      (1.62,-.3),(1.88,.04),(2.32,-.1),(2.62,.55),(2.91,-.32),(3.31,.02))
+_ATENCAO=((0,-.08),(.28,-.08),(.41,.31),(.85,.31),(.99,.07),(1.62,.07),
+          (1.76,-.35),(2.14,-.35),(2.27,.15),(3.14,.15),(3.29,-.08))
+
+
+def _pose(config,t):
+    """A mão começa a sair do repouso antes da marca e freia depois dela."""
+    chaves=config.get('_chaves') or ()
+    pose=config.get('_pose_base','repouso') if chaves else config.get('pose','repouso')
+    trechos=[(0.,pose)]
+    for chave in chaves:
+        valor=chave.get('pose')
+        if not valor or valor==trechos[-1][1]:
+            continue
+        instante=chave['segundo']
+        if instante==trechos[-1][0]:
+            trechos.pop()
+        trechos.append((instante,valor))
+    for i,(inicio,valor) in enumerate(trechos):
+        if valor=='repouso':
+            continue
+        fim,proxima=trechos[i+1] if i+1<len(trechos) else (math.inf,None)
+        antes=.21 if i and trechos[i-1][1]=='repouso' else 0.
+        depois=.08 if proxima=='repouso' else 0.
+        if inicio-antes<=t<fim+depois:
+            idade=t-inicio
+            alta=_suave((idade+antes)/(.32 if i else .38))
+            baixa=_suave((fim+depois-t)/.32)
+            impulso=alta*baixa
+            return valor,idade,impulso
+    return 'repouso',t,0.
+
+
+def _atuar(config,t,boca,p,olhar,expressao):
+    pose,idade,gesto=_pose(config,t)
+    s=t+.13*math.sin(p*2.3)
+    peso=_arco(s,_PESO)
+    inercia=_arco(s-.18,_PESO)-peso
+    acento=_arco(s,_NOD)
+    compasso=_arco(s+.07,_ATENCAO)
+    alegre=expressao=='alegre'
+    firme=expressao=='determinada'
+    direcao={'acenar':1,'apontar':-1,'peito':.55}.get(pose,0)
+    # O quadril conduz a transferência de peso. A cabeça compensa a linha
+    # dos ombros e o olhar chega ao destino um pouco antes do rosto.
+    sinal=gesto*direcao
+    levantar=gesto*_pulso(idade,.39,.17)
+    recuo=gesto*_pulso(idade,.14,.12)
+    respiracao=math.sin(t*2.67+p)
+    ombros=.055*peso-.037*sinal+.023*inercia
+    quadril=14*peso+7*math.sin(1.7*t+p)
+    inspirar=.98+.025*respiracao-.023*acento+.024*levantar
+    guinada=min(1.,max(-1.,.83*olhar+.44*peso+.29*inercia))
+    rot=.088*_arco(s-.1,_PESO)+.052*sinal+.022*math.sin(3.8*t+p)
+    rot+=.032 if alegre else -.052 if expressao=='triste' else 0.
+    # Impulso de retorno com atraso em relação ao braço e ao tronco.
+    dx=quadril+ombros*485+guinada*13+11*inercia
+    dy=23-12*respiracao+29*acento+16*recuo-16*levantar-3*boca
+    if firme:
+        dy+=10
+    abertura=1+.019*acento+.015*gesto+.009*math.sin(2.6*t+p)
+    dy=max(dy,(abertura-1)*700+max(0,202*rot-12,-103*rot-9))
+    olhos=max(-1,min(1,.86*olhar+compasso+.055*math.sin(5.3*t+p)))
+    return dict(pose=pose,idade=idade,gesto=gesto,quadril=quadril,ombros=ombros,
+                inspirar=inspirar,dx=dx,dy=dy,rot=rot,escala=abertura,guinada=guinada,
+                olhos=olhos,acento=acento,inercia=inercia,peso=peso,respiracao=respiracao)
 
 
 def _mix(a,b,k):
@@ -131,7 +220,7 @@ def _estrela(a,x,y,r,angulo=0,cor=_OURO):
     g.p('#ce7134',[(0,0),(r*.73,0),(r*.19,r*.2),(0,r*.87)])
 
 
-def _corpo(a,cor,pose):
+def _corpo(a,cor,pose,gesto):
     s=_mix(cor,'#69445d',.35)
     m=_mix(cor,'#38304a',.53)
     l=_mix(cor,'#ffffff',.67)
@@ -191,13 +280,16 @@ def _corpo(a,cor,pose):
     a.p(_SOMBRA,'425 684 639 686 Q626 781 673 822 L594 884 487 811 Q446 789 425 684')
     a.p('#d88078','424 696 630 681 635 766 544 825 440 765')
     a.l(_FUNDA,2.5,'442 773 Q456 823 497 853')
-    if pose in ('acenar','apontar'):
+    if pose in ('acenar','apontar') and gesto>.42:
         lado=a if pose=='acenar' else a.grupo(1080,0,sx=-1)
-        lado.p((0,0,0,0),'0 1457 0 1253 92 1211 233 1263 246 1372 222 1462')
-        lado.l(_TINTA,4,'248 1368 222 1462')
+        k=_suave((gesto-.42)/.56)
+        ponta=24+200*k
+        borda=[(49,1275),(65+91*k,1342),(ponta,1385),(ponta,1495)]
+        lado.p((0,0,0,0),[(0,1495),(0,1275),*borda])
+        lado.l(_TINTA,4,borda)
 
 
-def _cauda(a,cor,t):
+def _cauda(a,cor,t,mov):
     s=_mix(cor,'#511238',.56)
     m=_mix(cor,'#331331',.74)
     l=_mix(cor,'#ff9946',.52)
@@ -206,9 +298,12 @@ def _cauda(a,cor,t):
         k=np.clip((438-x)/355,0,1)
         # Preservar a ponta bifurcada mesmo quando o compositor desloca
         # a personagem para um dos lados da cena.
-        u=x+.35*np.maximum(0,198-x)
-        return np.stack((u+12*k*np.sin(3.37*t+k*4),
-                         y+k*(42*np.sin(3.65*t-k*5)+13*np.sin(5*t-8*k))),axis=1)
+        u=x+.47*np.maximum(0,198-x)
+        atraso=k*4.13+(y-849)*.002
+        j=3.83*t-atraso
+        return np.stack((u+k*(19*np.cos(j)+10*mov['inercia']),
+                         y+k*(74*np.sin(j)+31*np.sin(5.27*t-1.5*atraso)
+                              +44*mov['inercia']-24*mov['acento'])),axis=1)
     b=a.grupo(vento=onda)
     b.p(s,'425 876 Q301 842 210 879 Q128 909 -47 774 L9 912 -29 974 C145 1048 217 921 381 957',_TINTA,5)
     b.p(m,'25 903 C167 952 177 882 300 875 L196 921 Q116 991 25 903')
@@ -266,7 +361,7 @@ def _iris(cor):
     return Image.fromarray(saida)
 
 
-def _olho(cor,dir,expressao,aberto,olhar):
+def _olho(cor,dir,expressao,aberto,olhar,vertical):
     # O espelhamento altera a anatomia do olho direito. O reflexo de luz
     # continua do mesmo lado nos dois olhos.
     tam=240*_SS
@@ -285,7 +380,7 @@ def _olho(cor,dir,expressao,aberto,olhar):
         # A pálpebra cobre a íris durante a piscada, sem achatá-la.
         iris=Image.new('RGBA',img.size)
         cx=122+olhar*24
-        cy=105+({'triste':9,'surpresa':4}.get(expressao,0))
+        cy=105+({'triste':9,'surpresa':4}.get(expressao,0))+vertical
         fator=.86 if expressao=='surpresa' else 1.
         forma=_iris(cor)
         if fator!=1:
@@ -340,37 +435,52 @@ def _sobrancelha(a,x,y,dir,expressao):
     b.p('#382333',arcos[expressao],_LINHA,1.4)
 
 
-def _boca(a,k,expressao):
+def _boca(a,k,expressao,t,guinada):
     largura={'alegre':61,'surpresa':31,'triste':40,'determinada':47}.get(expressao,47)
     curva={'alegre':18,'triste':-8,'surpresa':0,'determinada':-2}.get(expressao,9)
     if expressao=='surpresa':
-        k=.29+.71*k
+        k=.24+.76*k
+    # O envelope de voz comanda a abertura. Alternar a forma arredondada
+    # e a vogal aberta quebra a rigidez sem inventar sílabas no silêncio.
+    redondo=k*_arco(t,((0,.2),(.16,.94),(.32,.03),(.59,.25),(.71,.87),(.92,.04),(1.29,.2)))
+    largura*=1+.11*k-.55*redondo
+    curva*=1-.9*redondo
     abre=k*({'alegre':68,'surpresa':70,'triste':39}.get(expressao,53))
+    abre*=1+.18*redondo
     cantos=-curva
-    b=a.grupo(548,648-abre*.13,sx=largura/50)
-    topo=f'-50 {cantos} C-35 {cantos+3} -20 {-abre*.2} -5 {-abre*.22} Q19 {-abre*.28} 50 {cantos}'
+    b=a.grupo(548+14*guinada,648-abre*.065,ang=.043*math.sin(t*4.65)*k,sx=largura/50)
+    # Contornos paramétricos com cantos coincidentes. A língua e os
+    # dentes ficam recortados pela mesma abertura, inclusive no meio-tom.
+    x=np.linspace(-1,1,43)
+    labios=cantos*x*x+1.25*np.sin(x*4.15)
+    fenda=(1-x*x)**(.83-.25*redondo)
+    topo=labios-.24*abre*fenda
+    inferior=labios+.72*abre*fenda
+    pontos=lambda y:np.stack((50*x,y),axis=1)
     if k<.085:
-        b.l(_LINHA,4,topo)
-        b.l('#b46c69',2,'-48 0 -42 -3' if curva<0 else '-53 -7 -46 -9')
+        b.l(_LINHA,4,pontos(labios))
     else:
-        inf=f' C32 {abre*.96} -26 {abre*.98} -50 {cantos}'
-        b.p('#70253a',topo+inf,_LINHA,3.4)
-        if k>.24:
-            b.p('#e27378',f'-27 {abre*.43} Q0 {abre*.21} 26 {abre*.44} Q0 {abre*.94} -27 {abre*.43}')
-        if expressao!='surpresa' and k>.33:
-            b.p('#fff8e6',f'-42 {cantos+3} Q-14 {-abre*.17} 0 {-abre*.19} Q20 {-abre*.2} 43 {cantos+3} Q32 {abre*.04} 17 {abre*.04} Q-10 {abre*.11} -27 {abre*.025}')
+        contorno=np.vstack((pontos(topo),pontos(inferior)[::-1]))
+        b.p('#692536',contorno)
+        if k>.18:
+            lingua=inferior-abre*np.maximum(0,.35-.94*x*x)
+            b.p('#e8757c',np.vstack((pontos(lingua),pontos(inferior)[::-1])))
+        if expressao!='surpresa' and k>.15:
+            dentes=topo+fenda*min(13,abre*.31)*(1-.91*redondo)
+            b.p('#fff8e8',np.vstack((pontos(topo),pontos(dentes)[::-1])))
+        b.l(_LINHA,3.2,contorno)
     b.e('#dc8f82',0,abre*.72+16,13,2.7)
     b.e('#fff8e7',-5,abre*.72+12,7,2.5)
 
 
-def _rosto(a,p,t,expressao,boca,olhar,olhos):
+def _rosto(a,p,t,expressao,boca,mov,olhos):
     # Orelha, brinco e base do rosto, com sombra sob a franja.
     a.p(_PELE,'309 520 Q259 460 240 518 C229 559 274 631 329 627',_LINHA,4)
     a.p(_SOMBRA,'295 532 Q253 478 256 535 Q266 577 294 586 Q269 551 295 532')
     a.l(_LINHA,3,'252 528 Q265 501 290 537 L277 557 292 572')
     a.e(_OURO,282,596,11,borda=_LINHA)
     a.e(_CLARO,279,592,4)
-    fio=a.grupo(ang=.16*math.sin(4.6*t+p),centro=(282,596))
+    fio=a.grupo(ang=.25*math.sin(4.6*t+p)+mov['inercia']*.51,centro=(282,596))
     fio.l(_LINHA,5,'282 601 282 636')
     fio.l(_OURO,2,'282 601 282 636')
     _estrela(fio,282,650,21)
@@ -387,24 +497,35 @@ def _rosto(a,p,t,expressao,boca,olhar,olhos):
         for j in range(4):
             xx=x-19+11*j
             a.l('#dd8c7e',1.7,[(xx-2,573),(xx+6,562)])
-    _sobrancelha(a,429,397,1,expressao)
-    _sobrancelha(a,652,393,-1,expressao)
+    giro=mov['guinada']
+    nod=mov['acento']
+    face=a.grupo(17*giro,7*nod,ang=.014*giro,centro=(542,509))
+    arco=9*nod-10*boca+4*math.sin(t*4.3+p)
+    _sobrancelha(face,429,397+arco+5*giro,1,expressao)
+    _sobrancelha(face,652,393+arco-5*giro,-1,expressao)
     ciclo=(t+p*.48)%4.1
-    aberto=min(1.,abs(ciclo-2.77)/.095)
-    mirar=max(-1,min(1,olhar+.045*math.sin(t*1.83+p)))
-    a.colar(_olho(olhos,1,expressao,aberto,mirar),424,489)
-    a.colar(_olho(olhos,-1,expressao,aberto,mirar),649,485)
+    aberto=_suave(abs(ciclo-2.77)/(.104 if ciclo<2.77 else .146))
+    aberto*=1-.17*max(0,nod)+.058*math.sin(3.35*t+p)
+    if expressao=='alegre':
+        aberto*=1-.97*_pulso(t%4.1,1.62,.108)
+    mirar=mov['olhos']
+    vertical=8*nod+3*math.sin(3.21*t+p)
+    for dir,x,y in ((1,424,489),(-1,649,485)):
+        olho=face.grupo(sx=1+dir*giro*.078,centro=(x,y))
+        olho.colar(_olho(olhos,dir,expressao,aberto,mirar,vertical),x,y)
+    a=face
     # Pequenas sardas sobre o nariz.
     for x,y in [(444,557),(455,563),(466,558),(480,565),(611,557),(628,559),(637,552),(659,563)]:
         a.e('#c78570',x,y,1.8)
-    a.p('#e29681','552 534 566 566 550 575 555 564')
-    a.l('#a75e58',2.7,'556 553 565 566 556 572')
-    a.p('#fff8e5','542 531 545 570 537 560')
-    a.e('#ae615b',543,584,3,1.6)
-    _boca(a,boca,expressao)
+    nariz=a.grupo(15*giro,0)
+    nariz.p('#e29681','552 534 566 566 550 575 555 564')
+    nariz.l('#a75e58',2.7,'556 553 565 566 556 572')
+    nariz.p('#fff8e5','542 531 545 570 537 560')
+    nariz.e('#ae615b',543,584,3,1.6)
+    _boca(a,boca,expressao,t,giro)
 
 
-def _cabelo(a,cor,t,p,frente):
+def _cabelo(a,cor,t,p,frente,mov):
     sombra=_mix(cor,'#0f1330',.48)
     fundo=_mix(cor,'#0c112b',.73)
     luz=_mix(cor,'#6fdfd8',.47)
@@ -413,10 +534,12 @@ def _cabelo(a,cor,t,p,frente):
     def vento(pts):
         x,y=pts.T
         peso=np.clip((y-348)/425,0,1)**1.9
-        dx=peso*(16*np.sin(3.6*t+p+y*.011)+8*np.sin(5*t-x*.016))
-        dy=peso*9*np.sin(3.6*t+.023*x+p)
+        dx=peso*(35*np.sin(3.6*t+p+y*.011)+16*np.sin(5*t-x*.016)+61*mov['inercia'])
+        dy=peso*(23*np.sin(3.6*t+.023*x+p)-18*mov['acento'])
         if frente:
-            dx+=np.clip((y-256)/200,0,1)*np.maximum(0,1-abs(x-530)/230)*5*np.sin(3.8*t+.014*x+p)
+            franja=np.clip((y-196)/246,0,1)*np.maximum(0,1-abs(x-530)/272)
+            dx+=franja*(23*np.sin(3.8*t+.014*x+p)+37*mov['inercia']+12*mov['guinada'])
+            dy+=franja*(13*np.sin(4*t+.011*x+p)+9*mov['acento'])
         return np.stack((x+dx,y+dy),axis=1)
     b=a.grupo(vento=vento)
     if not frente:
@@ -431,7 +554,7 @@ def _cabelo(a,cor,t,p,frente):
         b.l(tinta,3,'191 725 Q214 763 164 794')
         return
     # Mechas soltas no topo da cabeça.
-    topo=a.grupo(ang=.052*math.sin(t*3.7+p),centro=(491,168))
+    topo=a.grupo(ang=.098*math.sin(t*3.7+p)+.106*mov['inercia'],centro=(491,168))
     topo.p(cor,'500 172 C459 128 390 34 307 99 C348 38 450 25 504 146 Q492 57 582 31 Q500 75 523 168',tinta,4)
     topo.p(luz,'323 87 Q397 13 479 124 Q389 46 323 87')
     topo.l(tinta,2.7,'473 127 Q430 58 384 40')
@@ -579,8 +702,8 @@ def _peito(a,cor):
         b=a.grupo(x,y,ang)
         b.e('#ffcdb8',0,0,7,13,borda='#da8d7d',largura=1.5)
         b.e(_SOL,-2,-3,2.5,5)
-    a.p(cor,'41 1453 Q35 1352 121 1278 Q200 1214 263 1143 L410 1254 Q360 1350 292 1456',_TINTA,5)
-    a.p(s,'84 1451 265 1308 221 1327 319 1244 387 1278 278 1456')
+    a.p(cor,'61 1540 Q35 1507 41 1453 Q35 1352 121 1278 Q200 1214 263 1143 L410 1254 Q360 1350 292 1456 Q183 1594 61 1540',_TINTA,5)
+    a.p(s,'65 1535 84 1451 265 1308 221 1327 319 1244 387 1278 289 1454 Q191 1582 65 1535')
     a.p(s,'191 1223 222 1178 379 1286 305 1286 241 1232 238 1261')
     a.p('#fffae8','138 1272 205 1219 237 1242 161 1288 183 1288 90 1351')
     a.p('#273649','210 1185 280 1114 Q360 1157 435 1227 L378 1311 Q265 1264 210 1185',_TINTA,5)
@@ -592,46 +715,98 @@ def _peito(a,cor):
     a.e(_CLARO,335,1209,6)
 
 
-def _gesto(a,pose,cor,t,p):
+def _gesto(a,mov,cor,t,p):
+    pose=mov['pose']
+    idade=mov['idade']
+    alto=mov['gesto']
+    if alto<=0 or pose=='repouso':
+        return
+    resp=mov['respiracao']
+    impulso=_pulso(idade,.43,.145)-.6*_pulso(idade,.64,.12)
     if pose=='peito':
-        _peito(a.grupo(0,-5*math.sin(2.87*t+p),.018*math.sin(3*t+p),centro=(147,1420)),cor)
-    if pose in ('acenar','apontar'):
-        aceno=pose=='acenar'
-        b=a if aceno else a.grupo(1080,0,sx=-1)
-        b=b.grupo(20,-7*math.sin(3.5*t+p),.022*math.sin(t*4+p),centro=(150,1390))
-        r=.129*math.sin(6.7*t+p)+.035 if aceno else .026*math.sin(t*2.8+p)
-        mao=b.grupo(ang=r,centro=(160,975))
+        pressao=.61*_arco(idade,_NOD)+.35*math.sin(t*4.3+p)+.65*impulso
+        def apoio(pts):
+            x,y=pts.T
+            ponta=np.clip((1220-y)/235,0,1)**1.85
+            return np.stack((x+ponta*((x-435)*.114*pressao+13*resp),
+                             y+ponta*(17*pressao+6*np.sin(t*4+x*.026))),axis=1)
+        # O braço cruza o corpo, amortece ao tocar o peito e acompanha o fôlego.
+        base=a.grupo(23*alto,167*(1-alto)-16*resp,
+                     1.22*(1-alto)+.124*pressao-.16,centro=(124,1405),vento=apoio)
+        _peito(base,cor)
+        return
+    aceno=pose=='acenar'
+    b=a if aceno else a.grupo(1080,0,sx=-1)
+    v=idade+.045*math.sin(p)
+    if aceno:
+        balanco=math.sin(6.89*v-.13)
+        gesto=.105+.137*balanco
+        punho=.133+.351*math.sin(6.89*v-.71)
+        altura=-28*math.cos(6.89*v)-33*impulso
+    else:
+        # Recolher, estender o indicador e devolver o peso ao ombro.
+        apontar=_arco(v,((0,.45),(.29,.1),(.51,1.),(.68,.76),(1.04,.73),
+                         (1.28,.28),(1.55,.98),(1.77,.78),(2.34,.43),(2.69,.45)))
+        gesto=.326-.313*apontar
+        punho=.53-.6*apontar
+        altura=109-173*apontar
+    # Cotovelo e pulso têm eixos independentes. A palma descreve um arco
+    # em torno do cotovelo, nunca se desloca solta em relação ao punho.
+    rot=1.54*(1-alto)+alto*gesto
+    ang=1.92*(1-alto)+alto*punho
+    levantar=(1-alto)*250+alto*altura
+    braco=b.grupo(37+9*math.sin(3.6*t+p),levantar,rot,centro=(147,1384))
+    def dedos(pts):
+        x,y=pts.T
+        k=np.clip((824-y)/212,0,1)**1.8
         if aceno:
-            _aceno(mao)
+            fechar=.55*(1-alto)+.25+.21*math.cos(v*6.89+.4)
+            dx=k*((148-x)*fechar*.31+16*np.sin(v*6.89+x*.011))
+            dy=k*(48*fechar+8*np.sin(v*6.89+x*.026))
         else:
-            _apontar(mao)
-        _manga(b,cor)
+            curvar=(1-alto)*.84+.62*(1-apontar)
+            dx=k*43*curvar
+            dy=k*98*curvar
+        return np.stack((x+dx,y+dy),axis=1)
+    mao=braco.grupo(ang=ang-rot,centro=(160,975),vento=dedos)
+    if aceno:
+        _aceno(mao)
+    else:
+        _apontar(mao)
+    _manga(braco,cor)
 
 
 def desenhar(tela:Image.Image,config:dict,t:float,boca:float)->None:
-    """Compõe Hana na tela RGBA. O tempo em segundos controla gestos e vento."""
+    """Compõe Hana na tela RGBA, com atuação determinística por segundo."""
     cores={k:_cor(config,k) for k in _PADRAO}
-    pose=config.get('pose','repouso')
     expressao=config.get('expressao','neutra')
     if expressao not in ('neutra','alegre','surpresa','determinada','triste'):
         expressao='neutra'
     olhar=max(-1.,min(1.,float(config.get('olhar',0))))
     fase=(int(config.get('semente',42))%389)/389*math.pi
     boca=max(0.,min(1.,float(boca)))
-    r=math.sin(t*2.87+fase)
-    dx=5*math.sin(t*1.84+fase)
-    dy=-6*r
-    rot=.022*math.sin(1.93*t+fase)+{'alegre':.055,'triste':-.08,'surpresa':.018}.get(expressao,0)
+    mov=_atuar(config,t,boca,fase,olhar,expressao)
     tecido=np.zeros((1440*_SS,1080*_SS,4),dtype=np.uint8)
     a=_Arte(tecido)
-    corpo=a.grupo(dx*.57,dy*.69,ang=dx*.001,centro=(541,1000))
-    cabeca=a.grupo(dx+olhar*10,dy-3*boca,ang=rot,centro=(540,725))
-    _cauda(corpo,cores['lenco'],t+fase)
-    _cabelo(cabeca,cores['cabelo'],t,fase,False)
-    _corpo(corpo,cores['roupa'],pose)
-    _lenco(corpo,cores['lenco'])
-    _rosto(cabeca,fase,t,expressao,boca,olhar,cores['olhos'])
-    _cabelo(cabeca,cores['cabelo'],t,fase,True)
-    _gesto(corpo,pose,cores['roupa'],t,fase)
+    corpo=a.grupo(mov['quadril'],12,ang=mov['ombros'],centro=(541,1440),
+                  sx=.963+.012*mov['respiracao'],sy=mov['inspirar'])
+    cabeca=a.grupo(mov['dx'],mov['dy'],ang=mov['rot'],centro=(540,725),
+                   sx=mov['escala'],sy=mov['escala'])
+    def maxilar(pts):
+        x,y=pts.T
+        k=np.clip((y-582)/190,0,1)**1.57
+        return np.stack((x+k*14*mov['guinada'],y+k*13*boca),axis=1)
+    def pano(pts):
+        x,y=pts.T
+        folga=np.clip((y-824)/365,0,1)
+        return np.stack((x+folga*(26*mov['inercia']+11*np.sin(3.4*t+y*.013)),
+                         y+folga*(18*mov['respiracao']+11*np.sin(4*t+x*.015))),axis=1)
+    _cauda(corpo,cores['lenco'],t+fase,mov)
+    _cabelo(cabeca,cores['cabelo'],t,fase,False,mov)
+    _corpo(corpo,cores['roupa'],mov['pose'],mov['gesto'])
+    _lenco(corpo.grupo(vento=pano),cores['lenco'])
+    _rosto(cabeca.grupo(vento=maxilar),fase,t,expressao,boca,mov,cores['olhos'])
+    _cabelo(cabeca,cores['cabelo'],t,fase,True,mov)
+    _gesto(corpo,mov,cores['roupa'],t,fase)
     amostra=cv.resize(tecido,tela.size,interpolation=cv.INTER_AREA)
     tela.alpha_composite(Image.frombytes('RGBa',tela.size,amostra.tobytes()).convert('RGBA'))

@@ -1,4 +1,4 @@
-# Segurança do Travessia MCP
+# Segurança do Crossing MCP
 
 ## Como informar uma falha
 

@@ -1,4 +1,4 @@
-# Contribuir com o Travessia MCP
+# Contribuir com o Crossing MCP
 
 Uma contribuição pode começar com um exemplo que mostra um corte ruim, uma correção de legenda, uma tradução ou uma descrição de uma etapa confusa. O [guia principal](README.md) reúne os exemplos e a instalação.
 
@@ -40,4 +40,4 @@ Troque o nome do arquivo pelo teste do módulo alterado. A [integração contín
 
 Descreva no pull request o problema, a mudança, os testes executados e o que ainda precisa ser verificado. Se houver mudanças visuais, prefira comparações feitas com os exemplos públicos. Mantenha bibliotecas pessoais, modelos baixados, ambientes virtuais, chaves, logs e saídas temporárias fora do envio.
 
-Consulte [LICENSE](LICENSE) para os termos do projeto. Inclua apenas material que possa compartilhar e identifique os componentes de terceiros.
+Ao enviar código original para o Crossing MCP, você concorda em disponibilizá-lo sob a GNU GPL versão 3 ou posterior (GPL-3.0-or-later). Consulte [LICENSE](LICENSE) para os termos do projeto. Inclua apenas material que possa compartilhar e identifique os componentes de terceiros.

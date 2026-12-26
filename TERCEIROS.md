@@ -1,19 +1,20 @@
 # Componentes externos e créditos
 
-Consulte [LICENSE](LICENSE) para os termos do Travessia. As bibliotecas, os executáveis, as fontes e os modelos externos têm termos próprios. A seleção instalada depende do perfil e da plataforma. As referências abaixo identificam a origem dos componentes usados pelo projeto e pelos exemplos.
+Consulte [LICENSE](LICENSE) para os termos do Crossing. As bibliotecas, os executáveis, as fontes e os modelos externos têm termos próprios. A seleção instalada depende do perfil e da plataforma. As referências abaixo identificam a origem dos componentes usados pelo projeto e pelos exemplos.
 
 ## Demonstrações da beta
 
-Os sete [vídeos de exemplo](exemplos/README.md) usam imagens produzidas pelo Travessia. Seis deles têm roteiros originais, vozes sintéticas em português brasileiro e legendas. Um deles mostra uma paisagem 3D sem narração. Não há música nos MP4. ORLA é uma bebida fictícia. O som de bolhas é um efeito sonoro. As representações do espaço são ilustrações.
+Os oito [vídeos de exemplo](exemplos/README.md) usam imagens produzidas pelo Crossing. Seis deles têm roteiros originais, vozes sintéticas em português brasileiro e legendas. A paisagem e a cena de ação usam efeitos sem narração. Não há música nos MP4. ORLA é uma bebida fictícia. A IA conectada gerou a locução em português brasileiro com uma voz original no Sound da OpenAI. Os passos, golpes, estilhaços, vento, água e som da lata também vieram do Sound. O Crossing combinou os sons com as imagens. Os vídeos são demonstrações. A referência privada de voz, os arquivos de continuação e as gravações isoladas não integram a distribuição. A licença GPL do código não altera os termos dos recursos externos. As representações do espaço são ilustrações.
 
 | Vídeo | Voz |
 | --- | --- |
-| [Os anéis de Saturno](exemplos/aneis.mp4) | Helena |
-| [Lume e a primeira estrela](exemplos/lume.mp4) | Helena |
-| [ORLA](exemplos/orla.mp4) | Helena |
-| [Antes do sol](exemplos/mata.mp4) | Faber |
-| [Mude o ponto de vista](exemplos/vertical.mp4) | Faber |
-| [Hana • Além da colina](exemplos/anime.mp4) | Helena |
+| [Os anéis de Saturno](exemplos/aneis.mp4) | Voz externa |
+| [Lume e a primeira estrela](exemplos/lume.mp4) | Voz externa |
+| [ORLA](exemplos/orla.mp4) | Voz externa |
+| [Antes do sol](exemplos/mata.mp4) | Voz externa |
+| [Mude o ponto de vista](exemplos/vertical.mp4) | Voz externa |
+| [Hana • A luz voltou](exemplos/anime.mp4) | Voz externa |
+| [Hana • Prisma](exemplos/acao.mp4) | Sem narração |
 | [O vale](exemplos/vale.mp4) | Sem narração |
 
 Os [roteiros e as receitas](exemplos/receitas.json) registram os parâmetros usados e as referências factuais fornecidas. A referência sobre [Saturno, da NASA](https://science.nasa.gov/saturn/facts/), orienta o texto do primeiro exemplo. A arte de ORLA e as paisagens de floresta são geradas pelo [script de cenários](exemplos/cenarios.py).
@@ -72,7 +73,7 @@ O [preparador do acelerador](ponte/acelerador.py) usa [ComfyUI](https://github.c
 
 ## Ferramentas de empacotamento
 
-Os componentes abaixo participam do empacotamento independente do Studio. Para identificar os modelos oferecidos pelo instalador do Travessia MCP, consulte [instalacao/modelos.json](instalacao/modelos.json).
+Os componentes abaixo participam do empacotamento independente do Studio. Para identificar os modelos oferecidos pelo instalador do Crossing MCP, consulte [instalacao/modelos.json](instalacao/modelos.json).
 
 - Para Windows, a rotina referencia a [distribuição incorporável do Python 3.13.5](https://www.python.org/downloads/release/python-3135/), [whisper.cpp 1.8.3](https://github.com/ggml-org/whisper.cpp/releases/tag/v1.8.3), [ONNX Runtime 1.23.2](https://github.com/microsoft/onnxruntime/releases/tag/v1.23.2) e os pacotes [FlatBuffers](https://github.com/google/flatbuffers), [Protocol Buffers](https://github.com/protocolbuffers/protobuf), [packaging](https://github.com/pypa/packaging) e [pathvalidate](https://pypi.org/project/pathvalidate/).
 - Para Android, a rotina referencia [ONNX Runtime Android](https://repo.maven.apache.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/1.23.2/), o código de whisper.cpp, os pesos Tiny quantizados do Whisper e a variante quantizada do Depth Anything V2 Small. A compilação nativa usa [Android NDK](https://developer.android.com/ndk) e [CMake](https://cmake.org/).

@@ -13,7 +13,7 @@ GUIA={
  'desempenho':('medir_servidor → tarefa → modelos_ia','Meça novamente depois de mudar hardware. Compare o mesmo tipo de amostra e confira o cache de cada exportação.'),
  'consulta_ia':('modelos_ia → consultar_ia → tarefa','Para ler uma prévia use modelo com visão. Os pareceres são dados de edição, sem autorização para executar ações.'),
  'montagem':('planejar → previa → editar → revisar → exportar','Use imagens e clipes disponíveis. Comece com prévia e preserve a resolução combinada.'),
- 'anime':('exemplo_anime → dirigir_ator → previa → exportar','Para dirigir personagens use @anime, poses e chaves. Para outros desenhos use suas folhas de sprites em camadas. Escolha câmera, cadência, figurino, expressões e a voz que deve acompanhar cada boca.'),
+ 'anime':('exemplo_anime → dirigir_ator → previa → exportar','Para correr, saltar e golpear, use criar_filme com @acao, 8 segundos a 60 fps. Para diálogos use @anime, poses e chaves. Para outros desenhos use suas folhas de sprites em camadas. Escolha câmera, cadência, figurino, expressões e a voz que deve acompanhar cada boca.'),
  'animacao_3d':('planejar → previa → exportar','Cenas nativas de espaço com @mundo, @aneis e @voo. Montanhas e lago em @vale. Animação 2D com voz em @apresentador. Para anime autoral use exemplo_anime ou criar_filme com @anime. Para outros assuntos, fotos com camadas ou vídeo neural.'),
  'video_ia':('gerar_clipe_ia → tarefa → criar_filme → revisar → exportar','Wan 2.2 produz planos de 1 a 5 s, 24 fps, cerca de 720p. Use uma referência constante. 4K na montagem é ampliação.'),
  'filme_narrado':('produzir → tarefa → previa → editar','Forneça fotos e roteiro em português. Escolha voz, interpretação e perfil. A duração segue a locução.'),
@@ -91,8 +91,8 @@ def ambiente():
     except (ImportError,OSError):par=False
     hw=hardware()
     motor=wan.diagnostico()
-    vozes=midia.vozes()
-    return dict(hardware=hw,wan=motor,automatico=acelerador.diagnostico(hw),vozes=vozes,
+    vozes=[] if f.voz_cliente() else midia.vozes()
+    return dict(hardware=hw,wan=motor,automatico=acelerador.diagnostico(hw),vozes=vozes,voz_cliente=f.voz_cliente(),
                 diretor=inteligencia.lista(hw),medicao=inteligencia.perfil(hw),
                 voz_feminina_pt_br='Helena' if any('helena' in v.lower() for v in vozes) else None,
                 whisper=speech.has_whisper(),colaborador=par,
@@ -140,7 +140,7 @@ def avaliar(pedido='',tipo='automatico',duracao=10,resolucao='fullhd',fps=24,arq
     invalidos=[]
     ext=[]
     for nome in fontes:
-        if nome in ('@aneis','@mundo','@voo','@vale','@apresentador','@anime'):continue
+        if nome in ('@aneis','@mundo','@voo','@vale','@acao','@apresentador','@anime'):continue
         try:ext.append(f.recurso(nome,f.FOTOS+f.VIDEOS+f.AUDIOS+('.srt','.zip')).suffix.lower())
         except ValueError:invalidos.append(nome[:220])
     etapas=[]
@@ -148,13 +148,18 @@ def avaliar(pedido='',tipo='automatico',duracao=10,resolucao='fullhd',fps=24,arq
         fluxo,dica=GUIA[chave]
         bloqueios=[]
         cond=[]
-        if chave=='ideia' and not env['vozes']:cond.append('Forneça audio_narracao ou instale uma voz.')
-        if chave in ('narracao','filme_narrado') and not env['vozes']:bloqueios.append('Sem voz instalada.')
+        externa=env.get('voz_cliente',False)
+        if externa and chave in ('narracao','filme_narrado','ideia'):
+            if not any(e in f.AUDIOS for e in ext):cond.append('Forneça uma gravação ou voz criada pelo cliente em audio_narracao.')
+            fluxo='produzir_ideia → tarefa → previa'
+            dica='Importe a voz do cliente. Use legendas_prontas para uma legenda SRT revisada.'
+        elif chave=='ideia' and not env['vozes']:cond.append('Forneça audio_narracao ou instale uma voz.')
+        elif chave in ('narracao','filme_narrado') and not env['vozes']:bloqueios.append('Sem voz instalada.')
         if chave in ('arte','ideia','consulta_ia'):
             disponiveis=[m for m in env.get('diretor',[]) if m['pronto'] and (chave!='arte' or m['visao'])]
             import inteligencia
             if inteligencia.externa():
-                dica='A IA conectada escreve o roteiro e revisa a prévia. Envie roteiro e escolha voz local ou audio_narracao.'
+                dica='A IA conectada escreve o roteiro e revisa a prévia. Envie roteiro e audio_narracao.'
                 if chave=='consulta_ia':bloqueios.append('Consultas a roteiristas do servidor desativadas.')
             elif not disponiveis:cond.append('Sem modelo local elegível. Consulte o catálogo. Para a ideia forneça o roteiro ou um conector disponível.')
             else:
@@ -166,11 +171,12 @@ def avaliar(pedido='',tipo='automatico',duracao=10,resolucao='fullhd',fps=24,arq
             bloqueios.append('A produção de uma ideia aceita alvo de 3 a 120 segundos e até 50 fontes. Planeje partes para durações maiores.')
         if chave=='ideia' and 'video_ia' not in alvos and 'video_ia' in tipos(pedido) and not (env['wan']['disponivel'] or env['automatico']['apto']):
             bloqueios.append('O pedido exige geração neural sem GPU disponível. Avalie video_ia para detalhes.')
-        if chave in ('narracao','filme_narrado') and re.search(r'\b(feminina|helena|narradora)\b',pedido,re.I):
+        if not externa and chave in ('narracao','filme_narrado') and re.search(r'\b(feminina|helena|narradora)\b',pedido,re.I):
             if not env.get('voz_feminina_pt_br'):bloqueios.append('Helena indisponível. Verifique o catálogo de vozes.')
             else:dica+=' Selecione voz="Helena" em português brasileiro.'
         if chave=='ideia' and not env['whisper']:cond.append('Forneça audio_narracao e legendas_prontas ou instale Whisper.')
-        if chave in ('transcricao','filme_narrado') and not env['whisper']:bloqueios.append('Whisper indisponível.')
+        if chave=='filme_narrado' and externa and not env['whisper'] and '.srt' not in ext:cond.append('Inclua legendas_prontas.')
+        if (chave=='transcricao' or (chave=='filme_narrado' and not externa)) and not env['whisper']:bloqueios.append('Whisper indisponível.')
         if chave=='video_ia':
             if not env['wan']['disponivel']:
                 if env['automatico']['apto']:cond.append(env['automatico']['proximo_passo'])
