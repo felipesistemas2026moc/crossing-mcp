@@ -1,0 +1,80 @@
+{
+  "nome": "Órbita",
+  "formato": "horizontal",
+  "fps": 24,
+  "resolucao": "fullhd",
+  "fade": 0.55,
+  "cor": "#F1CE94",
+  "cenas": [
+    {
+      "fonte": "@mundo",
+      "duracao": 3.5,
+      "titulo": "ÓRBITA",
+      "detalhe": "TRAVESSIA     /     FILME   01",
+      "camera": [
+        0.81,
+        0.58,
+        0.76,
+        0.52,
+        0.68,
+        0.81,
+        16,
+        12
+      ],
+      "transicao": "preto",
+      "fusao": 0.5,
+      "semente": 14,
+      "intensidade": 1.4
+    },
+    {
+      "fonte": "@voo",
+      "duracao": 2.5,
+      "transicao": "dissolver",
+      "fusao": 0.5,
+      "camera": [
+        0.45,
+        0.48,
+        0.53,
+        0.48,
+        1,
+        1,
+        0,
+        0
+      ],
+      "intensidade": 2,
+      "semente": 19
+    },
+    {
+      "fonte": "@aneis",
+      "duracao": 3,
+      "transicao": "dissolver",
+      "fusao": 0.5,
+      "camera": [
+        0.23,
+        0.92,
+        0.15,
+        0.79,
+        0.29,
+        0.38,
+        24,
+        15
+      ],
+      "semente": 42
+    },
+    {
+      "fonte": "@aneis",
+      "duracao": 4.5,
+      "camera": [
+        0.61,
+        0.52,
+        0.61,
+        0.52,
+        0.8,
+        1.17,
+        24,
+        15
+      ],
+      "semente": 42
+    }
+  ]
+}

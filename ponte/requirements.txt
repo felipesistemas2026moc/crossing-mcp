@@ -1,0 +1,10 @@
+mcp==1.30.0
+imageio-ffmpeg==0.6.0
+numpy==2.3.5
+pillow==12.3.0
+opencv-python-headless==4.14.0.94
+onnxruntime==1.32.0
+tokenizers==0.23.3
+piper-tts==1.9.2
+pywhispercpp==1.5.1
+pywin32>=310; platform_system == "Windows"

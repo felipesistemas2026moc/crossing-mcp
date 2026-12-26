@@ -1,0 +1,37 @@
+name: Testes
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  integracao:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Instalação Linux
+        if: runner.os == 'Linux'
+        run: sh instalar.sh --perfil basico
+      - name: Instalação Windows
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: call "Instalar Travessia.cmd" --perfil basico
+      - name: Testes em processos isolados
+        shell: pwsh
+        run: |
+          $python = if ($IsWindows) { '.venv/Scripts/python.exe' } else { '.venv/bin/python' }
+          $env:TRAVESSIA_MCP_HOME = Join-Path $env:RUNNER_TEMP 'filmes-ci'
+          $env:TRAVESSIA_HOME = Join-Path $env:RUNNER_TEMP 'studio-ci'
+          $env:PYTHONUTF8 = '1'
+          Get-ChildItem -Path 'ponte/test_*.py','instalacao/test_*.py' -File | ForEach-Object {
+            & $python -I -B $_.FullName
+            if ($LASTEXITCODE -ne 0) { throw $_.Name }
+          }

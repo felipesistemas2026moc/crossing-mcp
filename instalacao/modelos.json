@@ -1,0 +1,62 @@
+{
+  "clip.onnx": {
+    "url": "https://huggingface.co/Xenova/clip-vit-base-patch32/resolve/main/onnx/model_quantized.onnx",
+    "bytes": 153695702,
+    "sha256": "0898a3facfdb27f0a041e57649b4989cfd094e4a0040d6ae75ed69917dfc7328"
+  },
+  "depth-anything-v2-small.onnx": {
+    "url": "https://huggingface.co/onnx-community/depth-anything-v2-small/resolve/main/onnx/model.onnx",
+    "bytes": 99060839,
+    "sha256": "afb6a5c28f3b6bf1618c6e43f02073ef9dfdc70e937502d51603e57b0a1df10c"
+  },
+  "ggml-base.bin": {
+    "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin",
+    "bytes": 147951465,
+    "sha256": "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe"
+  },
+  "lama_fp32.onnx": {
+    "url": "https://huggingface.co/Carve/LaMa-ONNX/resolve/main/lama_fp32.onnx",
+    "bytes": 208044816,
+    "sha256": "1faef5301d78db7dda502fe59966957ec4b79dd64e16f03ed96913c7a4eb68d6"
+  },
+  "pt_BR-faber-medium.onnx": {
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/pt/pt_BR/faber/medium/pt_BR-faber-medium.onnx",
+    "bytes": 63221984,
+    "sha256": "75e913eb463db0b6ac7ddf68d3e4c9ac19ace36dc3b710a81039b448352b8ffc"
+  },
+  "pt_BR-faber-medium.onnx.json": {
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/pt/pt_BR/faber/medium/pt_BR-faber-medium.onnx.json",
+    "bytes": 6257,
+    "sha256": "6b6801319e5a70aa4d75c63343515f55d1cd671ecd1ac511586bc16216812261"
+  },
+  "tokenizer.json": {
+    "url": "https://huggingface.co/Xenova/clip-vit-base-patch32/resolve/main/tokenizer.json",
+    "bytes": 2224119,
+    "sha256": "f7f3b7af117d467b58374797691a6438d3e6b9e9cef800dfd5dced7f697a90cd"
+  },
+  "u2netp.onnx": {
+    "url": "https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx",
+    "bytes": 4574861,
+    "sha256": "309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8"
+  },
+  "pt_BR-helena-medium.onnx": {
+    "url": "https://huggingface.co/brunodbarros/piper-tts-pt_BR-helena-medium/resolve/6788f423a3b8af669f19b7155b5070df3d35c00e/pt_BR-helena-medium.onnx",
+    "bytes": 63516051,
+    "sha256": "4b0c1da4abe96fdecbf3c581d4f14d6411fdc0600838b824453680387b36a5e4"
+  },
+  "pt_BR-helena-medium.onnx.json": {
+    "url": "https://huggingface.co/brunodbarros/piper-tts-pt_BR-helena-medium/resolve/6788f423a3b8af669f19b7155b5070df3d35c00e/pt_BR-helena-medium.onnx.json",
+    "bytes": 5952,
+    "sha256": "092da5f6762e5533e3eea407ed5e8c5e21a589f5a11f2bcc4ef1455ffd1981d0"
+  },
+  "pt_BR-cadu-medium.onnx": {
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/pt/pt_BR/cadu/medium/pt_BR-cadu-medium.onnx",
+    "bytes": 63221984,
+    "sha256": "d5a662e3f606d5a49dd29ba9ce90c304ae45dd9543f8b0c773bcb0de282499de"
+  },
+  "pt_BR-cadu-medium.onnx.json": {
+    "url": "https://huggingface.co/rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6/pt/pt_BR/cadu/medium/pt_BR-cadu-medium.onnx.json",
+    "bytes": 6256,
+    "sha256": "28c27ae86debf5e304176c5be533bbb3a483e456f42272eeb7dbfede48dae741"
+  }
+}

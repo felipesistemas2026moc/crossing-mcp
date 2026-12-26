@@ -1,0 +1,306 @@
+"""Interface HTTP da biblioteca do Travessia. Uma sessão por processo SSH."""
+from pathlib import Path
+import asyncio
+import hmac
+import json
+import logging
+import math
+import os
+import re
+import secrets
+import sys
+import threading
+
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE / '.deps'), str(HERE), str(HERE.parent)]
+
+import uvicorn
+from starlette.requests import Request, ClientDisconnect
+from starlette.responses import JSONResponse, FileResponse
+from servidor import mcp,VERSAO
+import filme
+
+PORTA = 17640
+BASE = f'http://127.0.0.1:{PORTA}'
+LIMITE = 512 * 1024
+CAB = {'Cache-Control':'no-store', 'X-Content-Type-Options':'nosniff',
+       'Referrer-Policy':'no-referrer', 'Cross-Origin-Resource-Policy':'same-origin'}
+
+
+def erro(status, mensagem):
+    h = dict(CAB)
+    if status == 401:
+        h['WWW-Authenticate'] = 'Bearer'
+    return JSONResponse({'erro': mensagem}, status_code=status, headers=h)
+
+
+def esquema(schema):
+    """Resolve referências locais do Pydantic para uso fora de seu documento."""
+    defs = schema.get('$defs', {})
+
+    def expandir(item, pilha=()):
+        if isinstance(item, list):
+            return [expandir(v, pilha) for v in item]
+        if not isinstance(item, dict):
+            return item
+        ref = item.get('$ref', '')
+        base = {}
+        if isinstance(ref, str) and ref.startswith('#/$defs/'):
+            nome = ref[8:]
+            if nome not in pilha and nome in defs:
+                base = expandir(defs[nome], pilha+(nome,))
+        base.update({k:expandir(v, pilha) for k,v in item.items() if k not in ('$defs','$ref')})
+        return base
+    return expandir(schema)
+
+
+def catalogo(tools, formato):
+    funcoes = [dict(name=t.name, description=t.description or t.name,
+                    parameters=esquema(t.inputSchema)) for t in tools]
+    if formato == 'chat':
+        return {'tools':[{'type':'function', 'function':f} for f in funcoes]}
+    if formato == 'responses':
+        return {'tools':[dict(type='function', strict=False, **f) for f in funcoes]}
+    if formato == 'anthropic':
+        return {'tools':[dict(name=f['name'], description=f['description'],
+                              input_schema=f['parameters']) for f in funcoes]}
+    if formato == 'gemini':
+        return {'tools':[{'functionDeclarations':[
+            dict(name=f['name'], description=f['description'], parametersJsonSchema=f['parameters'])
+            for f in funcoes]}]}
+    raise ValueError('Formato desconhecido.')
+
+
+def openapi(tools):
+    paths = {}
+    for t in tools:
+        paths['/v1/tools/'+t.name] = {'post':{
+            'operationId':t.name, 'description':t.description or t.name,
+            'requestBody':{'required':True, 'content':{
+                'application/json':{'schema':esquema(t.inputSchema)}}},
+            'responses':{'200':{'description':'Resultado da ferramenta', 'content':{
+                'application/json':{'schema':{'type':'object', 'properties':{
+                    'resultado':esquema(t.outputSchema or {})}}}}},
+                'default':{'description':'Erro de autenticação, parâmetros ou execução'}}}}
+    paths['/v1/videos/{grupo}/{nome}'] = {'get':{
+        'operationId':'baixar_mp4_travessia', 'description':'Leia um MP4 da biblioteca.',
+        'parameters':[{'name':nome,'in':'path','required':True,'schema':{'type':'string'}}
+                      for nome in ('grupo','nome')],
+        'responses':{'200':{'description':'Vídeo MP4', 'content':{
+            'video/mp4':{'schema':{'type':'string','format':'binary'}}}}}}}
+    return {'openapi':'3.1.0', 'info':{'title':'Travessia','version':VERSAO},
+            'servers':[{'url':BASE}], 'paths':paths, 'security':[{'bearer':[]}],
+            'components':{'securitySchemes':{'bearer':{'type':'http','scheme':'bearer'}}}}
+
+
+def objeto(pares):
+    if len(dict(pares)) != len(pares):
+        raise ValueError('Chave repetida.')
+    return dict(pares)
+
+
+def numero(valor):
+    n = float(valor)
+    if not math.isfinite(n):
+        raise ValueError('Número inválido.')
+    return n
+
+
+async def ler(req):
+    buf = bytearray()
+    async for parte in req.stream():
+        if len(buf)+len(parte) > LIMITE:
+            raise OverflowError
+        buf.extend(parte)
+    return json.loads(buf.decode('utf-8'), object_pairs_hook=objeto,
+                      parse_constant=numero, parse_float=numero)
+
+
+def serializar(valor):
+    if isinstance(valor, tuple) and len(valor) == 2 and isinstance(valor[1], dict):
+        return valor[1]
+    if hasattr(valor, 'structuredContent'):
+        return valor.structuredContent if valor.structuredContent is not None else serializar(valor.content)
+    if isinstance(valor, (list,tuple)):
+        # FastMCP 1.21 entrega dicionários sem esquema como um único TextContent.
+        if len(valor) == 1 and getattr(valor[0], 'type', None) == 'text':
+            try:
+                return json.loads(valor[0].text)
+            except ValueError:
+                return valor[0].text
+        return [serializar(v) for v in valor]
+    if hasattr(valor, 'model_dump'):
+        return valor.model_dump(mode='json', by_alias=True, exclude_none=True)
+    return valor
+
+
+def baixar(req, nome):
+    try:
+        if not re.fullmatch(r'(?:midia|gerados|exportados)/[^/\\]{1,220}',nome):
+            raise ValueError
+        p = filme.recurso(nome, ('.mp4',))
+        with p.open('rb') as arq:
+            stat = os.fstat(arq.fileno())
+            if stat.st_nlink != 1 or arq.read(12)[4:8] != b'ftyp':
+                raise ValueError
+    except (OSError,ValueError,RuntimeError):
+        return erro(404,'MP4 não encontrado.')
+    if 'range' in req.headers and not re.fullmatch(r'bytes=(?:\d{1,15}-\d{0,15}|-\d{1,15})',req.headers['range']):
+        return erro(416,'Informe um único intervalo de bytes.')
+    return FileResponse(p, media_type='video/mp4', filename=p.name, stat_result=stat, headers=dict(CAB))
+
+
+class API:
+    def __init__(self, token, porta=PORTA):
+        if not re.fullmatch(r'[A-Za-z0-9_-]{43}',token):
+            raise ValueError('Credencial de sessão inválida.')
+        self.auth = b'Bearer '+token.encode('ascii')
+        self.hosts = (f'127.0.0.1:{porta}',f'localhost:{porta}')
+        self.slots = asyncio.Semaphore(4)
+
+    async def __call__(self, scope, receive, send):
+        if scope['type'] != 'http':
+            return
+        req = Request(scope,receive)
+        try:
+            resp = await self.atender(req)
+        except ClientDisconnect:
+            return
+        except Exception:
+            resp = erro(500,'Não foi possível atender à solicitação.')
+        await resp(scope, receive, send)
+
+    async def atender(self,req):
+        h = req.headers
+        host = h.get('host','').lower()
+        if h.getlist('host') != [host] or host not in self.hosts:
+            return erro(403,'Host inválido.')
+        if 'origin' in h and h.getlist('origin') != ['http://'+host]:
+            return erro(403,'Origem recusada.')
+        if len(h.getlist('authorization')) != 1 or not hmac.compare_digest(
+                h['authorization'].encode('latin1'),self.auth):
+            return erro(401,'Use a credencial temporária da sessão.')
+        path = req.scope['path']
+        if req.scope['query_string'] and (path != '/v1/tools' or req.method != 'GET'
+                or list(req.query_params.keys()) != ['formato'] or len(req.query_params.multi_items()) != 1):
+            return erro(400,'Parâmetros de URL inválidos.')
+        if len(h.getlist('content-length')) > 1 or not re.fullmatch(r'[0-9]{1,10}',h.get('content-length','0')):
+            return erro(400,'Comprimento inválido.')
+        tamanho = int(h.get('content-length','0'))
+        if tamanho > LIMITE:
+            return erro(413,'Envie até 512 KiB.')
+        if req.method in ('GET','HEAD'):
+            if tamanho or 'transfer-encoding' in h:
+                return erro(400,'Requisição de leitura com corpo.')
+            if path.startswith('/v1/videos/'):
+                return baixar(req,path[len('/v1/videos/'):])
+            if req.method == 'GET' and path == '/openapi.json':
+                return JSONResponse(openapi(await mcp.list_tools()),headers=CAB)
+            if req.method == 'GET' and path == '/v1/tools':
+                try:
+                    doc = catalogo(await mcp.list_tools(),req.query_params.get('formato','chat'))
+                except ValueError:
+                    return erro(400,'Use chat, responses, anthropic ou gemini.')
+                return JSONResponse(doc,headers=CAB)
+            return erro(404,'Endereço inválido.')
+        if req.method != 'POST':
+            return erro(405,'Método indisponível.')
+        nome = path.removeprefix('/v1/tools/')
+        tools = {t.name:t for t in await mcp.list_tools()}
+        if not path.startswith('/v1/tools/') or nome not in tools:
+            return erro(404,'Ferramenta inexistente.')
+        if h.get('content-type','').split(';')[0].strip().lower() != 'application/json' or 'content-encoding' in h:
+            return erro(415,'Envie JSON UTF-8 sem compactação.')
+        try:
+            args = await asyncio.wait_for(ler(req),timeout=12)
+        except asyncio.TimeoutError:
+            return erro(408,'Tempo de envio excedido.')
+        except OverflowError:
+            return erro(413,'Envie até 512 KiB.')
+        except (ValueError,RecursionError):
+            return erro(400,'JSON inválido.')
+        props = tools[nome].inputSchema.get('properties',{})
+        if not isinstance(args,dict) or set(args)-set(props):
+            return erro(422,'Envie um objeto com os parâmetros da ferramenta.')
+        if self.slots.locked():
+            return erro(429,'Tente novamente após outra chamada terminar.')
+        async with self.slots:
+            try:
+                # As funções síncronas do FastMCP não devem bloquear a leitura do canal SSH.
+                res = await asyncio.to_thread(lambda:asyncio.run(mcp.call_tool(nome,args)))
+                return JSONResponse({'resultado':serializar(res)},headers=CAB)
+            except Exception as exc:
+                causa = exc.__cause__
+                msg = str(causa) if type(causa) is ValueError else 'Confira os parâmetros e as mídias no Travessia.'
+                return erro(422,msg[:350])
+
+
+class Servidor(uvicorn.Server):
+    def __init__(self,config,pronto):
+        super().__init__(config)
+        self.pronto = pronto
+
+    async def startup(self,sockets=None):
+        await super().startup(sockets=sockets)
+        if self.started and not self.should_exit:
+            self.pronto()
+
+
+def executar(porta=PORTA,terminal=False):
+    import tarefas
+    tarefas.recuperar()
+    entrada = sys.stdin.buffer
+    if terminal:
+        if os.name != 'posix' or not os.isatty(0) or not os.isatty(1) or os.ttyname(0) != os.ttyname(1):
+            print('Abra um terminal interativo sem redirecionamento. Para SSH, use -t.',file=sys.stderr)
+            return 2
+        chave = secrets.token_urlsafe(32)
+    else:
+        linha = entrada.readline(45)
+        if not re.fullmatch(rb'[A-Za-z0-9_-]{43}\n',linha):
+            return 2
+        chave = linha[:-1].decode('ascii')
+
+    def pronto():
+        if terminal:
+            # Somente após bind bem-sucedido, diretamente no TTY, fora do logger.
+            texto = (f'\033[?1049h\033[2J\033[HTravessia   /   http://127.0.0.1:{porta}\n\n'
+                     'Catálogo  /v1/tools     OpenAPI  /openapi.json\n'
+                     'Copie a credencial apenas no campo reservado do cliente local.\n\n'
+                     f'Authorization: Bearer {chave}\n\n'
+                     'Mantenha esta sessão aberta. Pressione Enter para encerrar.\n')
+            os.write(1,texto.encode('utf-8'))
+        else:
+            print('TRAVESSIA-API-PRONTA',flush=True)
+
+    logging.disable(logging.CRITICAL)
+    config = uvicorn.Config(API(chave,porta),host='127.0.0.1',port=porta,
+                            proxy_headers=False, access_log=False, log_config=None,
+                            lifespan='off', ws='none', http='h11', interface='asgi3',
+                            server_header=False, timeout_keep_alive=5, limit_concurrency=24,
+                            h11_max_incomplete_event_size=16384,timeout_graceful_shutdown=4)
+    server = Servidor(config,pronto)
+    def observar():
+        try:
+            os.read(entrada.fileno(),1)
+        finally:
+            server.should_exit = True
+    threading.Thread(target=observar,daemon=True).start()
+    try:
+        server.run()
+    finally:
+        if terminal and server.started:
+            try:
+                os.write(1,b'\033[2J\033[H\033[?1049l')
+            except OSError:
+                pass
+    return 0 if server.started else 1
+
+
+if __name__ == '__main__':
+    if sys.argv[1:] not in ([],['--terminal']):
+        raise SystemExit('Use api_local.py ou api_local.py --terminal.')
+    try:
+        raise SystemExit(executar(terminal='--terminal' in sys.argv))
+    except KeyboardInterrupt:
+        raise SystemExit(130)

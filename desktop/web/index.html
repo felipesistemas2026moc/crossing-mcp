@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#14161c">
+  <title>Travessia Studio</title>
+  <link rel="icon" href="/brand.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/app.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <noscript>Ative o JavaScript para usar o editor local do Travessia.</noscript>
+  <header>
+    <div class="brand">
+      <img src="/brand.svg" alt="" width="38" height="38">
+      <span>Travessia <b>Studio</b></span>
+    </div>
+    <div class="titleBox">
+      <input id="title" aria-label="Nome do projeto" title="Renomear projeto" maxlength="100" autocomplete="off" placeholder="Sem título">
+      <span id="status" data-state="loading">Abrindo projeto…</span>
+    </div>
+    <div class="actions">
+      <button data-do="undo" data-i="undo" title="Desfazer (Ctrl+Z)" disabled></button>
+      <button data-do="redo" data-i="redo" title="Refazer (Ctrl+Y)" disabled></button>
+      <span class="sep"></span>
+      <button data-do="file" data-i="folder" class="flat" title="Menu de projeto" aria-haspopup="dialog"><span>Projeto</span></button>
+      <button data-do="save" data-i="save" class="secondary" title="Salvar projeto (Ctrl+S)"><span>Salvar</span></button>
+      <button data-do="export" data-i="export" class="primary" title="Exportar vídeo"><span id="exportLabel">Exportar vídeo</span></button>
+    </div>
+  </header>
+
+  <nav class="compact" aria-label="Áreas de edição">
+    <button data-section="library" data-i="grid">Biblioteca</button>
+    <button data-section="viewer" data-i="screen" class="active">Monitor</button>
+    <button data-section="inspector" data-i="settings">Ajustes</button>
+  </nav>
+
+  <main data-view="viewer">
+    <section class="library panel" aria-label="Biblioteca de mídia">
+      <nav class="tabs" aria-label="Biblioteca">
+        <button data-library="media" class="active" data-i="image">Mídia</button>
+        <button data-library="sound" data-i="sound">Áudio</button>
+        <button data-library="assistant" data-i="magic">Assistente</button>
+      </nav>
+      <div class="scroll" id="libraryPane"></div>
+    </section>
+    <section class="viewer" id="viewer" aria-label="Monitor de prévia">
+      <div class="bar">
+        <h2><span class="light"></span>Prévia</h2>
+        <button class="badge" data-do="settings" id="format" title="Configurar resolução e FPS">9∶16</button>
+        <div class="spacer"></div>
+        <button data-do="safety" data-i="safe" title="Mostrar margens de segurança" aria-pressed="false"></button>
+        <button data-do="cover" data-i="photo" title="Gerar capa neste ponto"></button>
+        <button data-do="expand" data-i="expand" title="Ampliar ou reduzir monitor (F)" aria-pressed="false"></button>
+      </div>
+      <div class="stage" id="stage">
+        <div class="frame" id="frame">
+          <img id="still" alt="Quadro da prévia" hidden>
+          <canvas id="draft" width="540" height="960" aria-label="Reprodução de montagem" hidden></canvas>
+          <div id="guide" hidden></div>
+        </div>
+        <div id="stageEmpty" hidden>
+          <h2>Monte sua primeira cena</h2>
+          <p>Arraste uma ou mais imagens para cá.</p>
+          <button data-do="addImages" data-i="plus" class="secondary">Escolher imagens</button>
+        </div>
+        <div id="stageStatus" hidden></div>
+      </div>
+      <div class="transport">
+        <input type="range" id="scrub" aria-label="Posição na sequência" min="0" max="1" value="0" step="0.001">
+        <div class="playrow">
+          <div class="time"><b id="now">00:00.00</b><span id="total"> / 00:00</span></div>
+          <div class="controls">
+            <button data-do="prev" data-i="previous" title="Cena anterior"></button>
+            <button data-do="play" class="play" id="play" data-i="play" title="Reproduzir (Espaço)"></button>
+            <button data-do="next" data-i="next" title="Próxima cena"></button>
+          </div>
+          <div class="endControls">
+            <button data-do="mute" id="mute" data-i="volume" title="Silenciar prévia (M)"></button>
+            <button data-do="help" data-i="help" title="Ajuda e atalhos (?)"></button>
+          </div>
+        </div>
+      </div>
+      <audio id="soundtrack" preload="metadata"></audio>
+    </section>
+    <section class="inspector panel" aria-label="Ajustes">
+      <nav class="tabs" aria-label="Propriedades">
+        <button data-panel="scene" data-i="layers" class="active">Cena</button>
+        <button data-panel="camera" data-i="camera">Câmera</button>
+        <button data-panel="project" data-i="settings">Geral</button>
+      </nav>
+      <div class="scroll" id="inspectorPane"></div>
+    </section>
+  </main>
+
+  <section class="sequence" aria-label="Linha do tempo">
+    <div class="bar">
+      <h2>Sequência</h2>
+      <span id="count" class="subtle"></span>
+      <button data-do="addImages" data-i="plus" title="Adicionar imagens à sequência" class="addScene"></button>
+      <span class="sep"></span>
+      <button data-do="left" data-i="left" title="Mover cena para a esquerda"></button>
+      <button data-do="right" data-i="right" title="Mover cena para a direita"></button>
+      <button data-do="duplicate" data-i="copy" title="Duplicar cena (Ctrl+D)"></button>
+      <button data-do="delete" data-i="trash" class="remove" title="Excluir cena (Delete)"></button>
+      <div class="spacer"></div>
+      <div class="zoom">
+        <button data-do="less" data-i="minus" title="Reduzir escala da sequência"></button>
+        <input type="range" id="zoom" aria-label="Escala da sequência" min="1" max="5" value="1" step="0.2">
+        <button data-do="more" data-i="plus" title="Aumentar escala da sequência"></button>
+      </div>
+      <button data-do="fit" data-i="fit" title="Ajustar sequência à largura"></button>
+    </div>
+    <div class="trackScroll">
+      <div id="tracks">
+        <div id="ruler" title="Clique para mover o cursor"></div>
+        <div id="clips"></div>
+        <button id="wave" data-do="sound" title="Editar áudio">
+          <canvas id="waveform"></canvas>
+          <span></span>
+        </button>
+        <div id="cursor" hidden></div>
+      </div>
+    </div>
+  </section>
+  <aside id="job" hidden aria-live="polite">
+    <div class="row">
+      <strong id="jobName"></strong><span class="spacer"></span>
+      <b id="percent"></b>
+      <button data-do="cancel" data-i="x" title="Cancelar tarefa"></button>
+    </div>
+    <progress id="progress" max="1"></progress>
+    <div id="jobText"></div>
+  </aside>
+  <div id="toast" role="status" aria-live="polite" hidden></div>
+  <dialog id="modal" aria-labelledby="modalTitle">
+    <div class="dialogHead">
+      <h2 id="modalTitle"></h2>
+      <button data-do="close" data-i="x" title="Fechar"></button>
+    </div>
+    <div id="modalBody"></div>
+    <div id="modalActions"></div>
+  </dialog>
+  <input type="file" id="imageFiles" accept="image/jpeg,image/png,image/webp" multiple hidden>
+  <input type="file" id="audioFiles" accept="audio/*,.wav,.mp3,.m4a,.ogg,.aac,.flac" hidden>
+  <input type="file" id="projectFile" accept=".zip" hidden>
+  <input type="file" id="maskFile" accept=".png" hidden>
+  <input type="file" id="srtFile" accept=".srt" hidden>
+</body>
+</html>

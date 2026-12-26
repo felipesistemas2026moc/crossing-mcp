@@ -1,0 +1,313 @@
+"""Contrato das ferramentas. Projetos imutáveis e relógio inteiro de quadros."""
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import re
+import uuid
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+BASE = Path(__file__).resolve().parents[1]
+HOME = Path(os.environ.get('TRAVESSIA_MCP_HOME') or BASE / 'Filmes').resolve()
+FOTOS = ('.jpg', '.jpeg', '.png', '.webp')
+VIDEOS = ('.mp4', '.mov', '.mkv', '.webm')
+AUDIOS = ('.wav', '.mp3', '.m4a', '.aac', '.flac', '.ogg', '.opus')
+DEMO = {f'@{i}': f for i, f in enumerate(sorted((BASE/'demo/assets/imagens').glob('*.jpg')), 1)}
+PRESETS = {'rascunho': (640, 360), 'hd': (1280, 720), 'fullhd': (1920, 1080), '4k': (3840, 2160)}
+CANAIS = ('midia', 'gerados', 'exportados')
+Formato = Literal['horizontal', 'vertical', 'quadrado']
+Resolucao = Literal['rascunho','hd','fullhd','4k']
+Look = Literal['original','cinema','documental','vintage','noturno']
+Interpretacao = Literal['natural','documental','energico','calmo','automatico','dramatico','alegre','intimo']
+Modo = Literal['automatico','cpu','gpu']
+Colecao = Annotated[str, Field(pattern=r'^[a-z0-9][a-z0-9_-]{0,39}$')]
+Movimento = Literal['manual','aproximar','afastar','lateral','orbita','foco']
+Luz = Literal['natural','dourada','azul','contraluz']
+Deslocamento = Annotated[float, Field(ge=-.2,le=.2)]
+Id = Annotated[str, Field(pattern=r'^[0-9a-f]{16}$')]
+Cor = Annotated[str, Field(pattern=r'^#[0-9A-Fa-f]{6}$')]
+Ganho = Annotated[float, Field(ge=0, le=2)]
+Ponto = Annotated[float, Field(ge=0, le=1)]
+Zoom = Annotated[float, Field(ge=.15, le=1.8)]
+Giro = Annotated[float, Field(ge=-180, le=180)]
+Arquivo = Annotated[str, Field(min_length=1, max_length=220)]
+
+
+def uid():
+    return uuid.uuid4().hex[:16]
+
+
+def pasta(nome):
+    local = HOME / nome
+    if local.resolve() != local or local.parent != HOME:
+        raise ValueError('Diretório redirecionado fora da área do Travessia.')
+    local.mkdir(exist_ok=True, parents=True)
+    return local
+
+
+def recurso(nome, tipos=FOTOS+VIDEOS):
+    if nome in DEMO and DEMO[nome].suffix in tipos:
+        return DEMO[nome]
+    partes = nome.replace('\\','/').split('/')
+    if (len(partes) < 2 or partes[0] not in CANAIS or
+            any(p in ('', '.', '..') or p.endswith((' ', '.')) or
+                re.search(r'[\x00-\x1f:*?"<>|]', p) or
+                re.match(r'(?i)^(con|prn|aux|nul|com\d|lpt\d)(\.|$)', p) for p in partes)):
+        raise ValueError('Use um arquivo relativo de midia/, gerados/ ou exportados/.')
+    local = HOME.joinpath(*partes)
+    if local.suffix.lower() not in tipos or local.resolve() != local or not local.is_file():
+        raise ValueError(f'Recurso inexistente, redirecionado ou formato inválido: {nome}')
+    if not 0 < local.stat().st_size <= (64 if local.suffix.lower() in FOTOS else 65536 if partes[0]=="exportados" and local.suffix.lower()==".mp4" else 4096)*1024**2:
+        raise ValueError('Arquivo vazio ou acima do limite de tamanho.')
+    return local
+
+
+def inventario():
+    arquivos = {k:f.name for k,f in DEMO.items()}
+    for canal in CANAIS:
+        for arq in pasta(canal).iterdir():
+            if arq.suffix.lower() in FOTOS+VIDEOS+AUDIOS+('.srt','.zip') and arq.is_file() and arq.resolve()==arq:
+                arquivos[arq.relative_to(HOME).as_posix()] = arq.stat().st_size
+                if len(arquivos) >= 200:
+                    return arquivos
+    return arquivos
+
+
+class Dados(BaseModel):
+    model_config = ConfigDict(extra='forbid', allow_inf_nan=False, str_strip_whitespace=True)
+
+
+Expressao=Literal['neutra','alegre','surpresa','determinada','triste']
+Pose=Literal['repouso','acenar','apontar','peito']
+class Chave(Dados):
+    segundo:float=Field(ge=0,le=180)
+    x:float=Field(ge=-1,le=2,description='Centro horizontal normalizado.')
+    y:float=Field(ge=-1,le=2,description='Centro vertical normalizado.')
+    escala:float=Field(gt=0,le=4,description='Altura relativa à tela.')
+    giro:Giro=0
+    opacidade:Ponto=1
+    curva:Literal['linear','suave','degrau']='suave'
+    expressao:Expressao|None=None
+    pose:Pose|None=None
+    olhar:float|None=Field(default=None,ge=-1,le=1)
+    falar:bool|None=None
+
+class Ator(Dados):
+    nome:str=Field(default='Hana',min_length=1,max_length=60)
+    desenho:Arquivo|None=Field(default=None,description='Foto ou folha horizontal de sprites do usuário. Se omitido, usa Hana.')
+    quadros:int=Field(default=1,ge=1,le=64)
+    cadencia:int=Field(default=12,ge=1,le=60)
+    cabelo:Cor|None=None
+    olhos:Cor|None=None
+    roupa:Cor|None=None
+    lenco:Cor|None=None
+    pose:Pose='repouso'
+    expressao:Expressao='neutra'
+    olhar:float=Field(default=0,ge=-1,le=1)
+    falar:bool=True
+    espelhar:bool=False
+    chaves:list[Chave]=Field(default_factory=list,max_length=80)
+
+class Anime(Dados):
+    cenario:Literal['cidade','noite','campo']='cidade'
+    fundo:Arquivo|None=None
+    atores:list[Ator]=Field(default_factory=lambda:[Ator()],max_length=8)
+    camera:tuple[float,float,float,float]=(0.,0.,.45,0.)
+    cadencia:Literal[8,12,24,30,60]=12
+    @model_validator(mode='after')
+    def validar(self):
+        if any(abs(i)>1 for i in self.camera):raise ValueError('Câmera entre -1 e 1.')
+        if self.fundo:recurso(self.fundo,FOTOS)
+        for ator in self.atores:
+            if ator.desenho:recurso(ator.desenho,FOTOS)
+            if any(a.segundo>=b.segundo for a,b in zip(ator.chaves,ator.chaves[1:])):
+                raise ValueError('Ordene as chaves de animação por segundo sem repetir tempos.')
+        return self
+
+class Cena(Dados):
+    anime:Anime|None=None
+    fonte: Arquivo = Field(description='@1 a @6, arquivo midia/ ou gerados/, ou 3D nativo @aneis, @mundo, @voo, @vale personagem animado @apresentador ou @anime com campo anime.')
+    duracao: float = Field(ge=.1, le=180, description='Segundos exibidos incluindo sobreposições.')
+    inicio: float = Field(default=0, ge=0, le=86400, description='Entrada no clipe em segundos, antes do ajuste de velocidade.')
+    velocidade: float = Field(default=1, ge=.25, le=4)
+    som: Ganho = Field(default=1, description='Volume do áudio do clipe. Zero silencia.')
+    transicao: Literal['corte','dissolver','preto','luz','cortina'] = 'corte'
+    fusao: float = Field(default=.5, ge=.04, le=5, description='Segundos de sobreposição com a próxima cena.')
+    ajuste: Literal['preencher','conter'] = 'preencher'
+    efeito: Literal['livre','estatica','paisagem','retrato','agua','nuvens','galaxia','estrela','disco','telescopio'] = 'livre'
+    camera: tuple[Ponto,Ponto,Ponto,Ponto,Zoom,Zoom,Giro,Giro] = Field(
+        default=(.5,.5,.5,.5,1,.82,0,0), description='Nas fotos e planetas: x0,y0,x1,y1,escala0,escala1,rotação0,rotação1. Escala menor aproxima.')
+    intensidade: float = Field(default=.8,ge=0,le=2)
+    camadas: bool = Field(default=False,description='Nas fotos separa assunto e fundo com recorte e reconstrução, mais lento.')
+    semente: int = Field(default=42,ge=0,le=2**31-1)
+    titulo: str = Field(default='',max_length=95)
+    detalhe: str = Field(default='',max_length=100)
+    legenda: str = Field(default='',max_length=180)
+    posicao: Literal['esquerda','centro','direita'] = 'esquerda'
+    tom: Literal['original','ambar','frio','pb'] = 'original'
+    movimento: Movimento = 'manual'
+    luz: Luz = 'natural'
+    foco: tuple[Ponto,Ponto] | None = None
+    deslocamento: tuple[Deslocamento,Deslocamento] = (0.,0.)
+    estabilizar: bool = False
+    acabamento: bool = False
+    som_efeito: Arquivo | None = None
+    instante_efeito: float = Field(default=0,ge=0,le=180)
+    volume_efeito: Ganho = .65
+
+    def arquivo(self):
+        if self.anime and self.fonte!='@anime':raise ValueError('Use a fonte @anime com a ficha anime.')
+        if self.fonte in ('@aneis','@mundo','@voo','@vale','@apresentador','@anime'):
+            return None
+        return recurso(self.fonte)
+
+    def video(self):
+        f = self.arquivo()
+        return f if f and f.suffix.lower() in VIDEOS else None
+
+
+class Filme(Dados):
+    nome: str = Field(min_length=1,max_length=90)
+    cenas: list[Cena] = Field(min_length=1,max_length=100)
+    formato: Formato = 'horizontal'
+    resolucao: Resolucao = 'fullhd'
+    look: Look = 'original'
+    referencia_cor: Arquivo | None = None
+    ambiente: Arquivo | None = None
+    volume_ambiente: Ganho = .16
+    ducking: bool = True
+    normalizar: bool = False
+    fps: Literal[24,25,30,50,60] = 24
+    cor: Cor = '#FFD395'
+    trilha: Arquivo | None = None
+    volume_trilha: Ganho = .2
+    voz: Arquivo | None = None
+    inicio_voz: float = Field(default=0,ge=0,le=1800,description='Entrada da voz e de suas legendas em segundos.')
+    legendas: Arquivo | None = Field(default=None,description='Arquivo SRT sincronizado, opcional. Evite sobrepor à legenda de cena.')
+    volume_voz: Ganho = 1
+    fade: float = Field(default=.35,ge=0,le=4,description='Entrada e saída em segundos.')
+
+    def dimensoes(self, previa=False):
+        w,h = PRESETS['rascunho' if previa else self.resolucao]
+        if self.formato == 'vertical':
+            return h,w
+        if self.formato == 'quadrado':
+            return h,h
+        return w,h
+
+    def tempos(self):
+        quantos = [round(c.duracao*self.fps) for c in self.cenas]
+        fusoes = [0 if c.transicao=='corte' else round(c.fusao*self.fps)
+                  for c in self.cenas[:-1]] + [0]
+        inicios = [0]
+        for i,n in enumerate(quantos):
+            if fusoes[i]+fusoes[i-1] >= n:
+                raise ValueError(f'Encurte as transições da cena {i+1}.')
+            if i+1 < len(quantos):
+                inicios.append(inicios[-1]+n-fusoes[i])
+        return inicios,quantos,fusoes
+
+    @model_validator(mode='after')
+    def conferir(self):
+        inicio,n,_ = self.tempos()
+        if inicio[-1]+n[-1] > 1800*self.fps:
+            raise ValueError('Limite de 30 minutos por filme.')
+        if self.inicio_voz*self.fps>=inicio[-1]+n[-1]:
+            raise ValueError('Início da voz fora da sequência.')
+        for c in self.cenas:
+            c.arquivo()
+            if c.som_efeito:
+                recurso(c.som_efeito,AUDIOS)
+                if c.instante_efeito>=c.duracao:
+                    raise ValueError('Efeito sonoro fora da cena.')
+        if self.referencia_cor:
+            recurso(self.referencia_cor,FOTOS)
+        for a in (self.trilha,self.voz,self.ambiente):
+            if a:
+                recurso(a,AUDIOS)
+        if self.legendas:
+            recurso(self.legendas,('.srt',))
+        return self
+
+    def resumo(self):
+        inicio,n,_ = self.tempos()
+        frames = inicio[-1]+n[-1]
+        return dict(nome=self.nome,dimensoes=self.dimensoes(),fps=self.fps,quadros=frames,
+                    duracao=round(frames/self.fps,4),inicios=[round(i/self.fps,4) for i in inicio])
+
+
+def registro(chave, grupo='projetos'):
+    if not re.fullmatch('[0-9a-f]{16}',chave):
+        raise ValueError('Identificador inválido.')
+    path = pasta(grupo) / (chave+'.json')
+    if path.resolve()!=path:
+        raise ValueError('Registro redirecionado.')
+    return path
+
+
+def contexto(chave):
+    path=registro(chave)
+    if not path.is_file() or path.stat().st_size>1024**2:
+        raise ValueError('Projeto inexistente ou inválido.')
+    return json.loads(path.read_bytes()).get('contexto') or {}
+
+
+def salvar(filme, anterior=None, contexto_producao=None):
+    chave = uid()
+    extra=contexto_producao if contexto_producao is not None else (contexto(anterior) if anterior else {})
+    if anterior and extra.get('arquivo_voz')!=filme.voz:
+        extra={k:v for k,v in extra.items() if k not in ('arquivo_voz','voz','interpretacao')}
+    with registro(chave).open('x',encoding='utf-8') as fp:
+        json.dump(dict(anterior=anterior,filme=filme.model_dump(),contexto=extra),fp,ensure_ascii=False,indent=2)
+    return dict(projeto=chave,anterior=anterior,**filme.resumo())
+
+
+def abrir(chave):
+    path = registro(chave)
+    if not path.is_file() or path.stat().st_size>1024**2:
+        raise ValueError('Projeto inexistente ou inválido.')
+    obj=json.loads(path.read_text('utf-8'))
+    return Filme.model_validate(obj['filme']),obj.get('anterior')
+
+
+def editar(chave, acao, cena, alteracoes, destino, segundo):
+    filme,_=abrir(chave)
+    dados=filme.model_dump()
+    cenas=dados['cenas']
+    i=cena-1
+    if acao=='filme':
+        if 'cenas' in alteracoes:
+            raise ValueError('Use a edição de cena para alterar a sequência.')
+        dados.update(alteracoes)
+    elif acao=='inserir' and 0 <= i <= len(cenas):
+        cenas.insert(i,alteracoes)
+    elif not 0 <= i < len(cenas):
+        raise ValueError('Cena inexistente. A numeração começa em 1.')
+    elif acao=='alterar':
+        cenas[i].update(alteracoes)
+    elif acao=='remover':
+        cenas.pop(i)
+    elif acao=='mover' and destino and 1<=destino<=len(cenas):
+        cenas.insert(destino-1,cenas.pop(i))
+    elif acao=='dividir' and segundo is not None:
+        original = cenas[i]
+        if not filme.cenas[i].video():
+            raise ValueError('Dividir aplica-se a clipes de vídeo. Para fotos use inserir e alterar.')
+        primeiro = round(segundo*filme.fps)
+        total = round(original['duracao']*filme.fps)
+        ponto = primeiro/filme.fps
+        cenas[i:i+1] = [dict(original,duracao=ponto,transicao='corte'),
+                        dict(original,duracao=(total-primeiro)/filme.fps,
+                             inicio=original['inicio']+ponto*original['velocidade'])]
+        if original['som_efeito']:
+            if original['instante_efeito']>=ponto:
+                cenas[i].update(som_efeito=None,instante_efeito=0)
+                cenas[i+1]['instante_efeito']-=ponto
+            else:
+                cenas[i+1].update(som_efeito=None,instante_efeito=0)
+    else:
+        raise ValueError('Confira a ação, o destino ou o segundo do corte.')
+    return salvar(Filme.model_validate(dados),chave)

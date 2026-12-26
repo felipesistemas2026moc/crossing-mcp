@@ -1,0 +1,48 @@
+{
+  "nome": "Travessia • Horizontes",
+  "imagens": [
+    "assets/imagens/01-viagem.jpg",
+    "assets/imagens/02-oceano.jpg",
+    "assets/imagens/03-aneis.jpg",
+    "assets/imagens/04-aurora.jpg",
+    "assets/imagens/05-lume.jpg",
+    "assets/imagens/06-gigante.jpg"
+  ],
+  "cenas": [
+    {
+      "imagem": 0,
+      "duracao": 2.5,
+      "tipo": "livre"
+    },
+    {
+      "imagem": 1,
+      "duracao": 2.5,
+      "tipo": "livre"
+    },
+    {
+      "imagem": 2,
+      "duracao": 2.5,
+      "tipo": "livre"
+    },
+    {
+      "imagem": 3,
+      "duracao": 2.5,
+      "tipo": "livre"
+    },
+    {
+      "imagem": 4,
+      "duracao": 2.5,
+      "tipo": "livre"
+    },
+    {
+      "imagem": 5,
+      "duracao": 2.5,
+      "tipo": "livre"
+    }
+  ],
+  "saida": {
+    "largura": 1280,
+    "altura": 720,
+    "fps": 24
+  }
+}

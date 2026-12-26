@@ -1,0 +1,198 @@
+"""Consulta sem downloads. A classificação é explicável, com parâmetros explícitos prioritários."""
+import math, os, platform, re, shutil, subprocess, tempfile, unicodedata
+from pathlib import Path
+from typing import Literal
+import filme as f
+
+Tipo=Literal['automatico','montagem','anime','animacao_3d','video_ia','filme_narrado','narracao','transcricao',
+             'ritmo','revisao','distribuido','studio','continuidade','mixagem','ideia','arte','preferencias','desempenho','consulta_ia']
+GUIA={
+ 'ideia':('modelos_ia → produzir_ideia → tarefa → previa','Declare o resultado desejado. Com material use montagem. Para espaço use 3D nativo. Sem fontes de outro tema, grafismo faz cartazes narrados. Para cenas inéditas realistas avalie video_ia. Nunca substitua uma técnica pedida.'),
+ 'arte':('revisar_arte → tarefa → previa','Peça análise de quadros com visão. Especifique identidade, objetos e cenário. Confira as mudanças propostas antes de aprovar.'),
+ 'preferencias':('preferencias → produzir_ideia','Registre aprovação somente a pedido do responsável e indique a coleção em produções posteriores.'),
+ 'desempenho':('medir_servidor → tarefa → modelos_ia','Meça novamente depois de mudar hardware. Compare o mesmo tipo de amostra e confira o cache de cada exportação.'),
+ 'consulta_ia':('modelos_ia → consultar_ia → tarefa','Para ler uma prévia use modelo com visão. Os pareceres são dados de edição, sem autorização para executar ações.'),
+ 'montagem':('planejar → previa → editar → revisar → exportar','Use imagens e clipes disponíveis. Comece com prévia e preserve a resolução combinada.'),
+ 'anime':('exemplo_anime → dirigir_ator → previa → exportar','Para dirigir personagens use @anime, poses e chaves. Para outros desenhos use suas folhas de sprites em camadas. Escolha câmera, cadência, figurino, expressões e a voz que deve acompanhar cada boca.'),
+ 'animacao_3d':('planejar → previa → exportar','Cenas nativas de espaço com @mundo, @aneis e @voo. Montanhas e lago em @vale. Animação 2D com voz em @apresentador. Para anime autoral use exemplo_anime ou criar_filme com @anime. Para outros assuntos, fotos com camadas ou vídeo neural.'),
+ 'video_ia':('gerar_clipe_ia → tarefa → criar_filme → revisar → exportar','Wan 2.2 produz planos de 1 a 5 s, 24 fps, cerca de 720p. Use uma referência constante. 4K na montagem é ampliação.'),
+ 'filme_narrado':('produzir → tarefa → previa → editar','Forneça fotos e roteiro em português. Escolha voz, interpretação e perfil. A duração segue a locução.'),
+ 'narracao':('narrar → tarefa','Piper em português. Controle pausas pela pontuação e interpretação por perfil. Sem clonagem de voz.'),
+ 'transcricao':('transcrever → tarefa','Whisper local em português. Envie áudio ou vídeo com som. Passe o roteiro para alinhar as palavras e confira nomes próprios.'),
+ 'ritmo':('sincronizar → previa → revisar','Escolha uma trilha presente na biblioteca. A sincronização requer pulsos detectáveis e cortes com folga.'),
+ 'revisao':('revisar → previa → editar → exportar','Use corrigir=true para salvar os reparos automáticos em nova revisão. Avalie enquadramento e sentido visual na prévia.'),
+ 'distribuido':('exportar com distribuir=true → tarefa','O servidor pode dividir quadros de cenas 3D com um colaborador voluntário por SSH. Sem colaborador, ele conclui sozinho.'),
+ 'studio':('render_studio → tarefa','Use o arquivo ZIP de projeto do Studio 14. Faça um rascunho antes da entrega final.'),
+ 'continuidade':('salvar_estilo → estilos → planejar','Guarde paleta, referência de cor, iluminação, voz, notas e semente. Revise identidade e continuidade entre cenas.'),
+ 'mixagem':('editar → revisar → exportar','Use trilha, ambiente e efeitos de cena. Ative ducking para destacar a voz e normalizar para nivelar o conjunto.')
+}
+
+def _ler(p):
+    try:return Path(p).read_text(errors='replace').strip()
+    except OSError:return ''
+
+def hardware():
+    cpu=platform.processor()
+    ram=livre=None
+    n=os.cpu_count() or 1
+    if sys_linux():
+        n=len(os.sched_getaffinity(0))
+        info=dict(re.findall(r'^(\w+):\s+(\d+)',_ler('/proc/meminfo'),re.M))
+        ram=int(info.get('MemTotal',0))//1024
+        livre=int(info.get('MemAvailable',0))//1024
+        m=re.search(r'^model name\s*:\s*(.+)',_ler('/proc/cpuinfo'),re.M)
+        if m:cpu=m[1]
+        cg=Path('/sys/fs/cgroup')
+        teto=_ler(cg/'memory.max')
+        uso=_ler(cg/'memory.current')
+        if teto.isdigit() and uso.isdigit():
+            ram=min(ram,int(teto)//1048576)
+            livre=min(livre,max(0,int(teto)-int(uso))//1048576)
+        quota=_ler(cg/'cpu.max').split()
+        if len(quota)==2 and quota[0].isdigit() and int(quota[1]):
+            n=min(n,max(1,int(quota[0])//int(quota[1])))
+    elif os.name=='nt':
+        import ctypes
+        mem=(ctypes.c_ulonglong*8)()
+        mem[0]=64
+        if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(mem)):
+            ram,livre=mem[1]//1048576,mem[2]//1048576
+    gpus=[]
+    if shutil.which('nvidia-smi'):
+        try:
+            rows=subprocess.check_output(['nvidia-smi','--query-gpu=index,name,memory.total,memory.free,compute_cap,driver_version',
+                 '--format=csv,noheader,nounits'],timeout=3,stderr=subprocess.DEVNULL,text=True,
+                 creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+            for row in rows.splitlines():
+                i,nome,total,free,cap,driver=[v.strip() for v in row.split(',')]
+                gpus.append(dict(id=int(i),nome=nome,fabricante='NVIDIA',vram_mib=int(total),livre_mib=int(free),
+                                 arquitetura=cap,driver=driver))
+        except (OSError,subprocess.SubprocessError,ValueError):pass
+    for p in Path('/sys/class/drm').glob('card[0-9]*/device') if sys_linux() else ():
+        if _ler(p/'vendor')=='0x1002':
+            v=_ler(p/'mem_info_vram_total')
+            gpus.append(dict(fabricante='AMD',nome='Radeon '+_ler(p/'device'),vram_mib=int(v)//1048576 if v.isdigit() else None))
+    local=f.HOME
+    while not local.is_dir() and local.parent!=local:local=local.parent
+    disco=shutil.disk_usage(local).free//1048576
+    return dict(sistema=platform.system(),arquitetura=platform.machine(),cpu=cpu,threads=n,ram_mib=ram,
+                ram_livre_mib=livre,gpus=gpus,disco_livre_mib=disco,
+                temporario_livre_mib=shutil.disk_usage(tempfile.gettempdir()).free//1048576)
+
+def sys_linux():
+    return platform.system()=='Linux'
+
+def ambiente():
+    import wan, acelerador, midia, inteligencia
+    from desktop import speech
+    try:
+        import distribuir
+        par=distribuir.ativo()
+    except (ImportError,OSError):par=False
+    hw=hardware()
+    motor=wan.diagnostico()
+    vozes=midia.vozes()
+    return dict(hardware=hw,wan=motor,automatico=acelerador.diagnostico(hw),vozes=vozes,
+                diretor=inteligencia.lista(hw),medicao=inteligencia.perfil(hw),
+                voz_feminina_pt_br='Helena' if any('helena' in v.lower() for v in vozes) else None,
+                whisper=speech.has_whisper(),colaborador=par,
+                camadas=all((speech.MODELS/n).is_file() for n in ('u2netp.onnx','lama_fp32.onnx')))
+
+def tipos(texto):
+    t=unicodedata.normalize('NFKD',texto.casefold()).encode('ascii','ignore').decode()
+    regras=[
+     ('ideia',r'\b(ideia|automatico|autonomo|produza|produzir|crie|criar)\b.*(video|filme|documentario)|video.*(ideia|automatico|autonomo)'),
+     ('arte',r'artistica|visual.*cena|continuidade visual'),('preferencias',r'preferencia|aprovacao|aprender'),
+     ('desempenho',r'desempenho|benchmark|medir servidor'),('consulta_ia',r'consultar (modelo|ia)'),
+     ('video_ia',r'\bwan\b|fotorreal|hiper.?real|texto (para|em) video|video (realista|neural|por ia)|ger(ar|e|acao).{0,40}(do zero|realist|sem (foto|imagem)|com ia|a partir de texto)|text.to.video|image.to.video|runway'),
+     ('anime',r'\banime\b|animacao 2d|desenho animado|sprite|manga animado'),
+     ('animacao_3d',r'\b3d\b|planeta|galaxia|espaco sideral|universo|orbita'),
+     ('filme_narrado',r'(filme|video|fotos?|imagens?|documentario).*(narra|voz|locu)|narra.*(foto|imagem|video)'),
+     ('narracao',r'narr|locu|voz|fala|dublag'),('transcricao',r'transcri|transcre|legend|srt'),
+     ('ritmo',r'batida|puls(o|ac)|sincroniz.*(trilha|musica)|ritmo'),
+     ('revisao',r'revis|defeito|corrigir|verific'),('distribuido',r'distribu|colabor'),
+     ('studio',r'studio|\.zip'),('continuidade',r'estilo|continuidade|identidade visual'),
+     ('mixagem',r'mixag|mixar|trilha|efeito sonoro|musica|som ambiente'),
+     ('montagem',r'montagem|corte|transic|edi(cao|t)|junt|export')]
+    return [k for k,p in regras if re.search(p,t)] or ['montagem']
+
+def espaco(hw,duracao,resolucao,fps):
+    w,h=f.PRESETS[resolucao]
+    # Estimativa conservadora para MP4, mix PCM e temporários. Não é reserva nem benchmark.
+    estimativa=round(96+duracao*(.58+w*h*fps*.25/(8*1048576)))
+    return dict(estimativa_mib=estimativa,
+                suficiente=min(hw['disco_livre_mib'],hw['temporario_livre_mib'])>=estimativa,
+                quadros=round(duracao*fps),megapixels=round(w*h*fps*duracao/1e6))
+
+def avaliar(pedido='',tipo='automatico',duracao=10,resolucao='fullhd',fps=24,arquivos=None,projeto=None,env=None):
+    if not .1<=duracao<=1800 or len(pedido)>6000 or len(arquivos or [])>150:raise ValueError('Até 30 min, 6.000 caracteres e 150 arquivos.')
+    fontes=list(arquivos or [])
+    if projeto:
+        p=f.abrir(projeto)[0]
+        duracao,resolucao,fps=p.resumo()['duracao'],p.resolucao,p.fps
+        fontes += [c.fonte for c in p.cenas]+[a for a in (p.trilha,p.voz,p.ambiente) if a]
+    alvos=tipos(pedido) if tipo=='automatico' else [tipo]
+    if tipo=='automatico' and re.search(r'\b(feminina|helena|narradora)\b',pedido,re.I) and 'narracao' not in alvos:
+        alvos.append('narracao')
+    env=env or ambiente()
+    hw=env['hardware']
+    carga=espaco(hw,duracao,resolucao,fps)
+    invalidos=[]
+    ext=[]
+    for nome in fontes:
+        if nome in ('@aneis','@mundo','@voo','@vale','@apresentador','@anime'):continue
+        try:ext.append(f.recurso(nome,f.FOTOS+f.VIDEOS+f.AUDIOS+('.srt','.zip')).suffix.lower())
+        except ValueError:invalidos.append(nome[:220])
+    etapas=[]
+    for chave in alvos:
+        fluxo,dica=GUIA[chave]
+        bloqueios=[]
+        cond=[]
+        if chave=='ideia' and not env['vozes']:cond.append('Forneça audio_narracao ou instale uma voz.')
+        if chave in ('narracao','filme_narrado') and not env['vozes']:bloqueios.append('Sem voz instalada.')
+        if chave in ('arte','ideia','consulta_ia'):
+            disponiveis=[m for m in env.get('diretor',[]) if m['pronto'] and (chave!='arte' or m['visao'])]
+            import inteligencia
+            if inteligencia.externa():
+                dica='A IA conectada escreve o roteiro e revisa a prévia. Envie roteiro e escolha voz local ou audio_narracao.'
+                if chave=='consulta_ia':bloqueios.append('Consultas a roteiristas do servidor desativadas.')
+            elif not disponiveis:cond.append('Sem modelo local elegível. Consulte o catálogo. Para a ideia forneça o roteiro ou um conector disponível.')
+            else:
+                import inteligencia
+                dica+=' Modelo sugerido '+inteligencia.escolher('automatico',chave=='arte',hw)+'.'
+            if chave=='ideia' and not fontes and 'video_ia' not in alvos and 'animacao_3d' not in alvos and 'anime' not in alvos:
+                cond.append('Sem fontes, para assuntos fora do espaço será usado grafismo com textos. Confira se corresponde à ideia.')
+        if chave=='ideia' and (not 3<=duracao<=120 or len(fontes)>50):
+            bloqueios.append('A produção de uma ideia aceita alvo de 3 a 120 segundos e até 50 fontes. Planeje partes para durações maiores.')
+        if chave=='ideia' and 'video_ia' not in alvos and 'video_ia' in tipos(pedido) and not (env['wan']['disponivel'] or env['automatico']['apto']):
+            bloqueios.append('O pedido exige geração neural sem GPU disponível. Avalie video_ia para detalhes.')
+        if chave in ('narracao','filme_narrado') and re.search(r'\b(feminina|helena|narradora)\b',pedido,re.I):
+            if not env.get('voz_feminina_pt_br'):bloqueios.append('Helena indisponível. Verifique o catálogo de vozes.')
+            else:dica+=' Selecione voz="Helena" em português brasileiro.'
+        if chave=='ideia' and not env['whisper']:cond.append('Forneça audio_narracao e legendas_prontas ou instale Whisper.')
+        if chave in ('transcricao','filme_narrado') and not env['whisper']:bloqueios.append('Whisper indisponível.')
+        if chave=='video_ia':
+            if not env['wan']['disponivel']:
+                if env['automatico']['apto']:cond.append(env['automatico']['proximo_passo'])
+                else:bloqueios.extend(env['automatico']['motivos'])
+            if duracao>5:cond.append(f'Divida em {math.ceil(duracao/5)} ou mais planos e monte o resultado.')
+            if duracao<1:cond.append('Gere pelo menos 1 s e corte na montagem.')
+            if resolucao in ('fullhd','4k') or fps!=24:cond.append('A resolução ou os fps de entrega excedem o formato nativo. Confirme conversão.')
+            if bloqueios:dica+=' Ofereça montagem com fotos, clipes existentes ou os cenários espaciais nativos. Aguarde a escolha.'
+        if chave=='distribuido' and not env['colaborador']:cond.append('Nenhum colaborador conectado. O Linux pode processar sozinho.')
+        if chave=='animacao_3d' and not re.search('mundo|planet|espaço|estrel|universo|aneis|anéis|voo|órbita|galáxia|montanha|vale|lago',pedido,re.I):
+            cond.append('Verifique o tema. O 3D nativo oferece espaço e paisagem de montanha com lago.')
+        precisa={'transcricao':(f.AUDIOS+f.VIDEOS,'áudio ou vídeo com som'),'filme_narrado':(f.FOTOS,'fotos e roteiro'),
+                 'studio':(('.zip',),'ZIP do Studio 14'),'ritmo':(f.AUDIOS,'trilha musical')}
+        if chave in precisa and not set(ext).intersection(precisa[chave][0]):cond.append('Forneça '+precisa[chave][1]+'.')
+        if chave=='montagem' and not fontes:cond.append('Selecione fontes disponíveis ou um projeto. Para criar imagens em movimento do zero avalie video_ia.')
+        if chave in ('montagem','anime','animacao_3d','filme_narrado','studio','video_ia','ideia'):
+            if not carga['suficiente']:cond.append('Espaço abaixo da estimativa. Verifique antes de exportar.')
+            if resolucao=='4k' or fps>30 or duracao>120:cond.append('Faça prévia e um teste curto antes da exportação pesada.')
+        if hw['ram_livre_mib'] is not None and hw['ram_livre_mib']<1024:cond.append('Pouca RAM livre. Aguarde e consulte novamente.')
+        etapas.append(dict(tipo=chave,estado='indisponivel' if bloqueios else 'condicional' if cond else 'viavel',
+            impedimentos=bloqueios,condicoes=cond,fluxo=fluxo,recomendacao=dica))
+    return dict(estado='indisponivel' if invalidos or any(e['impedimentos'] for e in etapas) else
+                'condicional' if any(e['condicoes'] for e in etapas) else 'viavel',
+                etapas=etapas,arquivos_invalidos=invalidos,ambiente=env,duracao=duracao,resolucao=resolucao,fps=fps,
+                carga_estimada=carga,criterio='Triagem por palavras e parâmetros. Avalie também o conteúdo e as limitações. SEM substituição automática. Não é garantia de desempenho.')

@@ -1,0 +1,80 @@
+{
+  "aneis": {
+    "nome": "Os anéis de Saturno",
+    "ideia": "Documentário ilustrado sobre Saturno",
+    "genero": "documentario",
+    "fontes": [
+      "@voo",
+      "@aneis"
+    ],
+    "roteiro": "De longe, parecem faixas de luz. Os anéis de Saturno são feitos de bilhões de pedaços de gelo e rocha.",
+    "voz": "Helena",
+    "duracao_alvo": 8.5,
+    "fontes_pesquisa": [
+      {
+        "titulo": "NASA · Saturn Facts",
+        "url": "https://science.nasa.gov/saturn/facts/",
+        "resumo": "Os anéis de Saturno são compostos por bilhões de fragmentos de gelo e rocha."
+      }
+    ]
+  },
+  "lume": {
+    "nome": "Lume e a primeira estrela",
+    "ideia": "Uma pequena descoberta ao anoitecer",
+    "genero": "infantil",
+    "fontes": [
+      "@apresentador"
+    ],
+    "roteiro": "Oi! Eu sou o Lume. Hoje eu tentei contar as estrelas. E sabe qual brilhou primeiro? A da minha antena!",
+    "voz": "Helena",
+    "duracao_alvo": 8.5,
+    "ficha": {
+      "personagem": "Vagalume Lume",
+      "figurino": "Cachecol coral",
+      "ambiente": "Céu do entardecer"
+    }
+  },
+  "vertical": {
+    "nome": "Mude o ponto de vista",
+    "ideia": "Uma viagem para ver a Terra de longe",
+    "genero": "redes_sociais",
+    "formato": "vertical",
+    "fontes": [
+      "@voo",
+      "@mundo"
+    ],
+    "roteiro": "Parece uma luz perdida no escuro. Chegue mais perto. É a nossa casa!",
+    "voz": "Faber",
+    "duracao_alvo": 7
+  },
+  "orla": {
+    "nome": "Orla",
+    "ideia": "Comercial ilustrado de uma bebida fictícia",
+    "genero": "publicidade",
+    "fontes": [
+      "midia/orla1.jpg",
+      "midia/orla2.jpg",
+      "midia/orla3.jpg"
+    ],
+    "roteiro": "Escute as bolhas. Sinta o frescor. Orla, água com gás. Uma pausa no seu dia.",
+    "voz": "Helena",
+    "duracao_alvo": 8,
+    "ficha": {
+      "objetos": "Lata de água com gás Orla"
+    }
+  },
+  "mata": {
+    "nome": "Antes do sol",
+    "ideia": "Documentário ilustrado sobre a manhã na floresta",
+    "genero": "contemplativo",
+    "fontes": [
+      "midia/mata1.jpg",
+      "midia/mata2.jpg",
+      "midia/mata3.jpg"
+    ],
+    "roteiro": "A neblina ainda cobre o vale. Entre as árvores, o rio desenha uma curva. A primeira luz atravessa a mata.",
+    "voz": "Faber",
+    "duracao_alvo": 9,
+    "acabamento": true
+  }
+}

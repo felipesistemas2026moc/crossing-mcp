@@ -1,0 +1,162 @@
+{
+  "nome": "Hana • Além da colina",
+  "resolucao": "hd",
+  "fps": 24,
+  "inicio_voz": 0.55,
+  "fade": 0.32,
+  "cor": "#FFE091",
+  "cenas": [
+    {
+      "fonte": "@anime",
+      "duracao": 2.75,
+      "anime": {
+        "cenario": "cidade",
+        "camera": [
+          -0.85,
+          0.25,
+          0.38,
+          -0.1
+        ],
+        "atores": [
+          {
+            "nome": "Hana",
+            "chaves": [
+              {
+                "segundo": 0,
+                "x": 0.37,
+                "y": 0.655,
+                "escala": 1.13,
+                "pose": "repouso",
+                "expressao": "neutra",
+                "olhar": 0.45,
+                "giro": 1
+              },
+              {
+                "segundo": 0.85,
+                "x": 0.388,
+                "y": 0.635,
+                "escala": 1.16,
+                "pose": "acenar",
+                "expressao": "alegre",
+                "olhar": 0.03,
+                "giro": 0
+              },
+              {
+                "segundo": 2.65,
+                "x": 0.415,
+                "y": 0.627,
+                "escala": 1.23,
+                "pose": "repouso",
+                "expressao": "alegre",
+                "olhar": 0.18,
+                "giro": -1
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "fonte": "@anime",
+      "duracao": 2.625,
+      "transicao": "preto",
+      "fusao": 0.375,
+      "anime": {
+        "cenario": "cidade",
+        "camera": [
+          0.35,
+          -0.2,
+          0.94,
+          -0.6
+        ],
+        "atores": [
+          {
+            "nome": "Hana",
+            "chaves": [
+              {
+                "segundo": 0,
+                "x": 0.46,
+                "y": 0.81,
+                "escala": 1.91,
+                "pose": "repouso",
+                "expressao": "surpresa",
+                "olhar": 0.72,
+                "giro": -2
+              },
+              {
+                "segundo": 1,
+                "x": 0.454,
+                "y": 0.825,
+                "escala": 1.99,
+                "pose": "peito",
+                "expressao": "determinada",
+                "olhar": 0.6,
+                "giro": 0
+              },
+              {
+                "segundo": 2.6,
+                "x": 0.432,
+                "y": 0.855,
+                "escala": 2.13,
+                "pose": "peito",
+                "expressao": "alegre",
+                "olhar": 0.52,
+                "giro": 0
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "fonte": "@anime",
+      "duracao": 3,
+      "anime": {
+        "cenario": "noite",
+        "camera": [
+          -0.64,
+          0.4,
+          0.68,
+          -0.54
+        ],
+        "atores": [
+          {
+            "nome": "Hana",
+            "chaves": [
+              {
+                "segundo": 0,
+                "x": 0.368,
+                "y": 0.57,
+                "escala": 1.14,
+                "pose": "apontar",
+                "expressao": "determinada",
+                "olhar": 0.68,
+                "giro": -2
+              },
+              {
+                "segundo": 1.35,
+                "x": 0.34,
+                "y": 0.6,
+                "escala": 1.18,
+                "pose": "apontar",
+                "expressao": "alegre",
+                "olhar": 0.53,
+                "giro": -1
+              },
+              {
+                "segundo": 2.92,
+                "x": 0.32,
+                "y": 0.64,
+                "escala": 1.25,
+                "pose": "repouso",
+                "expressao": "alegre",
+                "olhar": 0.65,
+                "giro": 0
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}
