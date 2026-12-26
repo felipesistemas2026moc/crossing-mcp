@@ -318,7 +318,7 @@ class Cache:
         desktop = RAIZ.parent/'desktop'
         modulos = [RAIZ/'montagem.py', RAIZ/'cinema.py', desktop/'engine_fx.py']
         if c.fonte == '@acao':
-            modulos.extend(RAIZ/n for n in ('acao.py','telhado.py','corpo_acao.py','personagem.py'))
+            modulos.extend(RAIZ/n for n in ('acao.py','cinetica.py','telhado.py','corpo_acao.py','personagem.py'))
         elif c.fonte == '@vale':
             modulos.append(RAIZ/'paisagem.py')
         elif path is None:
@@ -338,7 +338,7 @@ class Cache:
     def _iniciar(self, i):
         # A boca depende da voz e do SRT no instante absoluto do filme.
         # A animação do apresentador fica fora do cache persistente.
-        if self.pista.filme.cenas[i].fonte in ('@apresentador','@anime','@duelo','@mocap'):
+        if self.pista.filme.cenas[i].fonte in ('@apresentador','@anime','@duelo','@mocap','@desenho'):
             return
         chave = self._chave(i)
         path = self._path(chave)

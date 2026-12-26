@@ -10,6 +10,7 @@ import fotografia as foto
 from acao import deslocar, elo, sat, juntar
 from arena import Arena
 import corpo_acao, vesper
+import cinetica
 
 
 class Trecho(f.Dados):
@@ -69,6 +70,16 @@ def interpolar(a,b,k):
     return np.where(ok[...,None],v,np.where(np.asarray(k)<.5,a,b))
 
 
+def amostrar(a,b,va,vb,k):
+    """Curva cúbica sem ultrapassar os pontos de entrada, inclusive nos extremos."""
+    v=interpolar(a,b,k)
+    ok=(a[...,2:3]>.1)&(b[...,2:3]>.1)
+    delta=b[...,:2]-a[...,:2]
+    xy=a[...,:2]+delta*k*k*(3-2*k)+k*(1-k)*((1-k)*va-k*vb)
+    v[...,:2]=np.where(ok,xy,v[...,:2])
+    return v
+
+
 def montar(trechos,fps):
     if not 1<=len(trechos)<=32 or not 1<=fps<=60:
         raise ValueError('Use até 32 trechos e de 1 a 60 fps.')
@@ -87,7 +98,9 @@ def montar(trechos,fps):
         indices=corte.inicio*taxa+np.arange(n)*taxa*corte.velocidade/fps
         indices=np.minimum(len(frames)-1,indices)
         a=indices.astype(int)
-        parte=interpolar(frames[a],frames[np.minimum(a+1,len(frames)-1)],(indices-a)[:,None,None,None])
+        va=cinetica.tangentes(frames)
+        b=np.minimum(a+1,len(frames)-1)
+        parte=amostrar(frames[a],frames[b],va[a],va[b],(indices-a)[:,None,None,None])
         if corte.reverso:parte=parte[::-1]
         if corte.trocar_atores:parte=parte[:,::-1]
         if corte.espelhar:
@@ -127,7 +140,7 @@ def ajustar(pontos,escala,espelho):
     if pontos[0,2]>.15:
         alvo=deslocar(pontos[0,:2],-.069*s,-.013*s)
         if .055*s<hypot(*(np.array(alvo)-peito))<.24*s:cab=juntar(cab,alvo,.77)
-    p=dict(peito=tuple(peito),quadril=tuple(q),s=s,angulo=ang,cabeca=cab,rosto=.26*ang)
+    p=dict(peito=tuple(peito),quadril=tuple(q),s=s,angulo=ang,cabeca=cab,rosto=.31*sin(ang))
     for l,suf in enumerate(('','2')):
         j=(l+int(espelho))%2
         om,cot,mao=pontos[2+j*3:5+j*3]
@@ -138,14 +151,31 @@ def ajustar(pontos,escala,espelho):
             destino=fim[:2] if fim[2]>.1 else deslocar(base,s*repouso[0],s*repouso[1])
             if hypot(destino[0]-base[0],destino[1]-base[1])<s*.026:
                 destino=deslocar(base,.026*s,.012*s)
-            opcoes=[elo(base,destino,raio*s,k) for k in (sinal,-sinal)]
-            if meio[2]<=.1:return opcoes[0]
-            return min(opcoes,key=lambda op:hypot(*(meio[:2]-op[0])))
+            # Uma perna estendida pode chegar poucos pixels além do alcance
+            # devido à captura. Compense até 4% em vez de soltar a bota.
+            r=raio*s
+            if raio>.2 and fim[2]>.1:
+                r=max(r,min(r*1.04,hypot(*(destino-np.asarray(base)))*.501))
+            a,extremo=elo(base,destino,r,sinal)
+            if meio[2]<=.1:return a,extremo
+            b,_=elo(base,destino,r,-sinal)
+            eixo=np.subtract(b,a)
+            u=np.dot(meio[:2]-a,eixo)/max(1.e-5,np.dot(eixo,eixo))
+            # Perto de uma extensão frontal, use o encurtamento aparente
+            # observado para passar entre as duas dobras sem virar de lado.
+            mistura=cinetica.suave((u-.10)/.80)*cinetica.suave((meio[2]-.10)/.18)
+            centro=juntar(a,b,float(mistura))
+            proximidade=1-cinetica.suave((hypot(*(np.subtract(base,extremo)))/s-.05)/.09)
+            if proximidade and .35*r<hypot(*(meio[:2]-base))<1.31*r:
+                centro=juntar(centro,meio,float(proximidade))
+            return centro,extremo
         p['ombro'+suf]=ombro
         p['cotovelo'+suf],p['mao'+suf]=resolver(ombro,cot,mao,.154,-1,(.11,.24))
         p['joelho'+suf],tor=resolver(q,jo,pe,.24,1,(.12-.23*l,.45))
         p['tornozelo'+suf]=tor
-        p['ponta'+suf]=deslocar(tor,.102*s,.033*s)
+        ang_pe=.46*sat((q[1]+.39*s-tor[1])/(.27*s))
+        p['ponta'+suf]=deslocar(tor,(.104*cos(ang_pe)-.033*sin(ang_pe))*s,
+                                    (.104*sin(ang_pe)+.033*cos(ang_pe))*s)
     return p
 
 
@@ -174,9 +204,20 @@ class Movimento:
         frames[...,:2]*=(largura*fator,altura*fator)
         frames[...,:2]+=((w-largura*fator)*.5,(h-altura*fator)*.5)
         self.escala=[]
-        for ator in frames.transpose(1,0,2,3):
+        self.movimentos=[]
+        self.pisos=[]
+        self.cortes=[]
+        self.velocidades=np.zeros_like(frames[...,:2])
+        for i,ator in enumerate(frames.transpose(1,0,2,3)):
             amostras=[v[2] for a in ator if (v:=preparar(a)) is not None]
-            self.escala.append(min(h*1.7,float(np.median(amostras))) if amostras else 0.)
+            escala=min(h*1.7,float(np.median(amostras))) if amostras else 0.
+            self.escala.append(escala)
+            corrigido,mov,piso,cortes=cinetica.tratar(ator,escala,self.fps)
+            frames[:,i]=corrigido
+            self.velocidades[:,i]=cinetica.tangentes(corrigido,cortes)
+            self.movimentos.append(mov)
+            self.pisos.append(piso)
+            self.cortes.append(cortes)
         if not any(self.escala) and not (c.direcao_acao and c.direcao_acao.passe=='esqueleto'):raise ValueError('Sem pescoço e quadril rastreáveis. Confira os dados de captura.')
         self.frames=frames
         self.arena=Arena(w,h,c.semente,f.recurso(c.fundo_duelo,f.FOTOS) if c.fundo_duelo else None)
@@ -185,36 +226,45 @@ class Movimento:
         w,h=self.w,self.h
         config=self.c.direcao_acao
         passe=config.passe if config else 'final'
-        x=min(t*self.fps,len(self.frames)-1)
-        pts=interpolar(self.frames[int(x)],self.frames[min(int(x)+1,len(self.frames)-1)],x-int(x))
+        x=max(0.,min(t*self.fps,len(self.frames)-1))
+        a=int(x)
+        b=min(a+1,len(self.frames)-1)
+        k=x-a
+        pts=amostrar(self.frames[a],self.frames[b],self.velocidades[a],self.velocidades[b],k)
+        for i,cortes in enumerate(self.cortes):
+            if cortes[b]:pts[i]=self.frames[a,i]
         def posicao(ch):
             k=1 if 'vesper' in ch.alvo and len(pts)>1 else 0
             ref=pts[k,0 if ch.alvo.startswith('olhar') else 1]
             centro=ref[:2] if ch.alvo not in ('geral','contato') and ref[2]>.05 else (w*.5,h*.5)
             z=ch.escala*(2.25 if ch.alvo.startswith('olhar') else 1.)
             return z,w*(.5+ch.x)-z*centro[0],h*(.5+ch.y)-z*centro[1],ch.giro,ch.inclinacao
-        z,dx,dy,g,b=foto.chaves(config.tomadas,t,posicao) if config and config.tomadas else (1,0,0,0,0)
+        z,dx,dy,g,inclinacao=foto.chaves(config.tomadas,t,posicao) if config and config.tomadas else (1,0,0,0,0)
         pts[...,:2]=pts[...,:2]*z+(dx,dy)
         if passe=='esqueleto':
             return foto.compor(esqueleto(pts,w,h),None,config,0,0,g,False)
-        img=foto.criar_fundo(self.arena,t,((w*.5*(1-z)-dx)/(.68*h*z),h*.68*z,h*.89*z+dy,g,b),0,config)
+        img=foto.criar_fundo(self.arena,t,((w*.5*(1-z)-dx)/(.68*h*z),h*.68*z,h*.89*z+dy,g,inclinacao),0,config)
         for i,ator in enumerate(pts):
             nome=self.c.elenco[i]
-            if passe not in ('final','atores','mascara',nome):continue
+            if not self.escala[i] or passe not in ('final','atores','mascara',nome):continue
             espelho=i==1
             if espelho:
                 ator=ator.copy()
                 ator[:,0]=w-1-ator[:,0]
             p=ajustar(ator,self.escala[i]*z,espelho)
             if not p:continue
+            movimento=self.movimentos[i]
+            atraso=movimento[a].copy() if self.cortes[i][b] else movimento[a]*(1-k)+movimento[b]*k
+            if espelho:atraso[::2]*=-1
+            p['inercia']=tuple(atraso)
             if espelho:img=img.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
             if passe=='final':
                 d=ImageDraw.Draw(img,'RGBA')
-                base=max(p['tornozelo'][1],p['tornozelo2'][1])+.052*p['s']
-                px=p['quadril'][0]
-                r=.34*p['s']
-                d.ellipse((px-r,base-.05*r,px+r,base+.05*r),(14,10,28,114))
+                piso=self.pisos[i]
+                base=piso*z+dy if piso is not None else max(p['tornozelo'][1],p['tornozelo2'][1])
+                cinetica.sombra(d,p,base+.051*p['s'])
             desenho=corpo_acao if nome=='hana' else vesper
-            desenho.desenhar(img,p,t,.53,sat(self.c.intensidade*.6))
+            vento=.23+.59*min(1.,hypot(*atraso[2:4]))
+            desenho.desenhar(img,p,t,vento,sat(self.c.intensidade*.6))
             if espelho:img=img.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
         return foto.compor(np.asarray(img),np.zeros((h,w,3),np.uint8),config,0.,0.,g,False)

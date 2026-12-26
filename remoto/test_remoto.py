@@ -89,6 +89,7 @@ async def verificar(s,cliente,aprovar,revogar,local=True,estender=None):
     await pedir('POST','/mcp',[202],headers=headers,json=dict(jsonrpc='2.0',method='notifications/initialized'))
     lista={t['name'] for t in (await rpc('tools/list'))['tools']}
     assert {'recursos_acao','criar_duelo','ler_material','exportar','avaliar_trabalho'}<=lista
+    assert {'animar_imagem','revisar_continuidade','recomendar_fluxo','montar_dialogo'}<=lista
     assert 'preparar_video_ia' not in lista
     async def ferramenta(nome,**args):
         r=await rpc('tools/call',dict(name=nome,arguments=args))

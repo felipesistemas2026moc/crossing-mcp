@@ -126,6 +126,11 @@ def _opcoes(op):
     if res=='hd' and largura*altura>1280*720:
         s = math.sqrt(1280*720/(largura*altura))
         largura,altura = 2*round(largura*s/2),2*round(altura*s/2)
+    if type(op.get('cinema',False)) is not bool:raise ValueError('Use um booleano em cinema.')
+    if op.get('cinema'):
+        if not exe:raise ValueError('cinema requer Blender configurado e motor blender ou automatico.')
+        if fim-inicio>120 or (fim-inicio)*largura*altura>56_000_000:
+            raise ValueError('Divida o plano do Cycles em até 120 quadros e 56 megapixels totais por tarefa.')
     dados = quadros[inicio:fim]
     if not any(any(p[2] for p in ator[:14]) for q in dados for ator in q):
         raise ValueError('O intervalo selecionado não contém articulações visíveis.')
@@ -403,7 +408,7 @@ def _publicar(arquivos,cancel):
     try:
         for nome,src in arquivos.items():
             _parar(cancel)
-            dst = pasta/(prefixo+('-'+nome if nome in (*PASSES,'comparacao') else '')+src.suffix)
+            dst = pasta/(prefixo+('-'+nome if nome in (*PASSES,'comparacao','cinema') else '')+src.suffix)
             with src.open('rb') as origem,dst.open('xb') as saida:
                 criados[nome] = dst
                 while bloco:=origem.read(MIB):
@@ -474,7 +479,7 @@ def executar(op,progress,cancel):
                     mascaras={'fundo':0,'ator1':127,'ator2':255},aviso=AVISO),ensure_ascii=False))
             if exe:
                 cena = stack.enter_context((raiz/'cena.jsonl').open('x',encoding='utf8'))
-                cena.write(json.dumps(dict(**meta,focal=FOCAL,piso=PISO))+'\n')
+                cena.write(json.dumps(dict(**meta,focal=FOCAL,piso=PISO,cinema=op.get('cinema',False)))+'\n')
             procs = {k:_encoder(k,v,w,h,meta['fps'],stack) for k,v in arquivos.items() if k in PASSES}
             if op.get('comparar'):
                 grade=_Comparacao(w,h)
@@ -511,16 +516,32 @@ def executar(op,progress,cancel):
         if exe:
             progress(.78,'Criando câmeras e volumes animados no Blender')
             try:
+                if op.get('cinema') and shutil.disk_usage(raiz).free<6*w*h*n+128*MIB:
+                    raise OSError('Espaço insuficiente para os quadros Cycles.')
                 arquivos['blend'] = _exportar_blender(exe,raiz,cancel)
+                if op.get('cinema'):
+                    progress(.90,'Codificando a iluminação do Cycles')
+                    alvo=raiz/'cinema.mp4'
+                    with ExitStack() as pilha:
+                        proc=_encoder('cor',alvo,w,h,meta['fps'],pilha)
+                        for frame in range(1,n+1):
+                            _parar(cancel)
+                            caminho=raiz/f'plano-{frame:05d}.png'
+                            im=cv.imdecode(np.fromfile(caminho,np.uint8),cv.IMREAD_COLOR)
+                            if im is None or im.shape[:2]!=(h,w):raise ValueError('Quadro Cycles inválido.')
+                            proc.stdin.write(cv.cvtColor(im,cv.COLOR_BGR2RGB).tobytes())
+                        proc.stdin.close()
+                        if _aguardar(proc,cancel,90) or alvo.stat().st_size<128:raise ValueError('Falha ao codificar o plano Cycles.')
+                    arquivos['cinema']=alvo
             except InterruptedError:
                 raise
             except (ValueError,OSError) as exc:
-                if op.get('motor')=='blender':
+                if op.get('motor')=='blender' or op.get('cinema'):
                     raise
                 avisos.append('Blender indisponível. Mantidos os passes em CPU. '+str(exc)[:250])
         progress(.97,'Salvando os passes sincronizados')
         produtos = _publicar(arquivos,cancel)
     progress(1.,'Bloqueio concluído')
-    return dict(**meta,**{k:produtos.get(k) for k in (*PASSES,'png','blend','comparacao')},
-                fonte=produtos['cor'],motor='blender' if 'blend' in produtos else 'cpu',
+    return dict(**meta,**{k:produtos.get(k) for k in (*PASSES,'png','blend','comparacao','cinema')},
+                fonte=produtos.get('cinema',produtos['cor']),motor='blender' if 'blend' in produtos else 'cpu',
                 render_passes='cpu',profundidade_estimada=True,avisos=avisos)

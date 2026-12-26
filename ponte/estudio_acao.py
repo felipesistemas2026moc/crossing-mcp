@@ -15,7 +15,7 @@ def recursos_acao() -> dict:
     hw=capacidade.hardware()
     return dict(hardware=hw,captura=captura.diagnostico(),previsao=bloqueio.diagnostico(),
                 neural=neural.diagnostico(),
-                cpu=['criar_duelo','poses_duelo','importar_poses','montar_poses','animar_poses','planejar_3d','finalizar_movimento'],
+                cpu=['animar_imagem','revisar_continuidade','montar_dialogo','criar_duelo','poses_duelo','importar_poses','montar_poses','animar_poses','planejar_3d','finalizar_movimento'],
                 direcao='Use criar_duelo com direcao para os dois personagens nativos. Para coreografia livre, capture ou importe poses. Para fala use voz externa e teste a interpretação.',
                 controle='Use animar_poses com passe esqueleto para controle por pose. Para profundidade use planejar_3d. Use as dimensões, a cadência e os arquivos do fluxo escolhido.',
                 limites='A disponibilidade indica pré-requisitos detectados. Teste um trecho antes de renderizar. Não confunda a projeção de poses 2D com captura de profundidade real.')
@@ -67,25 +67,32 @@ def animar_poses(poses:f.Arquivo,nome:str='Estudo de movimento',fundo:f.Arquivo|
 def planejar_3d(poses:f.Arquivo,motor:Literal['automatico','cpu','blender']='automatico',
                 resolucao:Literal['rascunho','hd','fullhd','original']='hd',
                 camera:Literal['frontal','orbita','alta','aproximar']='frontal',frente:Literal[1,2]=1,
-                inicio_quadro:int=0,fim_quadro:int|None=None,png:bool=False,comparar:bool=False) -> dict:
-    """Enfileira pré-visualização, máscaras, contorno e profundidade estimada. Intervalo começa em zero e exclui o fim. Blender gera cena editável. Use comparar para obter também um mosaico sincronizado."""
+                inicio_quadro:int=0,fim_quadro:int|None=None,png:bool=False,comparar:bool=False,cinema:bool=False) -> dict:
+    """Enfileira pré-visualização, máscaras, contorno e profundidade estimada. cinema gera um MP4 adicional no Cycles. Intervalo começa em zero e exclui o fim. Blender gera cena editável. Use comparar para obter também um mosaico sincronizado."""
     import bloqueio
-    op=dict(poses=poses,motor=motor,resolucao=resolucao,frente=frente,png=png,camera=camera,comparar=comparar,
+    op=dict(poses=poses,motor=motor,resolucao=resolucao,frente=frente,png=png,camera=camera,comparar=comparar,cinema=cinema,
             inicio_quadro=inicio_quadro,fim_quadro=fim_quadro)
     bloqueio._opcoes(op)
     return tarefas.iniciar('bloqueio',op)
 
 
+def recomendar_fluxo(referencia:f.Arquivo|None=None,final:f.Arquivo|None=None,guia:f.Arquivo|None=None,
+                       pose:f.Arquivo|None=None,profundidade:f.Arquivo|None=None,texto:str='',movimento:f.Ponto|None=None)->dict:
+    """Selecione um fluxo para as entradas, modelos e memória disponíveis. Não inicia geração nem downloads."""
+    import neural
+    return neural.recomendar(referencia=referencia,final=final,guia=guia,pose=pose,profundidade=profundidade,texto=texto,movimento=movimento)
+
+
 def estilizar_video(fluxo:str,texto:str='',negativo:str='',referencia:f.Arquivo|None=None,
                     final:f.Arquivo|None=None,guia:f.Arquivo|None=None,pose:f.Arquivo|None=None,
-                    profundidade:f.Arquivo|None=None,lora:str|None=None,forca_lora:f.Ganho=1.,semente:int=0) -> dict:
+                    profundidade:f.Arquivo|None=None,lora:str|None=None,forca_lora:f.Ganho=1.,semente:int=0,movimento:f.Ponto|None=None) -> dict:
     """Executa só um fluxo autorizado do ComfyUI detectado por recursos_acao. Use o ID e as entradas exatas. Não envia para nuvem."""
     import neural
     op=dict(fluxo=fluxo,texto=texto,negativo=negativo,referencia=referencia,final=final,guia=guia,
-            pose=pose,profundidade=profundidade,lora=lora,forca_lora=forca_lora,semente=semente)
+            pose=pose,profundidade=profundidade,lora=lora,forca_lora=forca_lora,semente=semente,movimento=movimento)
     atual=next((x for x in neural.diagnostico()['fluxos'] if x['id']==fluxo),None)
     if not atual:raise ValueError('Fluxo ausente. Consulte recursos_acao.')
-    if not atual['disponivel']:raise ValueError('Indisponível. Confira '+', '.join(atual['ausentes'][:8]))
+    if not atual['disponivel'] and not atual.get('preparavel'):raise ValueError('Indisponível. Confira '+', '.join(atual['ausentes'][:8]))
     neural._pedido(op,neural._catalogo())
     return tarefas.iniciar('guiado',op)
 
@@ -101,5 +108,5 @@ def finalizar_movimento(video:f.Arquivo,fps:FPS=60,desfoque:f.Ponto=.22,
 
 def registrar(mcp):
     for func in (recursos_acao,poses_duelo,importar_poses,capturar_movimento,montar_poses,
-                 animar_poses,planejar_3d,estilizar_video,finalizar_movimento):
+                 animar_poses,planejar_3d,recomendar_fluxo,estilizar_video,finalizar_movimento):
         mcp.tool()(func)

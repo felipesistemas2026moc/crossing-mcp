@@ -1,7 +1,7 @@
 <p align="center"><img src="desktop/web/brand.svg" width="68" alt=""></p>
 <h1 align="center">Crossing MCP</h1>
 <p align="center"><b>Do roteiro ao vídeo, com a IA que você escolher.</b><br>
-0.1.0-beta.6 · Windows e Linux · Português do Brasil · <a href="README.en.md">English</a></p>
+0.1.0-beta.7 · Windows e Linux · Português do Brasil · <a href="README.en.md">English</a></p>
 
 [**Guia em inglês**](GUIDE.en.md) · [Projetos de exemplo](exemplos/README.md) · [Servidor privado](remoto/README.md) · [GPL-3.0 ou posterior](LICENSE)
 
@@ -11,6 +11,10 @@ Um agente conectado por MCP ou HTTP pode planejar cenas, dirigir a câmera, narr
 
 **Para animar uma luta**, peça à IA que consulte `recursos_acao` e mostre primeiro a coreografia. O [guia de direção](ponte/ANIMACAO.md#movimento) explica como usar os personagens originais, aplicar poses, gerar passes e testar os modelos opcionais. O perfil `--perfil movimento` acrescenta a captura em CPU. A instalação básica já permite importar poses.
 
+## Anime seus desenhos
+
+Use `animar_imagem` com um PNG de corpo inteiro ou uma prancha de poses. Confira [exemplos e limites](ponte/PRANCHAS.md#português). Para animar por rede neural consulte `recomendar_fluxo` com a imagem antes de pedir `estilizar_video`. Para [dublagem por ator](ponte/DIALOGO.md), use `montar_dialogo`. Compare episódios com `revisar_continuidade`.
+
 ## Escolha onde executar
 
 Instale na sua máquina Windows ou Linux. O download inclui código, receitas e imagens de apoio ao editor. Os vídeos prontos e os pesos dos modelos ficam fora do pacote. Para conectar uma IA que roda em outro lugar, use o [guia de instalação no seu servidor](remoto/README.md). A instalação é independente e o acesso remoto é opcional.
@@ -19,7 +23,7 @@ Instale na sua máquina Windows ou Linux. O download inclui código, receitas e 
 
 ## Instale
 
-Use Python 3.12 de 64 bits com venv e pip. [Baixe o código da versão](https://github.com/felipesistemas2026moc/crossing-mcp/archive/refs/tags/v0.1.0-beta.6.zip), extraia em uma pasta gravável e abra o terminal nela. O perfil básico atende ao exemplo 3D sem baixar pesos de IA.
+Use Python 3.12 de 64 bits com venv e pip. [Baixe o código da versão](https://github.com/felipesistemas2026moc/crossing-mcp/archive/refs/tags/v0.1.0-beta.7.zip), extraia em uma pasta gravável e abra o terminal nela. O perfil básico atende ao exemplo 3D sem baixar pesos de IA.
 
 **Windows · PowerShell**
 

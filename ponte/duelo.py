@@ -10,6 +10,7 @@ import corpo_acao
 import vesper
 import filme as f
 import fotografia as foto
+import cinetica
 
 CONTATOS = (1.68, 2.56, 3.38, 5.24, 7.32)
 ALTURAS = (.74, .47, .77, .64, .72)
@@ -73,6 +74,18 @@ def recuo(t):
 
 def ator(t,lado,w,v):
     """Pose local orientada para a direita. O segundo ator é espelhado na composição."""
+    p=_ator(t,lado,w,v)
+    x,y,ataque=p.pop('alvo_arma')
+    mx,my=p['mao']
+    antes=atan2(y-my,x-mx)
+    cinetica.aplicar(p,t,lado)
+    mx,my=p['mao']
+    depois=atan2(y-my,x-mx)
+    p['lamina']+=ataque*atan2(sin(depois-antes),cos(depois-antes))
+    return p
+
+
+def _ator(t,lado,w,v):
     cam,s,chao=v
     x=w*.5-lado*cam*s
     d=distancia(t,lado)
@@ -107,7 +120,7 @@ def ator(t,lado,w,v):
     q=deslocar(base,0,-altura*s)
     peito=deslocar(q,.262*s*sin(ang),-.262*s*cos(ang))
     cab=deslocar(peito,s*(.126*sin(ang)+.029),-s*.136*cos(ang*.70))
-    p=dict(s=s,quadril=q,peito=peito,cabeca=cab,angulo=ang,rosto=.26*ang-.055+.072*sin(5*t+lado))
+    p=dict(s=s,quadril=q,peito=peito,cabeca=cab,angulo=ang,rosto=.26*ang-.055+.072*sin(5*t+lado),piso=chao)
     troca=curva(4.35,5.23,t)
     for j,suf in enumerate(('','2')):
         k=1-2*j
@@ -137,6 +150,7 @@ def ator(t,lado,w,v):
         p['cotovelo'+suf],p['mao'+suf]=elo(ombro,deslocar(ombro,s*braco[0],s*braco[1]),s*.154,-1)
     mx,my=p['mao']
     alvo=atan2(base[1]-mira*s-my,x-mx)
+    p['alvo_arma']=(x,base[1]-mira*s,ataque)
     repouso=-.83+.105*sin(t*5+lado)
     # O ângulo da lâmina converge para o alvo real, sem atravessar a descontinuidade ±π.
     angulo=repouso*(1-ataque)+ataque*alvo
@@ -178,12 +192,10 @@ class Duelo:
             p=ator(t,lado,w,v)
             if lado<0:img=img.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
             d=ImageDraw.Draw(img,'RGBA')
-            x=p['quadril'][0]
             if config and config.arrasto and passe=='final' and s<=2*h:
                 foto.arrastar(img,p,ator(t-.048,lado,w,v),cor,config.arrasto)
-            for i in range(5 if passe=='final' else 0):
-                r=s*(.407-i*.051+.084*salto(t))
-                d.ellipse((x-r,chao-.065*r,x+r,chao+.065*r),(12,5,33,round(90/(1+salto(t)*4))))
+            if passe=='final':
+                cinetica.sombra(d,p,chao)
             if passe!='efeitos':
                 desenhar(img,p,t,p['vento'],sat(p['forca']*c.intensidade))
                 arma(d,p,lado<0)

@@ -435,15 +435,22 @@ def _sobrancelha(a,x,y,dir,expressao):
     b.p('#382333',arcos[expressao],_LINHA,1.4)
 
 
-def _boca(a,k,expressao,t,guinada):
+def _boca(a,k,expressao,t,guinada,voz=None):
     largura={'alegre':61,'surpresa':31,'triste':40,'determinada':47}.get(expressao,47)
     curva={'alegre':18,'triste':-8,'surpresa':0,'determinada':-2}.get(expressao,9)
-    if expressao=='surpresa':
+    if expressao=='surpresa' and not voz:
         k=.24+.76*k
-    # O envelope de voz comanda a abertura. Alternar a forma arredondada
-    # e a vogal aberta quebra a rigidez sem inventar sílabas no silêncio.
-    redondo=k*_arco(t,((0,.2),(.16,.94),(.32,.03),(.59,.25),(.71,.87),(.92,.04),(1.29,.2)))
-    largura*=1+.11*k-.55*redondo
+    if voz:
+        visema,forma,denticao,energia,emocao,intensidade=voz
+        redondo=max(0,min(1,(1-forma)*1.9))
+        largura*=forma
+        if visema=='pbm':
+            curva*=.33
+        curva+=intensidade*{'carinho':4,'medo':-6,'raiva':-7}.get(emocao,0)
+    else:
+        redondo=k*_arco(t,((0,.2),(.16,.94),(.32,.03),(.59,.25),(.71,.87),(.92,.04),(1.29,.2)))
+        largura*=1+.11*k-.55*redondo
+        denticao=1-.91*redondo
     curva*=1-.9*redondo
     abre=k*({'alegre':68,'surpresa':70,'triste':39}.get(expressao,53))
     abre*=1+.18*redondo
@@ -465,8 +472,8 @@ def _boca(a,k,expressao,t,guinada):
         if k>.18:
             lingua=inferior-abre*np.maximum(0,.35-.94*x*x)
             b.p('#e8757c',np.vstack((pontos(lingua),pontos(inferior)[::-1])))
-        if expressao!='surpresa' and k>.15:
-            dentes=topo+fenda*min(13,abre*.31)*(1-.91*redondo)
+        if (voz or expressao!='surpresa') and k>.10 and denticao>.08:
+            dentes=topo+fenda*min(14,abre*.61)*denticao
             b.p('#fff8e8',np.vstack((pontos(topo),pontos(dentes)[::-1])))
         b.l(_LINHA,3.2,contorno)
     b.e('#dc8f82',0,abre*.72+16,13,2.7)
@@ -500,16 +507,20 @@ def _rosto(a,p,t,expressao,boca,mov,olhos):
     giro=mov['guinada']
     nod=mov['acento']
     face=a.grupo(17*giro,7*nod,ang=.014*giro,centro=(542,509))
-    arco=9*nod-10*boca+4*math.sin(t*4.3+p)
+    voz=mov.get('voz')
+    energia,emocao,peso=voz[3:] if voz else (0.,'natural',0.)
+    arco=9*nod-10*boca+4*math.sin(t*4.3+p)-energia*6
+    arco+=peso*{'surpresa':-18,'medo':-12,'raiva':11,'carinho':-3}.get(emocao,0)
     _sobrancelha(face,429,397+arco+5*giro,1,expressao)
     _sobrancelha(face,652,393+arco-5*giro,-1,expressao)
     ciclo=(t+p*.48)%4.1
     aberto=_suave(abs(ciclo-2.77)/(.104 if ciclo<2.77 else .146))
     aberto*=1-.17*max(0,nod)+.058*math.sin(3.35*t+p)
+    aberto*=1+peso*{'medo':.105,'raiva':-.17,'carinho':-.115,'tristeza':-.12}.get(emocao,0)
     if expressao=='alegre':
         aberto*=1-.97*_pulso(t%4.1,1.62,.108)
     mirar=mov['olhos']
-    vertical=8*nod+3*math.sin(3.21*t+p)
+    vertical=8*nod+3*math.sin(3.21*t+p)+peso*{'tristeza':7,'medo':-5,'firmeza':-3}.get(emocao,0)
     for dir,x,y in ((1,424,489),(-1,649,485)):
         olho=face.grupo(sx=1+dir*giro*.078,centro=(x,y))
         olho.colar(_olho(olhos,dir,expressao,aberto,mirar,vertical),x,y)
@@ -522,7 +533,7 @@ def _rosto(a,p,t,expressao,boca,mov,olhos):
     nariz.l('#a75e58',2.7,'556 553 565 566 556 572')
     nariz.p('#fff8e5','542 531 545 570 537 560')
     nariz.e('#ae615b',543,584,3,1.6)
-    _boca(a,boca,expressao,t,giro)
+    _boca(a,boca,expressao,t,giro,voz)
 
 
 def _cabelo(a,cor,t,p,frente,mov):
@@ -786,6 +797,12 @@ def desenhar(tela:Image.Image,config:dict,t:float,boca:float)->None:
     fase=(int(config.get('semente',42))%389)/389*math.pi
     boca=max(0.,min(1.,float(boca)))
     mov=_atuar(config,t,boca,fase,olhar,expressao)
+    if config.get('_articulacao'):
+        mov['voz']=config['_articulacao']
+        energia,emocao,peso=mov['voz'][3:]
+        mov['rot']+=peso*{'tristeza':-.038,'carinho':.048,'surpresa':.024,'raiva':-.019}.get(emocao,0)
+        mov['dy']+=peso*{'tristeza':13,'medo':-5,'surpresa':-8,'raiva':6}.get(emocao,0)+energia*6
+        mov['ombros']+=.012*energia
     tecido=np.zeros((1440*_SS,1080*_SS,4),dtype=np.uint8)
     a=_Arte(tecido)
     corpo=a.grupo(mov['quadril'],12,ang=mov['ombros'],centro=(541,1440),

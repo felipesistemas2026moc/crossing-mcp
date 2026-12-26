@@ -61,7 +61,8 @@ class Neural(unittest.TestCase):
         self.op={'fluxo':'wan-vace-1_3b','referencia':'midia/ref.png','guia':'midia/guia.mp4',
                  'texto':'Uma expedição no gelo','negativo':'letras','semente':758}
         for p in (patch.object(f,'HOME',self.raiz),patch.object(midia,'HOME',self.raiz),
-                  patch.dict(os.environ,{'CROSSING_FLUXOS':'','CROSSING_CATALOGO_SHA256':''}),
+                  patch.dict(os.environ,{'CROSSING_FLUXOS':'','CROSSING_CATALOGO_SHA256':'',
+                                         'CROSSING_ATIVAR_LOCAL':''}),
                   patch.object(wan,'cliente',self.cliente)):
             p.start()
             self.addCleanup(p.stop)
@@ -122,7 +123,7 @@ class Neural(unittest.TestCase):
         for d in n._padroes().values():
             n._validar(d)
         resp=n.diagnostico()
-        self.assertEqual(len(resp['fluxos']),7)
+        self.assertEqual(len(resp['fluxos']),9)
         self.assertTrue(all(i['disponivel'] for i in resp['fluxos']))
         self.assertEqual(resp['gpus'][0]['livre_mib'],8192)
         self.info['UNETLoader']['input']['required']['unet_name'][0].remove(

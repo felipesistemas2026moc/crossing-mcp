@@ -127,6 +127,11 @@ def camera(t,w,h):
 
 
 def pose(t,w,h,visor=None):
+    from cinetica import aplicar
+    return aplicar(_pose(t,w,h,visor),t,0)
+
+
+def _pose(t,w,h,visor=None):
     x,altura,ang,correr,voo,golpe,dash,salto,forca=estado(t)
     cam,s,chao=visor or camera(t,w,h)
     base=(w*.5+(x-cam)*s,chao)
@@ -134,7 +139,7 @@ def pose(t,w,h,visor=None):
     tronco=deslocar(q,.262*s*sin(ang),-.262*s*cos(ang))
     rosto=.32*ang+.1*sin(t*5)-.2*pulso(t,3.87,.46)
     cab=deslocar(tronco,s*(.126*sin(ang)+.029),-s*(.136*cos(ang*.70)))
-    p=dict(s=s,quadril=q,peito=tronco,cabeca=cab,angulo=ang,rosto=rosto)
+    p=dict(s=s,quadril=q,peito=tronco,cabeca=cab,angulo=ang,rosto=rosto,piso=chao)
     for lado,suf in ((0,''),(1,'2')):
         k=1-2*lado
         # Alternância dos pés e inversão na saída do salto.

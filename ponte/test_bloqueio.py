@@ -110,6 +110,17 @@ class Bloqueio(unittest.TestCase):
             with self.assertRaises(ValueError):
                 b.executar(self.op,ignorar,lambda:False)
 
+    def test_cinema_exige_blender(self):
+        with self.assertRaisesRegex(ValueError,'Blender'):
+            b._opcoes(dict(self.op,cinema=True))
+
+    @unittest.skipUnless(b.diagnostico()['blender'],'Blender não configurado')
+    def test_cycles(self):
+        out=b.executar(dict(self.op,motor='blender',cinema=True,camera='orbita',fim_quadro=3),ignorar,lambda:False)
+        self.assertEqual(out['cinema'],out['fonte'])
+        self.assertNotEqual(out['cinema'],out['cor'])
+        self.assertGreater(filme.recurso(out['cinema']).stat().st_size,128)
+
     def test_cancelamento(self):
         valores = []
         with self.assertRaises(InterruptedError):

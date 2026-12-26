@@ -164,7 +164,39 @@ class DirecaoAcao(Dados):
         return self
 
 
+class Desenho(Dados):
+    imagem:Arquivo
+    fundo:Arquivo|None=None
+    grade:tuple[int,int]=(1,1)
+    ordem:list[int]=Field(default_factory=list,max_length=240)
+    ritmo:float=Field(default=16,ge=1,le=60)
+    ancora:Literal['centro','pe','original']='centro'
+    trajeto:Literal['seguir','cruzar','salto','fixo']='seguir'
+    altura:float=Field(default=.58,ge=.12,le=1.35)
+    vento:float=Field(default=1,ge=-3,le=3)
+    chao:float=Field(default=.84,ge=.15,le=1.25)
+    atmosfera:Literal['brasa','chuva','limpa']='brasa'
+    espelhar:bool=False
+    ciclo:bool=True
+    acao:Literal['guarda','chute','aceno']='guarda'
+    guia:Arquivo|None=None
+    juntas:list[tuple[Ponto,Ponto]]=Field(default_factory=list,max_length=18)
+    ator:Literal[1,2]=1
+    @model_validator(mode='after')
+    def conferir(self):
+        x,y=self.grade
+        if not 1<=x<=16 or not 1<=y<=16 or x*y>64:raise ValueError('Grade com 1 a 64 desenhos, até 16 por lado.')
+        if self.ordem and any(not 1<=i<=x*y for i in self.ordem):raise ValueError('Os números das células começam em 1.')
+        if self.juntas and len(self.juntas)!=18:raise ValueError('Forneça os 18 pontos COCO normalizados.')
+        if x*y>1 and (self.juntas or self.guia):raise ValueError('O esqueleto é aplicado a uma imagem individual.')
+        recurso(self.imagem,FOTOS)
+        if self.fundo:recurso(self.fundo,FOTOS)
+        if self.guia:recurso(self.guia,('.json',))
+        return self
+
+
 class Cena(Dados):
+    desenho:Desenho|None=None
     anime:Anime|None=None
     batidas_acao:tuple[float,float,float,float,float]|None=Field(default=None,description='Em @acao, segundos do arranque, salto, primeiro golpe, pouso e segundo golpe no ciclo de oito segundos.')
     inverter_acao:bool=False
@@ -204,6 +236,8 @@ class Cena(Dados):
     volume_efeito: Ganho = .65
 
     def arquivo(self):
+        if (self.fonte=='@desenho') != bool(self.desenho):raise ValueError('Combine @desenho com uma ficha desenho.')
+        if self.desenho:self.desenho.conferir()
         if self.direcao_acao and self.fonte not in ('@duelo','@mocap'):
             raise ValueError('Use direcao_acao com @duelo ou @mocap.')
         if self.direcao_acao and self.direcao_acao.passe=='esqueleto' and self.fonte!='@mocap':
@@ -229,7 +263,7 @@ class Cena(Dados):
             if any(b-a<.20-1e-8 for a,b in zip(pontos,pontos[1:])):
                 raise ValueError('Separe as cinco batidas de ação por 0,2 s ou mais entre 0 e 8 segundos.')
         if self.anime and self.fonte!='@anime':raise ValueError('Use a fonte @anime com a ficha anime.')
-        if self.fonte in ('@aneis','@mundo','@voo','@vale','@acao','@duelo','@mocap','@apresentador','@anime'):
+        if self.fonte in ('@desenho','@aneis','@mundo','@voo','@vale','@acao','@duelo','@mocap','@apresentador','@anime'):
             return None
         return recurso(self.fonte)
 
@@ -254,6 +288,7 @@ class Filme(Dados):
     trilha: Arquivo | None = None
     volume_trilha: Ganho = .2
     voz: Arquivo | None = None
+    dialogo: Arquivo | None = None
     inicio_voz: float = Field(default=0,ge=0,le=1800,description='Entrada da voz e de suas legendas em segundos.')
     legendas: Arquivo | None = Field(default=None,description='Arquivo SRT sincronizado, opcional. Evite sobrepor à legenda de cena.')
     volume_voz: Ganho = 1
@@ -297,6 +332,7 @@ class Filme(Dados):
         for a in (self.trilha,self.voz,self.ambiente):
             if a:
                 recurso(a,AUDIOS)
+        if self.dialogo:recurso(self.dialogo,('.json',))
         if self.legendas:
             recurso(self.legendas,('.srt',))
         return self

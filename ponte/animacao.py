@@ -94,8 +94,10 @@ class Composicao:
             fundo=self.fundo.crop((i,j,i+self.w,j+self.h))
         else:fundo=self.fundo.quadro(t,x,y).convert('RGB')
         tempo=math.floor(t*self.ficha.cadencia)/self.ficha.cadencia
-        for i,ator in enumerate(self.ficha.atores):
-            dados,pos=interpolar(ator,t)
+        estados=[interpolar(ator,t) for ator in self.ficha.atores]
+        locutores=[(pos[0],boca.para(d['nome']).energia) for d,pos in estados
+                   if boca.elenco and pos[-1]>0 and d['falar'] and boca.para(d['nome']).energia>.035]
+        for i,(ator,(dados,pos)) in enumerate(zip(self.ficha.atores,estados)):
             if pos[-1]<=0:continue
             if ator.desenho:
                 img=self.sprites[ator.desenho]
@@ -106,8 +108,20 @@ class Composicao:
             else:
                 from personagem import desenhar
                 dados['semente']=self.semente+i
-                ab=round(boca.abertura*8)/8 if dados['falar'] else 0.
-                key=(tempo,ab,dados['pose'],dados['expressao'],dados['olhar'])
+                voz=boca.para(ator.nome) if dados['falar'] else None
+                if locutores and (not voz or voz.energia<.035) and not ator.olhar and not any(k.olhar is not None for k in ator.chaves):
+                    # Dirija o olhar de quem escuta apenas na ausência de direção explícita.
+                    alvo,forca=max(locutores,key=lambda p:p[1])
+                    dados['olhar']=round(max(-.7,min(.7,(alvo-pos[0])*1.6))*
+                                        min(1,forca*2)*(-1 if ator.espelhar else 1),2)
+                ab=round(voz.abertura*16)/16 if voz else 0.
+                dados['_articulacao']=art=(voz.visema,round(voz.largura,2),round(voz.dentes,2),
+                   round(voz.energia,2),voz.emocao,round(voz.intensidade,2)) if voz else None
+                if voz and voz.intensidade>.24:
+                    dados['expressao']={'alegria':'alegre','carinho':'alegre','tristeza':'triste',
+                        'surpresa':'surpresa','medo':'surpresa','raiva':'determinada',
+                        'firmeza':'determinada'}.get(voz.emocao,dados['expressao'])
+                key=(tempo,ab,art,dados['pose'],dados['expressao'],dados['olhar'])
                 if i not in self.cache or self.cache[i][0]!=key:
                     img=Image.new('RGBA',(1080,1440))
                     dados['_chaves']=ator.model_dump(exclude_none=True)['chaves']

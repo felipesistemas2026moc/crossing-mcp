@@ -26,36 +26,55 @@ def cliente():
                         follow_redirects=False)
 
 
-def checar(http):
+def checar(http,fluxo='wan-foto-5b'):
     faltam=[]
-    for tipo,(campo,modelo) in PESOS.items():
-        no=http.get('/object_info/'+tipo,timeout=4).raise_for_status().json()[tipo]
-        opcoes=no['input']['required'][campo][0]
+    if fluxo=='wan-foto-5b':
+        pesos=PESOS
+        nos=('Wan22ImageToVideoLatent','ModelSamplingSD3','CLIPTextEncode')
+    elif fluxo=='svd-xt':
+        pesos={'ImageOnlyCheckpointLoader':('ckpt_name','svd_xt.safetensors')}
+        nos=('SVD_img2vid_Conditioning','VideoLinearCFGGuidance')
+    else:
+        raise ValueError('Fluxo sem preparação local.')
+    for tipo,(campo,modelo) in pesos.items():
+        no=http.get('/object_info/'+tipo,timeout=4).raise_for_status().json().get(tipo)
+        if not no or no.get('api_node'):
+            faltam.append(tipo)
+            continue
+        spec=no['input']['required'][campo]
+        opcoes=spec[0] if isinstance(spec[0],list) else spec[1].get('options',[]) if len(spec)>1 else []
         if modelo not in opcoes:
             faltam.append(modelo)
-    for tipo in ('SaveVideo','CreateVideo','Wan22ImageToVideoLatent','KSampler','ModelSamplingSD3',
-                 'CLIPTextEncode','VAEDecode','LoadImage'):
-        if tipo not in http.get('/object_info/'+tipo,timeout=4).raise_for_status().json():
+    dinamico=False
+    for tipo in ('SaveVideo','CreateVideo','KSampler','VAEDecode','LoadImage',*nos):
+        no=http.get('/object_info/'+tipo,timeout=4).raise_for_status().json().get(tipo)
+        if not no or no.get('api_node'):
             faltam.append(tipo)
-    return dict(disponivel=not faltam,ausentes=faltam)
+        elif tipo=='SaveVideo':
+            formato=no.get('input',{}).get('required',{}).get('format',[])
+            dinamico=bool(formato and formato[0]=='COMFY_DYNAMICCOMBO_V3')
+    return dict(disponivel=not faltam,ausentes=faltam,savevideo_dinamico=dinamico)
 
 
-def diagnostico():
+def diagnostico(fluxo='wan-foto-5b'):
     try:
         with cliente() as http:
             stats=http.get('/system_stats',timeout=2).raise_for_status().json()
             ativos=[d for d in stats['devices'] if d.get('type') in ('cuda','hip','xpu','mps','privateuseone')]
             if not ativos:
                 return dict(disponivel=False,motivo='ComfyUI sem dispositivo de aceleração ativo.')
-            return dict(checar(http),dispositivo=ativos[0].get('name','GPU'))
-    except (httpx.HTTPError,KeyError,TypeError,IndexError,ValueError):
+            gpu=max(ativos,key=lambda d:int(d.get('vram_free') or 0))
+            return dict(checar(http,fluxo),dispositivo=gpu.get('name','GPU'),
+                        vram_mib=int(gpu.get('vram_total') or 0)//1048576,
+                        livre_mib=int(gpu.get('vram_free') or 0)//1048576)
+    except (httpx.HTTPError,KeyError,TypeError,IndexError,AttributeError,ValueError,OverflowError):
         return dict(disponivel=False,motivo='ComfyUI local ausente, inacessível ou incompatível.')
 
 
 def grafo(texto,negativo,formato,duracao,semente,referencia=None):
     w,h={'vertical':(704,1280),'horizontal':(1280,704),'quadrado':(960,960)}[formato]
-    if not 1<=duracao<=5 or not texto.strip() or len(texto)>3000 or len(negativo)>1600:
-        raise ValueError('Informe uma descrição e de 1 a 5 segundos por clipe.')
+    if not 1<=duracao<=5 or (not referencia and not texto.strip()) or len(texto)>3000 or len(negativo)>1600:
+        raise ValueError('Informe uma descrição ou uma foto e de 1 a 5 segundos por clipe.')
     def no(tipo,**inputs):
         return {'class_type':tipo,'inputs':inputs}
     graph={
@@ -94,12 +113,17 @@ def enviar(http,ref):
 
 def gerar(opcoes,progress,cancel):
     with cliente() as http:
-        if not checar(http)['disponivel']:
+        rel=checar(http)
+        if not rel['disponivel']:
             raise ValueError('Os pesos ou nós do Wan 2.2 não estão instalados neste ComfyUI.')
         opts=dict(opcoes)
         if opts.get('referencia'):
             opts['referencia']=enviar(http,opts['referencia'])
         graph=grafo(**opts)
+        if rel['savevideo_dinamico']:
+            saida=graph['11']['inputs']
+            saida['format.codec']=saida.pop('codec')
+            saida['format.codec.encoding']='auto'
         if cancel(): raise InterruptedError()
         job=http.post('/prompt',json={'prompt':graph}).raise_for_status().json()['prompt_id']
         if not re.fullmatch(r'[\da-fA-F-]{1,64}',job):

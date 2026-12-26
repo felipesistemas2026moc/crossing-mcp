@@ -1,8 +1,12 @@
 # Crossing MCP · English field guide
 
-**0.1.0-beta.6** · [Get started](README.en.md) · [Example projects](exemplos/planos.json) · [Release](https://github.com/felipesistemas2026moc/crossing-mcp/releases/tag/v0.1.0-beta.6)
+**0.1.0-beta.7** · [Get started](README.en.md) · [Example projects](exemplos/planos.json) · [Release](https://github.com/felipesistemas2026moc/crossing-mcp/releases/tag/v0.1.0-beta.7)
 
 You can direct Crossing in English. Keep the Portuguese tool names, field names and option values exactly as written. Your titles, dialogue and captions can be in English.
+
+## Animate an image
+
+Follow the [illustration guide](ponte/PRANCHAS.md) for a CPU rig or frame-by-frame animation. Use [image-to-video workflows](ponte/NEURAL.md) for a compatible GPU. Compare character palettes with `revisar_continuidade` before rendering. Call `montar_dialogo` with a project and one recording per line. The [dialogue guide](ponte/DIALOGO.md) includes the timing parameters.
 
 ## Choreography
 

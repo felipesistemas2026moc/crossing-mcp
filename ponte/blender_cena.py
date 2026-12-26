@@ -32,6 +32,13 @@ def criar(raiz):
         m = bpy.data.materials.new('Cor %02x%02x%02x'%tuple(rgb))
         m.diffuse_color = tuple((c/255.)**2.2 for c in rgb)+(1.,)
         m.roughness = .37
+        m.use_nodes=True
+        bsdf=m.node_tree.nodes.get('Principled BSDF')
+        if bsdf:
+            bsdf.inputs['Base Color'].default_value=m.diffuse_color
+            bsdf.inputs['Metallic'].default_value=.31
+            bsdf.inputs['Roughness'].default_value=.32
+            if 'Coat Weight' in bsdf.inputs:bsdf.inputs['Coat Weight'].default_value=.19
         return m
 
     bpy.ops.mesh.primitive_plane_add(size=26)
@@ -59,6 +66,7 @@ def criar(raiz):
         pol.use_smooth = True
     bpy.data.objects.remove(molde,do_unlink=True)
     malhas,atores,cameras = {},{},{}
+    limite_chao=float('inf')
     with (raiz/'cena.jsonl').open(encoding='utf8') as dados:
         meta = json.loads(next(dados))
         cena.frame_start,cena.frame_end = 1,meta['quadros']
@@ -88,6 +96,8 @@ def criar(raiz):
                     cam.keyframe_insert(data_path='rotation_quaternion',frame=n)
             presentes = set()
             for nome,ator,cor,centro,eixo,raio,comprimento in pecas:
+                extensao=(raio**2*(1.-eixo[2]**2)+comprimento**2*eixo[2]**2)**.5
+                limite_chao=min(limite_chao,centro[2]-extensao)
                 chave = (ator,nome)
                 if chave not in atores:
                     rgb = tuple(cor)
@@ -121,7 +131,47 @@ def criar(raiz):
         raise ValueError('Quadros ausentes no bloqueio 3D.')
     cena.camera = cameras[meta['camera']]
     cena.frame_set(1)
+    if meta.get('cinema'):
+        cena.render.engine='CYCLES'
+        cena.cycles.device='CPU'
+        cena.cycles.samples=8
+        cena.cycles.max_bounces=4
+        cena.cycles.use_denoising=True
+        cena.cycles.use_animated_seed=False
+        cena.render.threads_mode='FIXED'
+        cena.render.threads=4
+        cena.render.use_motion_blur=True
+        cena.render.motion_blur_shutter=.26
+        piso.hide_render=False
+        piso.location.z=limite_chao-.005
+        piso.display_type='TEXTURED'
+        for cam in cameras.values():
+            cam.data.dof.use_dof=True
+            cam.data.dof.focus_distance=cam.location.length
+            cam.data.dof.aperture_fstop=3.2
+        # Ciclorama e luminárias de recorte atrás dos atores, com reflexos no chão.
+        bpy.ops.mesh.primitive_plane_add(size=30,location=(0,5,2),rotation=(1.570796327,0,0))
+        fundo=bpy.context.object
+        fundo.name='Fundo do estúdio'
+        fundo.data.materials.append(material((17,23,40)))
+        for lado in (-1,1):
+            luz=bpy.data.lights.new('Faixa de luz','AREA')
+            luz.shape='RECTANGLE'
+            luz.energy=175
+            luz.size=3.8
+            luz.size_y=.09
+            luz.color=(.2,.65,1.) if lado<0 else (1.,.28,.09)
+            obj=bpy.data.objects.new(luz.name,luz)
+            estudio.objects.link(obj)
+            obj.location=(lado*2.1,2.25,1.05)
+            obj.rotation_euler=Vector((0,-1,-.6)).to_track_quat('-Z','Y').to_euler()
     bpy.ops.wm.save_as_mainfile(filepath=str(raiz/'cena.blend'),check_existing=False,compress=False)
+    if meta.get('cinema'):
+        cena.render.use_persistent_data=True
+        for frame in range(1,cena.frame_end+1):
+            cena.frame_set(frame)
+            cena.render.filepath=str(raiz/f'plano-{frame:05d}.png')
+            bpy.ops.render.render(write_still=True)
 
 
 if __name__=='__main__':

@@ -26,9 +26,12 @@ ALIAS = re.compile(r'[a-z][a-z0-9_-]{0,47}')
 NO = re.compile(r'[0-9]{1,12}(?::[0-9]{1,12}){0,5}')
 PESO = re.compile(r'[\w .()+-]{1,144}\.(?:safetensors|ckpt|pth|pt|bin)')
 MIDIAS = ('referencia', 'final', 'guia', 'pose', 'profundidade')
-CAMPOS = set(MIDIAS) | {'fluxo','texto','negativo','lora','forca_lora','semente'}
+CAMPOS = set(MIDIAS) | {'fluxo','texto','negativo','lora','forca_lora','semente','movimento'}
+DIRETOS = ('svd-xt','wan-foto-5b')
 LEITORES = {'LoadImage': 'image', 'LoadVideo': 'file'}
 MODELOS = {
+    'svd-xt': {'ImageOnlyCheckpointLoader','SVD_img2vid_Conditioning','VideoLinearCFGGuidance'},
+    'wan-foto': {'Wan22ImageToVideoLatent'},
     'vace': {'WanVaceToVideo'},
     'wan-animate': {'WanAnimateToVideo'},
     'tooncrafter': {'ToonCrafterNode'},
@@ -63,6 +66,37 @@ def _saida(imagens, fps):
         '90': _n('CreateVideo', images=imagens, fps=float(fps)),
         '91': _n('SaveVideo', video=['90',0], filename_prefix='', format='mp4', codec='h264'),
     }
+
+
+def _svd():
+    """SVD-XT usa intensidade como condicionamento real da sequência."""
+    g={
+        '1':_n('ImageOnlyCheckpointLoader',ckpt_name='svd_xt.safetensors'),
+        '2':_n('LoadImage',image=''),
+        '3':_n('SVD_img2vid_Conditioning',clip_vision=['1',1],init_image=['2',0],
+               vae=['1',2],width=1024,height=576,video_frames=25,motion_bucket_id=127,
+               fps=6,augmentation_level=0.),
+        '4':_n('VideoLinearCFGGuidance',model=['1',0],min_cfg=1.),
+        '5':_n('KSampler',model=['4',0],positive=['3',0],negative=['3',1],
+               latent_image=['3',2],seed=0,steps=20,cfg=2.5,sampler_name='euler',
+               scheduler='karras',denoise=1.),
+        '6':_n('VAEDecode',samples=['5',0],vae=['1',2]),
+        **_saida(['6',0],6),
+    }
+    return dict(modelo='svd-xt',grafo=g,entradas={'referencia':'2'},saida='91',
+                movimento='3',semente='5',largura=1024,altura=576,fps=6,quadros=25,
+                vram_mib=8192)
+
+
+def _foto_wan():
+    """O mesmo TI2V do motor opcional, em uma tomada curta de 49 quadros."""
+    g=wan.grafo('','','horizontal',2,0,'referencia.png')
+    g['6']['inputs'].update(width=832,height=480)
+    g['12']['inputs']['image']=''
+    g['11']['inputs']['filename_prefix']=''
+    return dict(modelo='wan-foto',grafo=g,entradas={'referencia':'12'},saida='11',
+                texto='4',negativo='5',semente='8',alvo_lora='7',largura=832,altura=480,
+                fps=24,quadros=49,vram_mib=8192)
 
 
 def _wan(animar):
@@ -158,7 +192,8 @@ def _camera(movimento):
 
 
 def _padroes():
-    return {'wan-vace-1_3b':_wan(False),'wan-animate-14b':_wan(True),
+    return {'svd-xt':_svd(),'wan-foto-5b':_foto_wan(),
+            'wan-vace-1_3b':_wan(False),'wan-animate-14b':_wan(True),
             'tooncrafter-512':_tooncrafter(),'controlnet-pose':_controlnet(True),
             'controlnet-profundidade':_controlnet(False),
             'cameractrl-zoom':_camera('Zoom In'),'cameractrl-pan':_camera('Pan Right')}
@@ -202,7 +237,7 @@ def _peso(valor):
 
 def _validar(d):
     g=d['grafo']
-    _exigir(set(d)<=set(('modelo','grafo','entradas','saida','texto','negativo','semente',
+    _exigir(set(d)<=set(('modelo','grafo','entradas','saida','texto','negativo','semente','movimento',
                           'alvo_lora','largura','altura','fps','quadros','vram_mib')))
     _exigir(d['modelo'] in MODELOS and 1<=len(g)<=128)
     for campo, minimo, maximo in [('largura',64,1920),('altura',64,1920),('fps',1,60),
@@ -225,6 +260,10 @@ def _validar(d):
     _exigir(MODELOS[d['modelo']] <= {n['class_type'] for n in g.values()})
     if 'alvo_lora' in d:
         _exigir(isinstance(g[d['alvo_lora']]['inputs']['model'],list))
+    if 'movimento' in d:
+        no=g[d['movimento']]
+        _exigir(no['class_type']=='SVD_img2vid_Conditioning'
+                and type(no['inputs']['motion_bucket_id']) is int)
     for nome in ('texto','negativo','semente'):
         if nome not in d:
             continue
@@ -373,15 +412,21 @@ def _inspecionar(d,info,gpus):
                 if opcoes is not None and all(isinstance(x,str) for x in opcoes) and v not in opcoes:
                     faltam.add(cls+'.'+k)
     minimo=d.get('vram_mib',0)
+    candidatas=[g for g in gpus if g['vram_mib']>=minimo]
+    gpu=max(candidatas,key=lambda g:(g['livre_mib'],g['vram_mib']),default=None)
+    avisos=[]
     if not gpus:
         faltam.add('GPU ativa')
-    elif max(gpu['vram_mib'] for gpu in gpus)<minimo:
+    elif not candidatas:
         faltam.add(f'{minimo} MiB de VRAM')
+    elif gpu.get('livre_informada',True) and gpu['livre_mib']<minimo*.65:
+        avisos.append('Pouca VRAM livre agora. Libere a GPU ou teste uma tomada curta.')
     entradas={k:('imagem' if d['grafo'][i]['class_type']=='LoadImage' else 'video')
               for k,i in d['entradas'].items()}
     return dict(modelo=d['modelo'],entradas=entradas,disponivel=not faltam,ausentes=sorted(faltam),
                 requisitos=sorted(requisitos),nos=sorted(classes),vram_minima_mib=minimo,
-                controles=[k for k in ('texto','negativo','semente') if k in d],
+                controles=[k for k in ('texto','negativo','semente','movimento') if k in d],
+                gpu_candidata=gpu,avisos=avisos,
                 largura=d['largura'],altura=d['altura'],quadros=d['quadros'],fps=d['fps'])
 
 
@@ -391,9 +436,11 @@ def _descobrir(http,catalogo):
     gpus=[]
     for gpu in stats['devices']:
         if gpu.get('type') in ('cuda','hip','xpu','mps','privateuseone'):
+            total=max(0,int(gpu.get('vram_total') or 0))//MIB
+            livre=max(0,int(gpu.get('vram_free') or 0))//MIB
             gpus.append(dict(tipo=gpu['type'],nome=str(gpu.get('name','GPU'))[:160],
-                             vram_mib=int(gpu.get('vram_total') or 0)//MIB,
-                             livre_mib=int(gpu.get('vram_free') or 0)//MIB))
+                             indice=gpu.get('index'),vram_mib=total,livre_mib=min(livre,total),
+                             livre_informada=gpu.get('vram_free') is not None))
     info=_json(http,'/object_info',limite=48*MIB,timeout=15)
     formato=info.get('SaveVideo',{}).get('input',{}).get('required',{}).get('format',[])
     dinamico=bool(formato and formato[0]=='COMFY_DYNAMICCOMBO_V3')
@@ -412,13 +459,123 @@ def diagnostico()->dict:
     catalogo=_catalogo()
     try:
         with wan.cliente() as http:
-            return _descobrir(http,catalogo)
+            rel=_descobrir(http,catalogo)
     except (httpx.HTTPError,KeyError,TypeError,ValueError,AttributeError,OverflowError,RecursionError):
         fluxos,loras,avisos=catalogo
-        return dict(disponivel=False,gpus=[],
+        rel=dict(disponivel=False,gpus=[],
                     fluxos=[dict(id=i,**_inspecionar(d,{},[])) for i,d in fluxos.items()],
                     loras=[dict(id=i,fluxos=v['fluxos'],disponivel=False) for i,v in loras.items()],
                     avisos=avisos+['ComfyUI local indisponível ou resposta incompatível.'])
+    if os.environ.get('CROSSING_ATIVAR_LOCAL') in ('1','pacotes'):
+        import acelerador
+        rel['preparacao']=acelerador.preparacao_local()
+        for d in rel['fluxos']:
+            perfil=rel['preparacao'].get(d['id'])
+            if perfil and not d['disponivel']:
+                d['preparavel']=perfil['apto'] and perfil['vram_mib']>=d['vram_minima_mib']
+    return rel
+
+
+def _foto(arquivo):
+    try:
+        with Image.open(arquivo,formats=('JPEG','PNG','WEBP')) as img:
+            _exigir(img.width*img.height<=36_000_000,'Referência acima de 36 megapixels.')
+            imagem=ImageOps.exif_transpose(img)
+            w,h=imagem.size
+    except (OSError,Image.DecompressionBombError) as exc:
+        raise ValueError('Não consegui ler a imagem de referência.') from exc
+    formato='vertical' if h>w*1.18 else ('horizontal' if w>h*1.18 else 'quadrado')
+    return dict(largura=w,altura=h,formato=formato)
+
+
+def _dimensoes(nome,fluxo,foto):
+    w,h=fluxo['largura'],fluxo['altura']
+    if nome in DIRETOS and foto:
+        if foto['formato']=='vertical':
+            return h,w
+        if foto['formato']=='quadrado':
+            lado=768 if nome=='svd-xt' else 640
+            return lado,lado
+    return w,h
+
+
+def _validar_movimento(valor):
+    _exigir(valor is None or (type(valor) in (float,int) and 0<=valor<=1),
+            'Movimento deve estar entre zero e um.')
+
+
+def recomendar(referencia:str|None=None,final:str|None=None,guia:str|None=None,
+               pose:str|None=None,profundidade:str|None=None,texto:str='',
+               movimento:float|None=None)->dict:
+    """Orienta sem gerar, instalar, enviar fotos ou descartar entradas do pedido."""
+    _validar_movimento(movimento)
+    _exigir(isinstance(texto,str) and len(texto)<=3000 and not
+            re.search(r'[/\\\x00]|\.\.|(?:https?|file|data):',texto,re.I),'Descrição inválida.')
+    pedidos={}
+    foto=None
+    for campo,valor in zip(MIDIAS,(referencia,final,guia,pose,profundidade)):
+        if valor is None:
+            continue
+        _exigir(isinstance(valor,str) and 0<len(valor)<=220,'Informe um arquivo da biblioteca.')
+        tipos=f.FOTOS if campo in ('referencia','final') else f.VIDEOS if campo=='guia' else f.FOTOS+f.VIDEOS
+        arquivo=f.recurso(valor,tipos)
+        imagem=arquivo.suffix.lower() in f.FOTOS
+        pedidos[campo]='imagem' if imagem else 'video'
+        if imagem:
+            dados=_foto(arquivo)
+            if campo=='referencia':
+                foto=dados
+        else:
+            _exigir(arquivo.stat().st_size<=512*MIB,'Vídeo de controle acima de 512 MiB.')
+            midia.sondar(arquivo)
+    rel=diagnostico()
+    avisos=list(rel['avisos'])
+    candidatos=[]
+    for d in rel['fluxos']:
+        if d['entradas']!=pedidos or (not pedidos and not texto.strip()):
+            continue
+        if (texto.strip() and 'texto' not in d['controles']) or (
+                movimento is not None and 'movimento' not in d['controles']):
+            continue
+        nome=d['id']
+        w,h=_dimensoes(nome,d,foto)
+        observacoes=list(d['avisos'])
+        if foto:
+            proporcao=(foto['largura']/foto['altura'])/(w/h)
+            if min(proporcao,1/proporcao)<.80:
+                observacoes.append('A proporção da imagem exige margens visíveis.')
+            if max(foto['largura']/w,foto['altura']/h)<.75:
+                observacoes.append('A imagem será ampliada. Prefira uma referência maior.')
+        if nome=='wan-foto-5b' and not texto.strip():
+            observacoes.append('Descreva a ação para dirigir o Wan.')
+        gpu=d.get('gpu_candidata') or {}
+        margem=(gpu.get('livre_mib',0)/max(1,d['vram_minima_mib'])
+                if gpu.get('livre_informada') else 0.)
+        prioridade=0
+        if nome=='svd-xt' and not texto.strip():
+            prioridade=2
+        if nome=='cameractrl-pan' and re.search('panor|lateral|direita',texto,re.I):
+            prioridade=2
+        if nome=='cameractrl-zoom' and re.search('aproxim|zoom',texto,re.I):
+            prioridade=2
+        estado=2 if d['disponivel'] else int(bool(d.get('preparavel')))
+        candidatos.append(((estado,not d['avisos'],prioridade,margem),
+                           dict(id=nome,modelo=d['modelo'],disponivel=d['disponivel'],
+                                preparavel=bool(d.get('preparavel')),largura=w,altura=h,
+                                quadros=d['quadros'],fps=d['fps'],vram_minima_mib=d['vram_minima_mib'],
+                                gpu_candidata=gpu or None,ausentes=d['ausentes'],avisos=observacoes)))
+    candidatos.sort(key=lambda x:x[0],reverse=True)
+    melhor=candidatos[0][1] if candidatos and candidatos[0][0][0] else None
+    if not candidatos:
+        avisos.append('Não há fluxo para a combinação exata de mídias e controles. Consulte recursos_acao.')
+    elif not melhor:
+        avisos.append('Nenhum fluxo compatível está pronto. Confira os recursos ausentes por fluxo.')
+    if not rel.get('preparacao') and any(d[1]['id'] in DIRETOS for d in candidatos):
+        import acelerador
+        rel['preparacao']=acelerador.preparacao_local()
+    return dict(recomendado=melhor['id'] if melhor else None,
+                recomendacoes=[d for _,d in candidatos],imagem=foto,gpus=rel['gpus'],
+                preparacao=rel.get('preparacao',{}),avisos=avisos)
 
 
 def _pedido(op,catalogo):
@@ -436,6 +593,15 @@ def _pedido(op,catalogo):
         _exigir(isinstance(valor,str) and 0<len(valor)<=220,'Informe '+campo+' da biblioteca.')
         no=d['grafo'][d['entradas'][campo]]
         origens[campo]=f.recurso(valor,f.FOTOS if no['class_type']=='LoadImage' else f.VIDEOS)
+    if nome in DIRETOS:
+        w,h=_dimensoes(nome,d,_foto(origens['referencia']))
+        d.update(largura=w,altura=h)
+        d['grafo']['3' if nome=='svd-xt' else '6']['inputs'].update(width=w,height=h)
+    movimento=op.get('movimento')
+    _validar_movimento(movimento)
+    if movimento is not None:
+        _exigir('movimento' in d,'Este fluxo não admite intensidade de movimento.')
+        d['grafo'][d['movimento']]['inputs']['motion_bucket_id']=round(1+252*movimento)
     for chave,teto in [('texto',3000),('negativo',1600),('semente',2**63-1)]:
         valor=op.get(chave,0 if chave=='semente' else '')
         if chave=='semente':
@@ -588,6 +754,20 @@ def executar(op:dict,progress,cancel)->dict:
     _parar(cancel)
     catalogo=_catalogo()
     d,origens=_pedido(op,catalogo)
+    if op['fluxo'] in DIRETOS and os.environ.get('CROSSING_ATIVAR_LOCAL') in ('1','pacotes'):
+        atual=next(x for x in diagnostico()['fluxos'] if x['id']==op['fluxo'])
+        if not atual['disponivel'] and atual.get('preparavel'):
+            _exigir(not op.get('lora'),'A LoRA selecionada requer o ComfyUI já configurado.')
+            import acelerador
+            with acelerador.motor(lambda p,s:progress(.46*p,s),cancel,guiado=op['fluxo'],
+                                  minimo=d['vram_mib']) as backend:
+                res=_executar(op,catalogo,d,origens,lambda p,s:progress(.46+.54*p,s),cancel)
+                return dict(res,backend=backend)
+    return _executar(op,catalogo,d,origens,progress,cancel)
+
+
+def _executar(op,catalogo,d,origens,progress,cancel):
+    _parar(cancel)
     prefixo='crossing-'+f.uid()
     d['grafo'][d['saida']]['inputs']['filename_prefix']='Crossing/'+prefixo
     progress(.02,'Conferindo GPU, pesos e nós do fluxo.')
@@ -616,8 +796,11 @@ def executar(op:dict,progress,cancel)->dict:
             meta=_verificar(arquivo,d,pasta,cancel)
             _parar(cancel)
             fonte=midia.publicar(arquivo,f.pasta('gerados')/('neural-'+f.uid()+'.mp4'))
-            return dict(fonte=fonte,fluxo=op['fluxo'],modelo=d['modelo'],lora=op.get('lora'),
-                        quadros=d['quadros'],fps=d['fps'],**meta)
+            resultado=dict(fonte=fonte,fluxo=op['fluxo'],modelo=d['modelo'],lora=op.get('lora'),
+                           quadros=d['quadros'],fps=d['fps'],**meta)
+            if 'movimento' in d:
+                resultado['motion_bucket_id']=d['grafo'][d['movimento']]['inputs']['motion_bucket_id']
+            return resultado
     except (httpx.HTTPError,KeyError,TypeError,AttributeError,OverflowError,RecursionError,
             json.JSONDecodeError) as exc:
         raise ValueError('ComfyUI local indisponível ou incompatível. Confira o diagnóstico.') from exc

@@ -118,7 +118,8 @@ def _braco(a,b,m,cor,longe):
     m.l(_OURO,2.4,'21 0 12 8')
 
 
-def _manto(a,t,vento,ang,cor):
+def _manto(a,t,vento,ang,cor,mov=None):
+    from cinetica import tecido
     # A extensão do manto responde à inclinação do corpo. Cada aba acumula
     # um atraso próprio até a ponta e se abre mais na corrida.
     impulso=min(1.,vento*.91+abs(ang)*.25)
@@ -128,6 +129,7 @@ def _manto(a,t,vento,ang,cor):
         x=-u*(178+264*impulso+30*i)+20*np.sin(fase)*u
         y=u*(358-276*impulso+53*i)+u**.83*(40*np.sin(fase)+15*np.sin(1.7*fase))
         y+=64*u*(1-u)*(1-2*impulso)
+        x,y=tecido(x,y,u,mov,.73+.14*i)
         raio=(45+47*u-30*i*u)*(1+.23*np.cos(fase+1))
         raio*=np.minimum(1.,(1-u)*5)
         def orla(k):
@@ -150,7 +152,7 @@ def _manto(a,t,vento,ang,cor):
             a.p(cor,[orla(-.79)[32],orla(-.19)[36],orla(-.02)[35],orla(-.28)[32]])
 
 
-def _tronco(a,t,vento,cor):
+def _tronco(a,t,vento,cor,mov=None):
     a.p(_BREU,'-66 145 35 134 Q69 204 56 247 L24 273 -34 275 -71 240',_TINTA,4)
     a.p('#1d142f','-55 215 -3 193 26 231 24 263 -45 247')
     a.p('#523a64','52 181 54 238 36 221 5 227 21 208')
@@ -184,7 +186,7 @@ def _tronco(a,t,vento,cor):
     for x in (-28,-46,-64):
         a.e(_OURO,x,171-(x+30)**2*.004,3.4)
     ponta=-86-73*vento+13*sin(t*6.3)
-    y=267-45*vento+18*sin(t*7.8)
+    y=267-45*vento+18*sin(t*7.8)+(20*mov[3] if mov is not None else 0)
     a.p('#a52553',[(-65,164),(-72,202),(ponta+18,y),(ponta+8,y-21),
                     (ponta-11,y-8),(-101,195),(-88,164)],_TINTA,2.6)
     a.p('#e45469',[(-76,176),(-87,191),(ponta-2,y-14),(-98,195)])
@@ -252,7 +254,7 @@ def _rosto(a,t,forca,cor):
     a.p(cor,'-32 38 -28 44 -33 52 -36 44')
 
 
-def _cabelo(a,t,vento,forca):
+def _cabelo(a,t,vento,forca,mov=None):
     def sopro(pts):
         x,y=pts.T
         k=np.clip((-x-43)/114,0,1)
@@ -261,6 +263,9 @@ def _cabelo(a,t,vento,forca):
         onda=np.sin(10.4*t+x*.026-y*.036)
         dx=k*(-18*vento+4*onda)+franja*(4*onda-4*vento)-topo*16*vento
         dy=k*(10*onda-12*vento)+topo*(6*onda-9*forca)+franja*4*onda
+        if mov is not None:
+            dx+=mov[0]*(13*k+7*topo+4*franja)
+            dy+=mov[1]*(20*k+6*topo+5*franja)
         return np.column_stack((x+dx,y+dy))
     a.vento=sopro
     # Nuca curta e risca prateada sobre uma massa de cabelo escura.
@@ -299,6 +304,7 @@ def desenhar(img:Image.Image,p:dict,t:float,vento:float,forca:float)->None:
     vento=min(1.,max(0.,vento))
     forca=min(1.,max(0.,forca))
     cor=_mix('#4cbeef',_GELO,forca)
+    mov=p.get('inercia')
     nomes=['quadril','peito','cabeca']
     nomes.extend(n+lado for lado in ('','2') for n in
                  ('ombro','cotovelo','mao','joelho','tornozelo','ponta'))
@@ -338,11 +344,11 @@ def desenhar(img:Image.Image,p:dict,t:float,vento:float,forca:float)->None:
 
     tronco=osso('peito','quadril',250)
     origem=pos['peito']+np.array((-54,47))@tronco.m
-    _manto(_Cel(tela,origem,u),t,vento,p['angulo'],cor)
+    _manto(_Cel(tela,origem,u),t,vento,p['angulo'],cor,mov)
     braco('2')
     perna('2')
     perna('')
-    _tronco(tronco,t,vento,cor)
+    _tronco(tronco,t,vento,cor,mov)
     pescoco=osso('cabeca','peito',145)
     pescoco.p(_SOMBRA,'-39 5 21 24 Q21 94 44 111 L25 142 -56 107 Q-19 62 -39 5',_TINTA,3)
     pescoco.p('#702e43','-29 27 20 47 24 79 -38 91')
@@ -350,7 +356,7 @@ def desenhar(img:Image.Image,p:dict,t:float,vento:float,forca:float)->None:
     _gola(_Cel(tela,pos['peito'],u,p['angulo']))
     cabeca=_Cel(tela,pos['cabeca'],u,p['rosto'])
     _rosto(cabeca,t,forca,cor)
-    _cabelo(cabeca,t,vento,forca)
+    _cabelo(cabeca,t,vento,forca,mov)
     braco('')
     final=cv.resize(tela,(x1-x0,y1-y0),interpolation=cv.INTER_AREA) if ss>1 else tela
     img.paste(Image.fromarray(final),(x0,y0))

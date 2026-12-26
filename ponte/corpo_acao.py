@@ -146,9 +146,9 @@ def _braco(a,b,m,longe):
     m.l(_OURO,3,'-19 -13 -5 -7 11 -13')
 
 
-def _casaco(a,t,vento,forca):
+def _casaco(a,t,vento,forca,mov=None):
     # As abas abrem pelo lado de trás do cinto, separadas da faixa de seda.
-    aba=28*sin(8*t-.6)
+    aba=28*sin(8*t-.6)+(39*mov[3] if mov is not None else 0)
     a.p(_NOITE,[(-47,128),(-90-61*vento,196),(-195-45*vento,249+aba),
                 (-229-72*vento,307-80*vento+aba),(-147,290+aba),
                 (-157,311+aba),(-79,288+aba*.7),(-24,215)],_TINTA,3.8)
@@ -198,7 +198,8 @@ def _casaco(a,t,vento,forca):
     a.e(_OURO,-72,178,4.5)
 
 
-def _faixa(img,origem,u,t,vento,forca):
+def _faixa(img,origem,u,t,vento,forca,mov=None):
+    from cinetica import tecido
     # Duas ondas em sentidos de curvatura opostos percorrem a seda.
     # A coordenada longitudinal também controla o atraso de cada ponto.
     for i in (1,0):
@@ -207,6 +208,7 @@ def _faixa(img,origem,u,t,vento,forca):
         y=(.45-.63*vento+i*.11)*335*d
         y+=np.sin(onda)*d**.76*(33+29*vento)+11*np.sin(2*onda)*d+24*i*d
         x=-d*(324+138*vento-63*i)-11*np.sin(5*t-3*d)*d
+        x,y=tecido(x,y,d,mov,1.-.18*i)
         r=(23-8*i)*(1-.29*d)*(1+.32*np.cos(onda+.35))
         r*=np.minimum(1.,(1-d)*6)
         def trilha(f):
@@ -285,7 +287,7 @@ def _rosto(a,t,forca):
     _estrela(a,-34,48,8)
 
 
-def _cabelo(a,t,vento,forca,frente):
+def _cabelo(a,t,vento,forca,frente,mov=None):
     def sopro(pts):
         x,y=pts.T
         folga=np.clip((-x-42)/129,0,1)
@@ -293,6 +295,9 @@ def _cabelo(a,t,vento,forca,frente):
         onda=np.sin(t*10.3+x*.021-y*.03)
         dx=folga*(-31*vento+6*onda)+franja*(-7*vento+4*onda)
         dy=folga*(-30*vento+13*onda+6*np.sin(t*7.2+x*.08))+franja*4*onda
+        if mov is not None:
+            dx+=mov[0]*(16*folga+5*franja)
+            dy+=mov[1]*(29*folga+6*franja)
         return np.column_stack((x+dx,y+dy))
     a.vento=sopro
     if not frente:
@@ -349,9 +354,10 @@ def desenhar(img:Image.Image,p:dict,t:float,vento:float,forca:float)->None:
     nomes.extend(n+lado for lado in ('','2') for n in
                  ('ombro','cotovelo','mao','joelho','tornozelo','ponta'))
     xs,ys=zip(*(p[n] for n in nomes))
-    x0=max(0,floor(min(min(xs)-.16*s,p['peito'][0]-.63*s,p['cabeca'][0]-.3*s)))
+    mov=p.get('inercia')
+    x0=max(0,floor(min(min(xs)-.16*s,p['peito'][0]-.69*s,p['cabeca'][0]-.3*s)))
     x1=min(img.width,ceil(max(xs)+.21*s))
-    y0=max(0,floor(min(min(ys)-.19*s,p['peito'][1]-.34*s)))
+    y0=max(0,floor(min(min(ys)-.21*s,p['peito'][1]-.42*s)))
     y1=min(img.height,ceil(max(max(ys)+.12*s,p['peito'][1]+.43*s)))
     if x1<=x0 or y1<=y0:
         return
@@ -389,20 +395,20 @@ def desenhar(img:Image.Image,p:dict,t:float,vento:float,forca:float)->None:
     tronco=osso('peito','quadril',250)
     ang=p['angulo']
     origem=pos['peito']+np.array((-83,-31)) @ tronco.m
-    _faixa(tela,origem,u,t,vento,forca)
+    _faixa(tela,origem,u,t,vento,forca,mov)
     braco('2')
     perna('2')
     perna('')
-    _casaco(tronco,t,vento,forca)
+    _casaco(tronco,t,vento,forca,mov)
     pescoco=osso('cabeca','peito',145)
     pescoco.p(_MEIA,'-29 14 24 22 Q17 75 42 120 L-29 125 -46 115 Q-18 78 -29 14',_TINTA,3)
     pescoco.p('#a34650','-25 46 19 49 25 82 -27 96')
     cabeca=_Cel(tela,pos['cabeca'],u,p['rosto'])
-    _cabelo(cabeca,t,vento,forca,False)
+    _cabelo(cabeca,t,vento,forca,False,mov)
     _gola(_Cel(tela,pos['peito'],u,ang))
     cabeca.vento=None
     _rosto(cabeca,t,forca)
-    _cabelo(cabeca,t,vento,forca,True)
+    _cabelo(cabeca,t,vento,forca,True,mov)
     braco('')
     final=cv.resize(tela,(x1-x0,y1-y0),interpolation=cv.INTER_AREA) if ss>1 else tela
     img.paste(Image.fromarray(final),(x0,y0))

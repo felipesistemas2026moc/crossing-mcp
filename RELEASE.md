@@ -1,12 +1,13 @@
-# Crossing MCP 0.1.0-beta.6
+# Crossing MCP 0.1.0-beta.7
 
-Install Crossing on your own Windows or Linux machine. The [English setup guide](https://github.com/felipesistemas2026moc/crossing-mcp#install) includes local MCP configuration and a first prompt. [Português do Brasil](https://github.com/felipesistemas2026moc/crossing-mcp/blob/main/README.pt-BR.md).
+[Install on Windows or Linux](https://github.com/felipesistemas2026moc/crossing-mcp#install) · [Português](https://github.com/felipesistemas2026moc/crossing-mcp/blob/main/README.pt-BR.md)
 
-- The optional Linux service supports remote MCP over HTTPS, OAuth with PKCE, operator approval and revocation. Each grant has a separate workspace. Owners can extend a selected OAuth grant until revocation.
-- A separate bearer key supports authenticated API calls with Chat Completions, Responses, Anthropic and Gemini tool schemas.
-- The source archive includes the installers, project recipes and editor stills. Install optional models separately. There is no shared rendering service.
-- The repository history and tags were rebuilt to remove the sample videos. Old downloadable packages with video have been retired.
+- Animate an isolated full-body drawing with a joint rig, a COCO18 guide or a sequence of hand-drawn poses. See the [motion guide](https://github.com/felipesistemas2026moc/crossing-mcp/blob/main/ponte/PRANCHAS.md).
+- Improve foot contact, elbow arcs, landing and secondary motion. Stabilize captured poses across short gaps.
+- Assemble one recording per line, align actors and subtitles, and compare character colors and drawing references across episodes.
+- Preview short 3D shots with Blender Cycles, depth of field, motion blur, studio lighting and floor reflections.
+- Ask for a workflow recommendation before generating a video. Added optional SVD-XT and Wan image workflows, tested with simulated GPU responses. Actual inference requires a compatible machine, model licenses and installed weights.
 
-**Existing users** — Save local changes, projects and configuration outside the checkout. Clone into a new directory to get the smaller history. Recreate your local environment there. Keep your existing files until you have checked the new installation.
+Keep your media and environment settings when upgrading. Restart your MCP client to refresh its tool list. The code runs on your own hardware. The release contains no model weights or rendered sample videos.
 
-Original code licensed under GPL-3.0-or-later. Fonts, models and dependencies have separate terms.
+Original code under GPL-3.0-or-later. Third-party components retain their own terms.

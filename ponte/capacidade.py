@@ -113,7 +113,7 @@ def tipos(texto):
      ('bloqueio',r'\bblender\b|blockout|pre.?visualizacao 3d|mapa de profundidade|bloqueio 3d'),
      ('guiado',r'\bvace\b|wan[ -]?animate|controlnet|cameractrl|toon.?crafter|\blora\b|estilizar video'),
      ('fluidez',r'interpolacao|fluxo optico|optical flow|fluidez|hitstop|smear'),
-     ('anime',r'\banime\b|animacao 2d|desenho animado|sprite|manga animado|duelo|luta|combate|sword fight|anime battle'),
+     ('anime',r'\banime\b|animacao 2d|desenho animado|sprite|manga animado|duelo|luta|combate|sword fight|anime battle|animar (?:uma? )?(?:imagem|desenho|png|foto)|animate (?:an? )?(?:image|drawing|photo)'),
      ('animacao_3d',r'\b3d\b|planeta|galaxia|espaco sideral|universo|orbita'),
      ('filme_narrado',r'(filme|video|fotos?|imagens?|documentario).*(narra|voz|locu)|narra.*(foto|imagem|video)'),
      ('narracao',r'narr|locu|voz|fala|dublag'),('transcricao',r'transcri|transcre|legend|srt'),
@@ -156,7 +156,7 @@ def avaliar(pedido='',tipo='automatico',duracao=10,resolucao='fullhd',fps=24,arq
     invalidos=[]
     ext=[]
     for nome in fontes:
-        if nome in ('@aneis','@mundo','@voo','@vale','@acao','@duelo','@mocap','@apresentador','@anime'):continue
+        if nome in ('@aneis','@mundo','@voo','@vale','@acao','@duelo','@mocap','@desenho','@apresentador','@anime'):continue
         try:ext.append(f.recurso(nome,f.FOTOS+f.VIDEOS+f.AUDIOS+('.srt','.zip','.json')).suffix.lower())
         except ValueError:invalidos.append(nome[:220])
     etapas=[]
@@ -164,6 +164,11 @@ def avaliar(pedido='',tipo='automatico',duracao=10,resolucao='fullhd',fps=24,arq
         fluxo,dica=GUIA[chave]
         bloqueios=[]
         cond=[]
+        if chave=='anime':
+            dica+=' Para PNG isolado use animar_imagem com DWPose ou juntas COCO18. Para uma grade de desenhos, informe colunas, linhas e ritmo. Use montar_dialogo para falas individuais e revisar_continuidade para comparar capítulos.'
+            if any(e in f.FOTOS for e in ext):fluxo='recursos_acao → animar_imagem → previa → revisar_continuidade → exportar'
+        if chave=='animacao_3d':dica+=' Para ensaios de pose use planejar_3d. Com Blender disponível, cinema=true cria uma prova curta de iluminação.'
+        if chave=='video_ia':dica+=' Para animar uma imagem chame recomendar_fluxo com os arquivos do pedido. Só inicie estilizar_video com o fluxo liberado.'
         externa=env.get('voz_cliente',False)
         if externa and chave in ('narracao','filme_narrado','ideia'):
             if not any(e in f.AUDIOS for e in ext):cond.append('Forneça uma gravação ou voz criada pelo cliente em audio_narracao.')

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from bisect import bisect_right
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import lru_cache
 import math
 import re
@@ -23,6 +23,13 @@ class Boca:
     dentes: float = 0.
     energia: float = 0.
     visema: str = 'repouso'
+    emocao: str = 'natural'
+    intensidade: float = 0.
+    elenco: dict | None = field(default=None, compare=False, repr=False)
+
+    def para(self,nome):
+        """A voz única mantém o seletor falar. Em diálogo, somente a pista do ator."""
+        return self if self.elenco is None else self.elenco.get(nome.strip().casefold(),Boca())
 
 
 # Abertura, largura, dentes visíveis e duração relativa no português falado.
@@ -103,11 +110,30 @@ class Fala:
         self.inicio = plano.inicio_voz
         self.energia = self.agudos = ()
         self.inicios, self.eventos = [], []
+        self.dialogo = None
         if not plano.voz or plano.volume_voz <= 0:
             return
+        if getattr(plano,'dialogo',None):
+            from dialogo import ler
+            self.dialogo = ler(plano)
+            if self.dialogo is not None:
+                return
         path = filme.recurso(plano.voz, filme.AUDIOS)
         duracao = plano.resumo()['duracao']-self.inicio
         self.energia, self.agudos = _envoltoria(path, duracao, cancel)
+        self._preparar(palavras,duracao)
+
+    @classmethod
+    def de_curvas(cls,energia,agudos,palavras):
+        """Usa a gravação individual anterior à mistura, inclusive em falas simultâneas."""
+        self = cls.__new__(cls)
+        self.inicio,self.dialogo = 0.,None
+        self.inicios,self.eventos = [],[]
+        self.energia,self.agudos = energia,agudos
+        self._preparar(palavras,len(energia)/100)
+        return self
+
+    def _preparar(self,palavras,duracao):
         # Ombros, mãos e sobrancelhas respondem à frase, sem saltar a cada fonema.
         janela = np.hanning(37)
         self.gestos = np.convolve(np.pad(self.energia,(18,18)), janela/janela.sum(), 'valid')
@@ -131,6 +157,8 @@ class Fala:
         self.inicios = [v[0] for v in self.eventos]
 
     def boca(self, t):
+        if self.dialogo is not None:
+            return self.dialogo.boca(t-self.inicio)
         n = int(math.floor(100*(t-self.inicio)))
         if n < 0 or n >= len(self.energia):
             return Boca()
@@ -253,9 +281,12 @@ class _Pincel:
         cv.fillPoly(self.im, [np.int32([self.p(*p) for p in pts])], cor, cv.LINE_AA)
 
 
-def _olho(p, lado, t, piscar, fala):
+def _olho(p, lado, t, piscar, fala, boca):
     x, y = lado*100, -12
-    alto = 73*(1-piscar)
+    emocao = boca.emocao
+    intensidade = boca.intensidade
+    tensao = {'raiva':1.,'firmeza':.72,'medo':-.67,'tristeza':-.94}.get(emocao,0.)*intensidade
+    alto = 73*(1-piscar)*(1+intensidade*{'surpresa':.15,'medo':.12,'tristeza':-.16,'raiva':-.17,'carinho':-.1}.get(emocao,0.))
     if alto < 12:
         p.curva((x-45,y+5),(x,y+26),(x+45,y+5),(70,37,60),10)
     else:
@@ -267,22 +298,24 @@ def _olho(p, lado, t, piscar, fala):
         p.oval(olho, y, 30, alto*.65, (28,22,50))
         p.oval(olho-14, y-alto*.41, 13, alto*.2, (255,255,249))
         p.oval(olho+13, y+alto*.29, 6, alto*.09, (158,240,236))
-    sobrancelha = -112-fala*12+4*math.sin(t*3+lado)
-    p.curva((x-36,sobrancelha+5*lado),(x,sobrancelha-22),
-            (x+36,sobrancelha-5*lado),(113,60,50),11)
+    sobrancelha = -112-fala*12+4*math.sin(t*3+lado)-intensidade*(22 if emocao in ('surpresa','medo') else 0)
+    declive = lado*(5+19*tensao)
+    p.curva((x-36,sobrancelha+declive),(x,sobrancelha-22),
+            (x+36,sobrancelha-declive),(113,60,50),11)
 
 
 def _boca(p, boca):
     largura = 61*boca.largura
     alto = 6+42*boca.abertura
     y = 86+alto*.31
+    sentimento = boca.intensidade*{'tristeza':-25,'raiva':-19,'medo':-20,'firmeza':-13,'carinho':7,'alegria':10}.get(boca.emocao,0)
     if boca.abertura < .065:
-        p.curva((-50,80),(0,111),(50,80),(82,36,55),9)
+        p.curva((-50,80),(0,111+2*sentimento),(50,80),(82,36,55),9)
         return
     # O lábio superior e a mandíbula têm curvas independentes.
     xx = np.linspace(-1., 1., 41)
     r = np.sqrt(np.maximum(0., 1-xx*xx))
-    sorriso = 9*(1-boca.abertura*.72)*r
+    sorriso = (9+sentimento)*(1-boca.abertura*.72)*r
     superior = y+sorriso-alto*.69*r
     inferior = y+sorriso+alto*1.30*r
     def faixa(a, b, cor):
@@ -311,6 +344,7 @@ def quadro(c, t, u, w, h, boca):
         cv.circle(im, (x,y), max(1,round(lado*.004*luz)), (255,238,148), -1, cv.LINE_AA)
     lateral = (c.titulo or c.detalhe) and W > H*1.2
     centro = (.714 if c.posicao == 'esquerda' else .286) if lateral and c.posicao != 'centro' else .5
+    boca = boca.para('Lume')
     gesto = boca.energia
     k = min(H, W*1.025)/1000
     if c.movimento in ('aproximar','afastar'):
@@ -369,6 +403,6 @@ def quadro(c, t, u, w, h, boca):
         p.oval(d*168,65,42,22,(251,137,79),d*7)
         for j in range(3):
             p.oval(d*(147+j*19),63+(j%2)*7,4,4,(208,95,54))
-        _olho(p,d,t,piscar,gesto)
+        _olho(p,d,t,piscar,gesto,boca)
     _boca(p,boca)
     return im if (w,h) == (W,H) else cv.resize(im,(w,h),interpolation=cv.INTER_AREA)

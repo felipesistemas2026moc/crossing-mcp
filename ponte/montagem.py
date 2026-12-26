@@ -201,6 +201,14 @@ class Pista:
                     ref=cinema.media(leitor.ler(meio))
                 finally:
                     leitor.fechar()
+        elif c.fonte=='@desenho':
+            from pranchas import Palco
+            if i not in self.fontes:self.fontes[i]=Palco(w,h,c)
+            palco=self.fontes[i]
+            pixels=palco.quadro(c.inicio+n*c.velocidade/self.fps,u)
+            self.methods.add('Desenho · '+palco.metodo)
+            self.notes.update(palco.avisos)
+            if casar:ref=cinema.media(palco.quadro(c.inicio,0.))
         elif c.fonte=='@mocap':
             from coreografia import Movimento
             if i not in self.fontes:self.fontes[i]=Movimento(w,h,c)
@@ -229,6 +237,7 @@ class Pista:
         elif c.fonte=='@anime':
             import animacao
             if self.fala is None:self.fala=labial.Fala(self.filme,self.palavras,self.cancel)
+            if self.fala.dialogo is not None:self.methods.add('Dublagem por personagem')
             if i not in self.fontes:self.fontes[i]=animacao.Composicao(c,w,h)
             instante=(self.inicios[i]+n+.5)/self.fps
             pixels=self.fontes[i].quadro(c.inicio+n/self.fps*c.velocidade,u,self.fala.boca(instante))
@@ -237,7 +246,8 @@ class Pista:
         elif c.fonte=='@apresentador':
             if self.fala is None:
                 self.fala=labial.Fala(self.filme,self.palavras,self.cancel)
-                if len(self.fala.energia):
+                if self.fala.dialogo is not None:self.methods.add('Dublagem por personagem')
+                elif len(self.fala.energia):
                     self.methods.add('Boca articulada pela voz')
                     if self.fala.eventos:
                         self.methods.add('Visemas aproximados do SRT em português')

@@ -26,6 +26,7 @@ import sonoplastia
 import wan
 import capacidade
 import estudio_acao
+import dialogo, pranchas
 import direcao
 import producao, editorial
 from versao import VERSAO
@@ -40,6 +41,8 @@ mcp=FastMCP('Crossing',log_level='ERROR',instructions=(
     'Para ir de uma ideia ao filme use produzir_ideia. Por padrão escreva e forneça roteiro. Só delegue a escrita ao servidor com roteirista=servidor por escolha expressa. '+
     ('A direção é exclusiva do cliente conectado. Escreva o texto e revise as prévias diretamente. ' if inteligencia.externa() else 'Consulte modelos_ia para uma segunda opinião opcional. ')+
     'Reveja com revisar_arte. Só use preferencias com aprovar ou retirar por solicitação expressa. '
+    'Para animar arte use animar_imagem com PNG isolado de corpo inteiro ou uma grade de poses desenhadas. '
+    'Use revisar_continuidade e montar_dialogo para múltiplos atores. Para vídeo neural use recomendar_fluxo. '
     'Para animação e captura comece com recursos_acao. Para vídeo guia use capturar_movimento ou importar_poses, '
     'montar_poses e animar_poses. Use planejar_3d para passes e Blender, estilizar_video apenas com o fluxo disponível. '
     'Para combate use preparar_duelo. Use os geradores do cliente para arte e áudio, importar_midia por arquivo, '
@@ -65,7 +68,7 @@ def recursos() -> dict:
         recomendacoes={k:dict(fluxo='produzir_ideia → tarefa',orientacao='Envie a gravação do cliente em audio_narracao. Use legendas_prontas ou transcrição local.') if f.voz_cliente() and k in ('narracao','filme_narrado') else dict(fluxo=v[0],orientacao=v[1]) for k,v in capacidade.GUIA.items()},
         modelos=dict(wan=env['wan'],piper=speech.PIPER.is_file() and not f.voz_cliente(),vozes=env['vozes'],whisper=env['whisper'],
         profundidade=(speech.MODELS/'depth-anything-v2-small.onnx').is_file(),voz_windows=os.name=='nt' and not f.voz_cliente()),
-        nativo={'@mocap':'Movimento COCO18 com um ou dois desenhos originais. Use animar_poses.', '@duelo':'Hana e Vesper em uma arena. 9 s, 60 fps, cinco contatos, panorama opcional.', '@aneis':'gigante gasoso com anéis','@mundo':'planeta oceânico','@voo':'voo entre estrelas','@acao':'Hana em ação, corrida, salto e golpe no telhado. Use 8 segundos, intensidade 1 e 60 fps. Para um trecho, ajuste inicio, duracao e velocidade.', '@anime':'atores e desenhos em camadas com poses, expressões, fala e câmera','@vale':'montanhas e reflexos no lago em 3D','@apresentador':'Lume, personagem 2D articulado pela voz e SRT'},
+        nativo={'@desenho':'PNG articulado com COCO18 ou grade de desenhos. Use animar_imagem.', '@mocap':'Movimento COCO18 com um ou dois desenhos originais. Use animar_poses.', '@duelo':'Hana e Vesper em uma arena. 9 s, 60 fps, cinco contatos, panorama opcional.', '@aneis':'gigante gasoso com anéis','@mundo':'planeta oceânico','@voo':'voo entre estrelas','@acao':'Hana em ação, corrida, salto e golpe no telhado. Use 8 segundos, intensidade 1 e 60 fps. Para um trecho, ajuste inicio, duracao e velocidade.', '@anime':'atores e desenhos em camadas com poses, expressões, fala e câmera','@vale':'montanhas e reflexos no lago em 3D','@apresentador':'Lume, personagem 2D articulado pela voz e SRT'},
         limites='Até 100 cenas e 30 minutos. Formatos vertical, horizontal ou quadrado. Até 4K e 60 fps de saída.')
 
 
@@ -74,6 +77,16 @@ def referencia_voz():
     try:f.recurso(nome,f.AUDIOS)
     except ValueError:return None
     return dict(fonte=nome,uso='Referência de interpretação. Não reutilize a fala em outro roteiro. Priorize aprovação de uma amostra antes de dublar.')
+
+
+@mcp.tool()
+def montar_dialogo(projeto:f.Id,falas:list[dialogo.Fala],legendas:bool=True)->dict:
+    """Monte as tomadas do cliente com pausas, emoção, ritmo e sincronia visual por nome de ator. Crie uma nova revisão."""
+    return dialogo.montar(projeto,falas,legendas)
+
+
+mcp.tool()(pranchas.animar_imagem)
+mcp.tool()(pranchas.revisar_continuidade)
 
 
 @mcp.tool()
