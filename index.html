@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Crossing MCP · Install and connect your AI</title>
+<meta name="description" content="Build a video on your own computer with an MCP client. Install Crossing on Windows or Linux, direct a scene and export a draft.">
+<link rel="icon" href="brand.svg" type="image/svg+xml">
+<style>
+*{box-sizing:border-box}html{color-scheme:dark;scroll-padding:2rem}
+body{margin:auto;max-width:77rem;padding:0 clamp(1.2rem,5vw,5rem);background:#09121c;color:#e8f1f5;font:1.05rem/1.65 system-ui,sans-serif}
+header,footer,nav,.buttons,.logo{display:flex;align-items:center;gap:1.3rem;flex-wrap:wrap}header,footer{justify-content:space-between;padding:1.5rem 0;border-bottom:1px solid #294052}
+a{color:#81edcf;text-decoration-thickness:1px;text-underline-offset:.23rem}a:hover{color:white}a:focus-visible{outline:3px solid #fff;outline-offset:4px}.logo{gap:.7rem;font-weight:750;font-size:1.2rem}
+nav a,footer a{font-size:.93rem}section{padding:clamp(2.4rem,5vw,5rem) 0;border-bottom:1px solid #294052}
+h1,h2,h3{margin:0;line-height:1.11;letter-spacing:-.04em}h1{max-width:16ch;font-size:clamp(2.6rem,6.8vw,5.2rem)}h2{font-size:clamp(2rem,4vw,3rem)}h3{font-size:1.38rem;letter-spacing:-.02em}
+p,li{max-width:66ch;color:#b8ccda}p{margin:1rem 0 1.5rem}.lead{font-size:1.2rem;max-width:51ch}
+small{display:block;margin-bottom:.9rem;color:#81edcf;font-weight:650;letter-spacing:.12em;text-transform:uppercase}
+.button{background:#81edcf;color:#092319;font-weight:700;padding:.75rem 1.1rem;border-radius:.4rem;text-decoration:none}.button:hover{background:#e2fff5;color:#09121c}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:1.6rem;margin-top:2rem}
+code{font: .93rem/1.55 ui-monospace,monospace;color:#b0f6e4;overflow-wrap:anywhere}
+pre,blockquote{padding:1.2rem;margin:1rem 0;background:#122331;border-radius:.4rem;white-space:pre-wrap}
+blockquote{border-left:3px solid #81edcf;font-size:1.1rem;max-width:60ch}
+footer{color:#94aebf;font-size:.9rem;margin-bottom:1rem;border:0}
+</style></head>
+<body>
+<header><div class="logo"><img alt="" src="brand.svg" width="40" height="40">Crossing MCP</div>
+<nav aria-label="Documentation"><a href="#install">Install</a><a href="#connect">Connect</a><a lang="pt-BR" href="https://github.com/felipesistemas2026moc/crossing-mcp/blob/main/README.pt-BR.md">Português</a></nav></header>
+<main>
+<section>
+<small>Windows &nbsp; / &nbsp; Linux &nbsp; · &nbsp; Beta 6</small>
+<h1>Direct a video with your AI.</h1>
+<p class="lead">Run Crossing on your computer. Ask an AI client to arrange shots, animate a camera, mix sound and show you a frame before it exports your MP4.</p>
+<div class="buttons"><a class="button" href="https://github.com/felipesistemas2026moc/crossing-mcp/archive/refs/heads/main.zip">Download source ZIP</a><a href="https://github.com/felipesistemas2026moc/crossing-mcp">Explore the repository</a></div>
+</section>
+<section id="install">
+<small>01 &nbsp; / &nbsp; Local setup</small>
+<h2>Install the basic editor</h2>
+<p>Install 64-bit Python 3.12 with pip and venv. Extract the ZIP into a writable folder. Open your terminal inside the folder containing the installer.</p>
+<div class="grid">
+<div><h3>Windows</h3><pre><code>&amp; ".\Install Crossing.cmd" --perfil basico</code></pre>Use PowerShell.</div>
+<div><h3>Linux</h3><pre><code>sh instalar.sh --perfil basico</code></pre>Use a shell as your normal user.</div>
+</div>
+<p>The CPU profile can render a first draft without model weights. The source download includes editable recipes. <a href="https://github.com/felipesistemas2026moc/crossing-mcp/blob/main/instalacao/README.md">Review optional profiles</a> for voice, captions and motion capture.</p>
+</section>
+<section id="connect">
+<small>02 &nbsp; / &nbsp; Client setup</small>
+<h2>Choose your connection</h2>
+<div class="grid">
+<article><h3>On this machine</h3><p>Use the Python executable in the new virtual environment. Add the startup script to the client’s MCP settings with absolute paths.</p><a href="https://github.com/felipesistemas2026moc/crossing-mcp#connect-your-ai">Copy the stdio configuration</a></article>
+<article><h3>On your server</h3><p>Host your own private endpoint on Linux. Approve each connection on your server and revoke it when needed.</p><a href="https://github.com/felipesistemas2026moc/crossing-mcp/blob/main/remoto/README.md">Configure HTTPS and OAuth</a></article>
+<article><h3>In your app</h3><p>Use a tool catalog and an authenticated API to connect a client that can call functions.</p><a href="https://github.com/felipesistemas2026moc/crossing-mcp/blob/main/ponte/API.md">Read the API guide</a></article>
+</div></section>
+<section>
+<small>03 &nbsp; / &nbsp; First render</small>
+<h2>Try this prompt</h2>
+<blockquote>Use Crossing to run <code>diagnosticar</code>. Create a sample with <code>exemplo</code> and show a frame using <code>previa</code>. Export a draft, follow <code>tarefa</code> until it finishes and tell me where to find the MP4.</blockquote>
+<p>Your files stay in your installation’s workspace. Check which media your AI client sends to its provider. The project offers software for self-hosting. It includes no hosted service or shared credentials.</p>
+<a href="https://github.com/felipesistemas2026moc/crossing-mcp/blob/main/GUIDE.en.md">Direct your own shots with the English field guide</a>
+</section></main>
+<footer>Felipe Sistemas · Crossing MCP <a href="LICENSE">GPL-3.0-or-later</a><a href="https://github.com/felipesistemas2026moc/crossing-mcp/issues">Report an issue</a></footer>
+</body></html>
