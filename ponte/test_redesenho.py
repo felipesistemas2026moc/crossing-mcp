@@ -17,6 +17,7 @@ sys.path[:0]=[str(HERE/'.deps'),str(HERE),str(HERE.parent)]
 import cv2 as cv
 import httpx
 import numpy as np
+import controle_visual
 import filme as f
 import midia
 import redesenho as r
@@ -85,13 +86,77 @@ class Transporte(unittest.TestCase):
                     self.assertFalse(cliente.trust_env or cliente.follow_redirects)
                     self.assertTrue(cliente.get('/object_info').json()['ok'])
 
+    def test_tamanho_tempo_e_rotas(self):
+        def simular(req):
+            self.assertEqual(req.headers['accept-encoding'],'identity')
+            self.assertLessEqual(req.extensions['timeout']['connect'],5)
+            return self.resposta
+        class Parcelas(httpx.SyncByteStream):
+            def __iter__(self):
+                yield b'123'
+                yield b'456'
+        with httpx.Client(transport=httpx.MockTransport(simular),base_url='http://127.0.0.1:8188') as http:
+            for resp,codigo in [
+                (httpx.Response(200,stream=Parcelas()),'resposta_grande'),
+                (httpx.Response(200,headers={'Content-Length':'9999999'}),'resposta_grande'),
+                (httpx.Response(200,headers={'Content-Encoding':'zstd'},stream=Parcelas()),'resposta_codificada'),
+                (httpx.Response(200,content=b'\xff'),'json_comfy'),
+                (httpx.Response(200,json=[]),'json_comfy'),
+                (httpx.Response(307,headers={'location':'http://example.org/'}),'http_comfy')
+            ]:
+                self.resposta=resp
+                with self.subTest(codigo=codigo),self.assertRaises(wan.FalhaComfy) as erro:
+                    wan.resposta(http,'/system_stats',limite=5)
+                self.assertEqual(erro.exception.falha['codigo'],codigo.upper())
+            with self.assertRaises(wan.FalhaComfy) as erro:
+                wan.resposta(http,'/prompt','POST',content=b'x'*(wan.MIB+1))
+            self.assertEqual(erro.exception.falha['codigo'],'ENVIO_GRANDE')
+            for url in ['http://example.org/','//example.org/','/history/../x','/object_info?chave=1']:
+                with self.assertRaises(ValueError):
+                    wan.resposta(http,url)
+            self.resposta=httpx.Response(200,stream=Parcelas())
+            with patch.object(wan.time,'monotonic',side_effect=[1.,2.,3.,8.]):
+                with self.assertRaises(wan.FalhaComfy) as erro:
+                    wan.resposta(http,'/view',tempo=5)
+                self.assertEqual(erro.exception.falha['codigo'],'TEMPO_COMFY')
+
+    def test_oom_sem_revelar_mensagem_do_servidor(self):
+        for tipo,codigo in [('MemoryError','RAM_INSUFICIENTE'),('torch.cuda.OutOfMemoryError','VRAM_INSUFICIENTE')]:
+            detalhe=dict(exception_type=tipo,exception_message='prompt privado',traceback=['/srv/segredo'])
+            erro=wan.falha_execucao({'messages':[['execution_error',detalhe]]})
+            self.assertEqual(erro.falha['codigo'],codigo)
+            self.assertTrue(erro.falha['recuperavel'])
+            self.assertNotIn('privado',json.dumps(erro.falha))
+            self.assertNotIn('segredo',json.dumps(erro.falha))
+
+    def test_memoria_individual_por_dispositivo(self):
+        placas=[dict(type='cuda',vram_free=321*wan.MIB,vram_total=8192*wan.MIB,
+                     torch_vram_free=100*wan.MIB,name='ignorar'),
+                dict(type='cuda',vram_free=2048*wan.MIB,vram_total=4096*wan.MIB),
+                dict(type='cpu',vram_free=8000*wan.MIB,vram_total=16000*wan.MIB),
+                dict(type='mps',vram_free='inválido',vram_total=-5)]
+        def simular(req):
+            self.assertEqual(req.url.path,'/system_stats')
+            return httpx.Response(200,json={'devices':placas,'system':{'argv':'ignorar'}})
+        with httpx.Client(transport=httpx.MockTransport(simular),base_url='http://127.0.0.1') as http:
+            rel=wan.gpu(http)
+        self.assertTrue(rel['consultado'])
+        self.assertEqual(rel['livre_mib'],321)
+        self.assertEqual(rel['vram_mib'],8192)
+        self.assertEqual(len(rel['dispositivos']),3)
+        self.assertIsNone(rel['dispositivos'][-1]['livre_mib'])
+        self.assertNotIn('ignorar',json.dumps(rel))
+
 
 class Redesenho(unittest.TestCase):
     def setUp(self):
         tmp=tempfile.TemporaryDirectory(prefix='crossing-redraw-test-')
         self.addCleanup(tmp.cleanup)
         self.raiz=Path(tmp.name).resolve()/'Animação local'
+        self.visual=dict(erros=[],alertas=[],metricas={'amostras':6})
+        self.analisados=[]
         for p in (patch.object(f,'HOME',self.raiz),patch.object(midia,'HOME',self.raiz),
+                  patch.dict(sys.modules,controle_visual=SimpleNamespace(video=self.analisar)),
                   patch.object(wan,'cliente',self.cliente),patch.dict(os.environ,
                       {'CROSSING_REDRAW_CHECKPOINT':'v1-5-pruned-emaonly.safetensors'})):
             p.start()
@@ -107,6 +172,11 @@ class Redesenho(unittest.TestCase):
         self.falhar=0
         self.nome='ComfyUI_temp_abcxy_00001_.png'
         self.apagados=[]
+        self.pedidos={}
+
+    def analisar(self,path,cortes=()):
+        self.analisados.append((path,list(cortes)))
+        return self.visual
 
     def cliente(self):
         return httpx.Client(transport=httpx.MockTransport(self.atender),base_url='http://127.0.0.1:8188')
@@ -117,19 +187,24 @@ class Redesenho(unittest.TestCase):
         self.assertEqual(req.url.host,'127.0.0.1')
         if rota=='/object_info':
             return httpx.Response(200,json=self.nos)
+        if rota=='/system_stats':
+            return httpx.Response(200,json={'devices':[dict(type='cuda',name='GPU',vram_total=8192*r.MIB,
+                                                            vram_free=2130*r.MIB)]})
         if rota=='/upload/image':
             buf=req.read()
             self.assertIn(b'name="type"\r\n\r\ntemp',buf)
             self.assertNotIn(b'quadro.mp4',buf)
-            nome=re.search(rb'filename="(crossing-[0-9a-f]{16}-[ab]\.png)"',buf)[1].decode()
+            nome=re.search(rb'filename="(crossing-[0-9a-f]{16,32}-[ab]\.png)"',buf)[1].decode()
             pos=buf.index(b'\x89PNG')
             fim=buf.index(b'IEND\xaeB\x60\x82')+8
             self.entrada[nome+' [temp]']=cv.imdecode(np.frombuffer(buf[pos:fim],dtype=np.uint8),cv.IMREAD_COLOR)
             return httpx.Response(200,json=dict(name=nome,type='temp',subfolder=''))
         if rota=='/prompt':
-            g=json.loads(req.read())['prompt']
+            pedido=json.loads(req.read())
+            g=pedido['prompt']
             self.prompt.append(g)
             job=str(len(self.prompt))
+            self.pedidos[job]=[0,job,g,{'client_id':pedido['client_id']}]
             a=self.entrada[g['2']['inputs']['image']]
             self.assertEqual(a.shape,(88,120,3))
             if '9' in g:
@@ -142,9 +217,9 @@ class Redesenho(unittest.TestCase):
         if rota.startswith('/history/'):
             job=rota.split('/')[-1]
             if self.falhar==int(job):
-                return httpx.Response(200,json={job:{'status':{'status_str':'error'}}})
+                return httpx.Response(200,json={job:{'prompt':self.pedidos[job],'status':{'status_str':'error'}}})
             imagem=dict(type='temp',subfolder='',filename=self.nome)
-            return httpx.Response(200,json={job:{'outputs':{'8':{'images':[imagem]}}}})
+            return httpx.Response(200,json={job:{'prompt':self.pedidos[job],'outputs':{'8':{'images':[imagem]}}}})
         if rota=='/view':
             self.assertEqual(req.url.params['filename'],self.nome)
             self.assertEqual(req.url.params['type'],'temp')
@@ -167,6 +242,9 @@ class Redesenho(unittest.TestCase):
         self.assertEqual(saida['quadros'],6)
         self.assertEqual((saida['largura'],saida['altura']),(118,82))
         self.assertEqual(saida['retomados'],0)
+        self.assertEqual(saida['gpu']['vram_mib'],8192)
+        self.assertEqual(saida['checkpoint']['verificados'],6)
+        self.assertEqual(len(saida['checkpoint']['sequencia_sha256']),64)
         self.assertEqual(saida['metodos']['manual'],1)
         self.assertEqual(saida['metodos']['corte'],1)
         self.assertGreater(saida['metodos']['fluxo'],0)
@@ -177,6 +255,101 @@ class Redesenho(unittest.TestCase):
         self.assertEqual(self.origem.read_bytes(),original)
         self.assertEqual(audio(self.origem),audio(f.recurso(saida['fonte'])))
         self.assertFalse(self.salvos())
+
+    def test_controle_visual_real(self):
+        criar(self.origem)
+        with patch.dict(sys.modules,controle_visual=controle_visual):
+            saida=self.render()
+        rel=saida['controle_visual']
+        self.assertFalse(rel['erros'])
+        self.assertTrue(rel['metricas'])
+        self.assertEqual(rel['alertas'],saida['avisos'])
+
+    def test_somente_erro_visual_bloqueia(self):
+        criar(self.origem)
+        self.visual['erros']=['Quadro corrompido']
+        with self.assertRaises(r.FalhaVisual) as falha:
+            self.render()
+        self.assertEqual(falha.exception.falha['codigo'],'CONTROLE_VISUAL')
+        self.assertEqual(self.analisados,[(self.origem,self.op['cortes'])])
+        self.assertFalse(self.chamadas)
+        self.visual.update(erros=[],alertas=['Revisar iluminação'])
+        saida=self.render()
+        self.assertIn('Revisar iluminação',saida['avisos'])
+        self.assertEqual(saida['controle_visual'],self.visual)
+
+    def test_falha_remota_e_retomada_verificavel(self):
+        criar(self.origem)
+        normal=self.atender
+        def falha(req):
+            if req.url.path=='/history/3':
+                return httpx.Response(503,text='caminho sigiloso e imagem privada')
+            return normal(req)
+        self.atender=falha
+        with self.assertRaises(wan.FalhaComfy) as erro:
+            self.render()
+        motivo=erro.exception.falha
+        self.assertEqual((motivo['status_http'],motivo['etapa'],motivo['quadro']),(503,'history',3))
+        self.assertTrue(motivo['recuperavel'])
+        self.assertNotIn('sigiloso',json.dumps(motivo))
+        self.assertNotIn('Pintura digital',json.dumps(motivo))
+        self.assertEqual(motivo['checkpoint']['verificados'],2)
+        with patch.object(wan,'cliente',side_effect=AssertionError('Inspeção requer rede')):
+            rel=r.verificar_checkpoint(self.op)
+            self.assertEqual(rel['estado'],'valido')
+            self.assertEqual(rel['sequencia_sha256'],motivo['checkpoint']['sequencia_sha256'])
+            marco=self.salvos()[0].parent/'estado'
+            self.assertNotIn(b'Pintura',marco.read_bytes())
+            marco.write_bytes(b'danificado')
+            self.assertEqual(r.verificar_checkpoint(self.op)['estado'],'reconstruir')
+        self.atender=normal
+        self.assertEqual(self.render()['retomados'],2)
+        self.assertFalse(marco.exists())
+
+    def test_recusa_historico_de_outra_execucao(self):
+        criar(self.origem)
+        normal=self.atender
+        def misturar(req):
+            if req.url.path=='/history/2':
+                self.pedidos['2'][3]['client_id']=self.pedidos['1'][3]['client_id']
+            return normal(req)
+        self.atender=misturar
+        with self.assertRaises(wan.FalhaComfy) as erro:
+            self.render()
+        self.assertEqual(erro.exception.falha['codigo'],'TAREFA_DIVERGENTE')
+        self.assertEqual(self.chamadas.count('/view'),1)
+        self.assertEqual(len(self.salvos()),1)
+        self.assertNotIn('/interrupt',self.chamadas)
+
+    def test_reinicio_interrompido_nao_reativa_cauda(self):
+        criar(self.origem)
+        self.falhar=5
+        with self.assertRaises(wan.FalhaComfy):
+            self.render()
+        self.assertEqual(len(self.salvos()),4)
+        self.falhar=7
+        with self.assertRaises(wan.FalhaComfy):
+            self.render(retomar=False)
+        self.assertEqual(r.verificar_checkpoint(self.op)['verificados'],1)
+        self.assertEqual(self.render()['retomados'],1)
+
+    def test_memoria_opcional_e_compatibilidade_legado(self):
+        criar(self.origem)
+        normal=self.atender
+        def sem_stats(req):
+            if req.url.path=='/system_stats':
+                return httpx.Response(404)
+            return normal(req)
+        self.atender=sem_stats
+        self.falhar=3
+        with self.assertRaises(wan.FalhaComfy):
+            self.render()
+        (self.salvos()[0].parent/'estado').unlink()
+        self.assertEqual(r.verificar_checkpoint(self.op)['estado'],'legado')
+        rel=self.render()
+        self.assertEqual(rel['retomados'],2)
+        self.assertFalse(rel['gpu']['consultado'])
+        self.assertIsNone(rel['gpu']['livre_mib'])
 
     def test_sem_contorno_cadencia_fracionaria(self):
         self.nos.pop('ControlNetLoader')
@@ -324,7 +497,8 @@ class Redesenho(unittest.TestCase):
         self.origem.write_bytes(original)
         self.nos={}
         self.chamadas.clear()
-        saida=self.render()
+        with patch.object(wan,'cliente',side_effect=AssertionError('Não há quadros pendentes')):
+            saida=self.render()
         self.assertEqual(saida['retomados'],6)
         self.assertEqual(self.chamadas,[])
 

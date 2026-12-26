@@ -5,8 +5,14 @@ from typing import Literal
 import filme as f
 
 Tipo=Literal['automatico','montagem','anime','animacao_3d','video_ia','filme_narrado','narracao','transcricao',
-             'captura','bloqueio','guiado','fluidez','ritmo','revisao','distribuido','studio','continuidade','mixagem','ideia','arte','preferencias','desempenho','consulta_ia']
+             'captura','bloqueio','guiado','fluidez','ritmo','revisao','distribuido','studio','continuidade','mixagem','ideia','arte','preferencias','desempenho','consulta_ia','atuacao_3d','rig_3d','redesenho','estilo_onnx','multivista']
 GUIA={
+ 'atuacao_3d':('coreografar_3d → avaliar_atores_3d → filmar_3d → tarefa → revisar_fluidez','Comece em rascunho, câmera fixa e amostras=1. Confira apoio dos pés e contatos por ator antes de dirigir a câmera. Reutilize as poses para a tomada final.'),
+ 'multivista':('capturar_movimento → capturar_3d → tarefa → avaliar_atores_3d → filmar_3d','Use projeções calibradas em metros, vídeos sincronizados e a mesma ordem de atores.'),
+ 'rig_3d':('avaliar_atores_3d → exportar_rig_3d → tarefa','O arquivo Blender é editável. Requer dados 3D em metros. Para prévia de movimento use filmar_3d.'),
+ 'redesenho':('recursos_acao → redesenhar_video → tarefa → revisar_fluidez','Defina motor=comfyui, texto, semente e cortes. Contorno positivo requer ControlNet. Teste um trecho curto e preserve os parâmetros para retomar.'),
+ 'estilo_onnx':('recursos_acao → redesenhar_video → tarefa → revisar_fluidez','Use motor=estilo_onnx, cortes e retomar=true. Mosaic é um filtro artístico fixo em CPU, sem prompt. Valide um segundo na resolução de trabalho.'),
+
  'captura':('recursos_acao → capturar_movimento ou importar_poses → montar_poses → animar_poses','DWPose rastreia um ou dois corpos em vídeo. Para dados existentes use JSON OpenPose. Confira confiança, membros ocultos e identidade.'),
  'bloqueio':('poses_duelo ou importar_poses → planejar_3d → tarefa','Projeção articulada com volume e quatro câmeras. A posição em profundidade é estimada. A cena .blend requer Blender.'),
  'guiado':('recursos_acao → animar_poses ou planejar_3d → estilizar_video → tarefa','Escolha um fluxo disponível e forneça somente suas entradas. Compare as saídas com os guias antes da montagem.'),
@@ -113,17 +119,40 @@ def tipos(texto):
      ('bloqueio',r'\bblender\b|blockout|pre.?visualizacao 3d|mapa de profundidade|bloqueio 3d'),
      ('guiado',r'\bvace\b|wan[ -]?animate|controlnet|cameractrl|toon.?crafter|\blora\b|estilizar video'),
      ('fluidez',r'interpolacao|fluxo optico|optical flow|fluidez|hitstop|smear'),
-     ('anime',r'\banime\b|animacao 2d|desenho animado|sprite|manga animado|duelo|luta|combate|sword fight|anime battle|animar (?:uma? )?(?:imagem|desenho|png|foto)|animate (?:an? )?(?:image|drawing|photo)'),
+     ('anime',r'\bfight\b|\banime\b|animacao 2d|desenho animado|sprite|manga animado|duelo|luta|combate|sword fight|anime battle|animar (?:uma? )?(?:imagem|desenho|png|foto)|animate (?:an? )?(?:image|drawing|photo)'),
      ('animacao_3d',r'\b3d\b|planeta|galaxia|espaco sideral|universo|orbita'),
      ('filme_narrado',r'(filme|video|fotos?|imagens?|documentario).*(narra|voz|locu)|narra.*(foto|imagem|video)'),
      ('narracao',r'narr|locu|voz|fala|dublag'),('transcricao',r'transcri|transcre|legend|srt'),
      ('ritmo',r'batida|puls(o|ac)|sincroniz.*(trilha|musica)|ritmo'),
      ('revisao',r'revis|defeito|corrigir|verific'),('distribuido',r'distribu|colabor'),
-     ('studio',r'studio|\.zip'),('continuidade',r'estilo|continuidade|identidade visual'),
-     ('mixagem',r'mixag|mixar|trilha|efeito sonoro|musica|som ambiente|sonoplastia|soundtrack|sound effect'),
+     ('studio',r'\bstudio\s*14\b|\b(?:importar|pacote|projeto)\s+(?:do\s+)?studio\b|\brender_studio\b|\.zip\b'),('continuidade',r'estilo|continuidade|identidade visual'),
+     ('mixagem',r'mixag|mixar|trilha|efeito sonoro|musica|som ambiente|sonoplastia|soundtrack|sound effect|ducking|lufs|mix audio'),
      ('montagem',r'montagem|corte|transic|edi(cao|t)|junt|export')]
     nomes=[k for k,p in regras if re.search(p,t)]
     if 'guiado' in nomes and 'video_ia' in nomes:nomes.remove('video_ia')
+    # Specific production operations outrank ambiguous style, editor and export keywords.
+    rig=bool(re.search(r'\brig(?:ging)?\b|exportar_rig_3d|esqueleto editavel',t))
+    multi=bool(re.search(r'multivista|multi.?view|capturar_3d|triangula|captura (?:corporal )?3d',t))
+    atuar=bool(re.search(r'coreograf|choreograph|filmar_3d|avaliar_atores_3d|\bluta\w*\b|combate|\bfight\w*\b|personage\w* (?:em )?3d|atores? (?:em )?3d|3d (?:character|actor)',t))
+    if re.search(r'\b2d\b|sprite|duelo de espadas',t) and not re.search(r'3d|coreograf',t):atuar=False
+    mosaic=bool(re.search(r'\bmosaic\b|estilo[_ ]onnx',t))
+    redraw=bool(re.search(r'redesenh|redraw|quadro a quadro.*comfyui',t))
+    if rig or multi or atuar:
+        if 'animacao_3d' in nomes:nomes.remove('animacao_3d')
+        if rig and 'bloqueio' in nomes and not re.search('blockout|planejar_3d|profundidade',t):nomes.remove('bloqueio')
+        if 'anime' in nomes and not re.search('sprite|animar (?:uma )?imagem|grade de poses|espada|duelo',t):nomes.remove('anime')
+        if multi:nomes.append('multivista')
+        if atuar and not multi:nomes.append('atuacao_3d')
+        if rig:nomes.append('rig_3d')
+    if mosaic or redraw:
+        if 'continuidade' in nomes and not re.search('continuidade|identidade|salvar_estilo',t):nomes.remove('continuidade')
+        if mosaic:nomes.append('estilo_onnx')
+        if not mosaic or re.search('comfyui|controlnet',t):
+            nomes.append('redesenho')
+            if 'guiado' in nomes and not re.search('lora|toon.?crafter|cameractrl|vace|wan',t):nomes.remove('guiado')
+    if rig or multi or atuar or mosaic or redraw:
+        if 'montagem' in nomes and not re.search('montagem|corte|transic|junt|mp4',t):nomes.remove('montagem')
+        if 'ideia' in nomes and 'ideia' not in t:nomes.remove('ideia')
     return nomes or ['montagem']
 
 def espaco(hw,duracao,resolucao,fps):
@@ -134,7 +163,7 @@ def espaco(hw,duracao,resolucao,fps):
                 suficiente=min(hw['disco_livre_mib'],hw['temporario_livre_mib'])>=estimativa,
                 quadros=round(duracao*fps),megapixels=round(w*h*fps*duracao/1e6))
 
-def avaliar(pedido='',tipo='automatico',duracao=10,resolucao='fullhd',fps=24,arquivos=None,projeto=None,env=None):
+def avaliar(pedido='',tipo='automatico',duracao=10,resolucao='fullhd',fps=24,arquivos=None,projeto=None,env=None,tarefa_piloto=None):
     if not .1<=duracao<=1800 or len(pedido)>6000 or len(arquivos or [])>150:raise ValueError('Até 30 min, 6.000 caracteres e 150 arquivos.')
     fontes=list(arquivos or [])
     if projeto:
@@ -146,11 +175,15 @@ def avaliar(pedido='',tipo='automatico',duracao=10,resolucao='fullhd',fps=24,arq
         alvos.append('narracao')
     if env is None:
         env=ambiente()
-        if set(alvos).intersection(('captura','guiado','bloqueio')):
+        if set(alvos).intersection(('captura','guiado','bloqueio','rig_3d','multivista')):
             import captura,bloqueio,neural
-            if 'captura' in alvos:env['captura']=captura.diagnostico()
-            if 'bloqueio' in alvos:env['bloqueio']=bloqueio.diagnostico()
+            if 'captura' in alvos or 'multivista' in alvos:env['captura']=captura.diagnostico()
+            if 'bloqueio' in alvos or 'rig_3d' in alvos:env['bloqueio']=bloqueio.diagnostico()
             if 'guiado' in alvos:env['guiado']=neural.diagnostico()
+        if 'estilo_onnx' in alvos or 'redesenho' in alvos:
+            import redesenho
+            if 'estilo_onnx' in alvos:env['estilo_onnx']=redesenho.diagnostico_onnx()
+            if 'redesenho' in alvos:env['redesenho']=redesenho.diagnostico()
     hw=env['hardware']
     carga=espaco(hw,duracao,resolucao,fps)
     invalidos=[]
@@ -159,14 +192,21 @@ def avaliar(pedido='',tipo='automatico',duracao=10,resolucao='fullhd',fps=24,arq
         if nome in ('@aneis','@mundo','@voo','@vale','@acao','@duelo','@mocap','@desenho','@apresentador','@anime'):continue
         try:ext.append(f.recurso(nome,f.FOTOS+f.VIDEOS+f.AUDIOS+('.srt','.zip','.json')).suffix.lower())
         except ValueError:invalidos.append(nome[:220])
+    from planejamento import orientar,consolidar
     etapas=[]
     for chave in alvos:
         fluxo,dica=GUIA[chave]
         bloqueios=[]
         cond=[]
+        perfil,parametros=orientar(chave,alvos,env,ext,bloqueios,cond,pedido,carga,resolucao,fps)
         if chave=='anime':
             dica+=' Para PNG isolado use animar_imagem com DWPose ou juntas COCO18. Para uma grade de desenhos, informe colunas, linhas e ritmo. Use montar_dialogo para falas individuais e revisar_continuidade para comparar capítulos.'
             if any(e in f.FOTOS for e in ext):fluxo='recursos_acao → animar_imagem → previa → revisar_continuidade → exportar'
+        if chave=='mixagem':
+            fluxo='importar_midia → mixar_som → ouvir_trecho'
+            if not set(ext).intersection(f.VIDEOS) and not {'montagem','video_ia','atuacao_3d','multivista','redesenho','estilo_onnx','anime'}.intersection(alvos):
+                cond.append('Forneça MP4 e as faixas separadas para mixar_som.')
+            if 'transcricao' in alvos:dica+=' Transcreva a voz isolada e revise o SRT antes de misturar as demais faixas.'
         if chave=='animacao_3d':dica+=' Para ensaios de pose use planejar_3d. Com Blender disponível, cinema=true cria uma prova curta de iluminação.'
         if chave=='video_ia':dica+=' Para animar uma imagem chame recomendar_fluxo com os arquivos do pedido. Só inicie estilizar_video com o fluxo liberado.'
         externa=env.get('voz_cliente',False)
@@ -221,7 +261,8 @@ def avaliar(pedido='',tipo='automatico',duracao=10,resolucao='fullhd',fps=24,arq
         if chave=='fluidez' and not set(ext).intersection(f.VIDEOS):cond.append('Forneça o vídeo pronto para a revisão ou use hitstop no duelo.')
         if chave=='video_ia':
             if not env['wan']['disponivel']:
-                if env['automatico']['apto']:cond.append(env['automatico']['proximo_passo'])
+                if os.getenv('CROSSING_REMOTO')=='1':bloqueios.append('Wan indisponível no nó privado. Somente o operador pode configurar o motor.')
+                elif env['automatico']['apto']:cond.append(env['automatico']['proximo_passo'])
                 else:bloqueios.extend(env['automatico']['motivos'])
             if duracao>5:cond.append(f'Divida em {math.ceil(duracao/5)} ou mais planos e monte o resultado.')
             if duracao<1:cond.append('Gere pelo menos 1 s e corte na montagem.')
@@ -234,13 +275,17 @@ def avaliar(pedido='',tipo='automatico',duracao=10,resolucao='fullhd',fps=24,arq
                  'studio':(('.zip',),'ZIP do Studio 14'),'ritmo':(f.AUDIOS,'trilha musical')}
         if chave in precisa and not set(ext).intersection(precisa[chave][0]):cond.append('Forneça '+precisa[chave][1]+'.')
         if chave=='montagem' and not fontes:cond.append('Selecione fontes disponíveis ou um projeto. Para criar imagens em movimento do zero avalie video_ia.')
-        if chave in ('montagem','anime','animacao_3d','filme_narrado','studio','video_ia','ideia'):
+        if chave in ('montagem','anime','animacao_3d','filme_narrado','studio','video_ia','ideia','atuacao_3d','multivista','estilo_onnx','redesenho','rig_3d'):
             if not carga['suficiente']:cond.append('Espaço abaixo da estimativa. Verifique antes de exportar.')
             if resolucao=='4k' or fps>30 or duracao>120:cond.append('Faça prévia e um teste curto antes da exportação pesada.')
         if hw['ram_livre_mib'] is not None and hw['ram_livre_mib']<1024:cond.append('Pouca RAM livre. Aguarde e consulte novamente.')
         etapas.append(dict(tipo=chave,estado='indisponivel' if bloqueios else 'condicional' if cond else 'viavel',
-            impedimentos=bloqueios,condicoes=cond,fluxo=fluxo,recomendacao=dica))
+            impedimentos=bloqueios,condicoes=cond,fluxo=fluxo,recomendacao=dica,perfil=perfil,parametros=parametros))
+    execucao=consolidar(etapas,carga,hw,invalidos)
+    if tarefa_piloto:
+        from planejamento import estimar
+        carga['tempo_etapa']=estimar(tarefa_piloto,etapas,carga,resolucao)
     return dict(estado='indisponivel' if invalidos or any(e['impedimentos'] for e in etapas) else
                 'condicional' if any(e['condicoes'] for e in etapas) else 'viavel',
-                etapas=etapas,arquivos_invalidos=invalidos,ambiente=env,duracao=duracao,resolucao=resolucao,fps=fps,
+                etapas=etapas,execucao=execucao,arquivos_invalidos=invalidos,ambiente=env,duracao=duracao,resolucao=resolucao,fps=fps,
                 carga_estimada=carga,criterio='Triagem por palavras e parâmetros. Avalie também o conteúdo e as limitações. SEM substituição automática. Não é garantia de desempenho.')

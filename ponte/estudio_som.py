@@ -188,10 +188,47 @@ def _grafo(video, camadas, n, atraso, ducking):
     return args, aplicar
 
 
+def _medir_lufs(args,prazo):
+    # FFmpeg writes the measurements after the last decoded sample.
+    cmd=midia.BASE+['-loglevel','info','-nostats']+args+['-map_metadata','-1','-f','null','-']
+    try:
+        proc=subprocess.run(cmd,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,
+                            timeout=prazo,creationflags=midia.FLAGS)
+    except subprocess.TimeoutExpired as exc:
+        raise TimeoutError('Prazo para medir o volume esgotado.') from exc
+    texto=proc.stderr[-4096:].decode('utf8','replace')
+    blocos=re.findall(r'\{\s*"input_i"[^{}]{1,1700}\}',texto)
+    if proc.returncode or not blocos:raise ValueError('Não foi possível medir a sonoridade da mixagem.')
+    doc=json.loads(blocos[-1])
+    def valor(k):
+        x=float(doc[k])
+        return x if math.isfinite(x) else None
+    return dict(lufs=valor('input_i'),pico_dbtp=valor('input_tp'),faixa_lu=valor('input_lra'))
+
+
+def _nivelar(args,alvo,prazo):
+    if type(alvo) not in (float,int) or not -30<=alvo<=-12:
+        raise ValueError('Escolha alvo_lufs entre -30 e -12.')
+    pos=args.index('-filter_complex')+1
+    grafo=args[pos].removesuffix('[mix]')
+    medida=_medir_lufs(args[:pos]+[grafo+',aformat=sample_rates=48000:channel_layouts=stereo,aresample=192000,loudnorm=print_format=json[teste]','-map','[teste]'],prazo)
+    avisos=[]
+    ganho=0.
+    if medida['lufs'] is None or medida['pico_dbtp'] is None or medida['lufs']<=-65:
+        avisos.append('Sinal curto, silencioso ou muito baixo. Ganho original mantido.')
+    else:
+        # A static gain preserves the voice-to-background ratio and avoids pumping.
+        ganho=round(min(alvo-medida['lufs'],-1.5-medida['pico_dbtp'],18.),3)
+        if ganho<alvo-medida['lufs']-.2:
+            avisos.append('Ganho limitado por pico ou ruído. Revise os níveis das faixas.')
+    args[pos]=grafo+f',volume={ganho}dB[mix]'
+    return dict(alvo_lufs=alvo,ganho_db=ganho,antes=medida,avisos=avisos)
+
+
 def mixar(video: str, trilha: str | None = None, ambiente: str | None = None,
           efeitos: str | None = None, voz: str | None = None, volume_trilha: float = .35,
           volume_ambiente: float = .2, volume_efeitos: float = .8, volume_voz: float = 1.,
-          volume_original: float = 0., inicio_voz: float = 0., ducking: bool = True) -> dict:
+          volume_original: float = 0., inicio_voz: float = 0., ducking: bool = True, alvo_lufs: float | None = None) -> dict:
     """Cria outro MP4 usando a imagem do original ou da última exportação do projeto.
 
     Trilha e ambiente repetem. Efeitos são uma pista já sincronizada. A voz
@@ -222,6 +259,8 @@ def mixar(video: str, trilha: str | None = None, ambiente: str | None = None,
     if atraso >= n:
         raise ValueError('Início da voz fora do vídeo.')
     args, aplicado = _grafo(origem, camadas, n, atraso, ducking)
+    prazo=max(90,2*n/HZ)
+    nivel=_nivelar(args,alvo_lufs,prazo) if alvo_lufs is not None else None
     destino = f.pasta('exportados')/('mix-'+f.uid()+'.mp4')
     limite = min(65536*MIB, origem.stat().st_size+16*MIB+n)
     with tempfile.TemporaryDirectory(prefix='crossing-mix-') as pasta:
@@ -238,7 +277,11 @@ def mixar(video: str, trilha: str | None = None, ambiente: str | None = None,
         if abs(_medir(saida, audio=True)[0]-n) > 1024:
             raise ValueError('A nova faixa não acompanha a duração do vídeo.')
         _validar_audio(saida, 'saída', False)
+        if nivel is not None:
+            nivel['depois']=_medir_lufs(midia.entrada(saida)+['-map','0:a:0','-af','loudnorm=print_format=json'],prazo)
+            pico=nivel['depois']['pico_dbtp']
+            if pico is not None and pico> -1:nivel['avisos'].append('Pico final acima de -1 dBTP. Reduza os volumes.')
         fonte = midia.publicar(saida, destino)
     return dict(fonte=fonte, original=origem.relative_to(f.HOME).as_posix(),
                 duracao=round(n/HZ, 6), quadros=quadros, video_copiado=True,
-                ducking=aplicado, faixas=list(camadas), inicio_voz=atraso/HZ)
+                sonoridade=nivel, ducking=aplicado, faixas=list(camadas), inicio_voz=atraso/HZ)

@@ -1,8 +1,19 @@
-# Guia de produção · Crossing MCP 0.1.0-beta.8
+# Guia de produção · Crossing MCP 0.1.0-beta.9
 
 [Direção de movimento em 3D](PERFORMANCE.md#português) · [Blender](RIG.md) · [Redesenho neural](REDRAW.md)
 
 O Codex ou outro cliente pode escrever o roteiro ou delegar a criação ao servidor. O MCP funciona por entrada e saída padrão (stdio), sem conta do Runway e sem serviço HTTP público.
+
+<a id="controle-de-producao"></a>
+## Controle de produção
+
+- Rode `avaliar_trabalho` com as mídias, a cadência e as dimensões reais. Consulte `execucao` e as condições por etapa. Para uma luta, escolha `atuacao_3d`. Use `multivista` para capturas calibradas e `rig_3d` para o Blender.
+- Faça uma tomada curta em câmera fixa. Confira apoio, contato, enquadramento e alertas em `controle_visual`. Para projetar o tempo, use o identificador de uma tarefa concluída de filmagem ou redesenho em `tarefa_piloto`. Mantenha resolução, motor e configurações. O custo da fila fica fora do cálculo.
+- Escolha `estilo_onnx` para Mosaic em CPU ou `redesenho` para ComfyUI disponível. A opção `somente_verificar=true` de `redesenhar_video` confere a retomada com os mesmos dados sem iniciar inferência. O colaborador SSH de cenas espaciais não renderiza projetos Blender.
+- Veja a grade de `previa` e peça `revisar` com `visual=true`. Confira `revisao.controle_visual`. Para impedir que a exportação use outra prévia, informe a assinatura em `previa_aprovada`. Esse controle verifica o plano e amostras reduzidas. Revise manualmente o rosto, as mãos, as áreas fora das amostras e o efeito dos cortes.
+- Falhas de tarefas incluem `falha.codigo` e uma sugestão em `falha.acao`. A exportação registra novas tentativas e retornos ao processamento local em `resultado.eventos`.
+- Transcreva a voz isolada, revise o SRT e ajuste os tempos antes da mixagem. Em `mixar_som`, use `ducking=true` e, se desejar, `alvo_lufs=-16`. Consulte a medição final e ouça os trechos. O limite de pico pode impedir atingir a meta.
+
 
 A biblioteca, os modelos e a fila são compartilhados entre sessões autorizadas. Os clientes podem usar MCP por SSH ou a [API com chave temporária](API.md). Para iniciar diretamente no Linux, use `sh ponte/iniciar.sh api-terminal`. O [processamento compartilhado](DISTRIBUIR.md) é opcional.
 

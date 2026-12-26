@@ -128,10 +128,11 @@ def filmar_3d(poses:f.Arquivo,camera:list[Plano]|None=None,expressoes:list[Expre
 
 def redesenhar_video(video:f.Arquivo,texto:str='',negativo:str='',forca:float=.46,coerencia:float=.55,
                      contorno:float=.75,semente:int=42,passos:int=24,cfg:float=6.5,cortes:list[float]|None=None,
-                     horas:float=12.,retomar:bool=True,motor:Literal['comfyui','estilo_onnx']='comfyui')->dict:
-    """Redesenha o MP4 quadro a quadro via ComfyUI com texto ou estilo_onnx em CPU com estilo fixo sem texto. Envie os cortes em segundos. contorno=0 dispensa ControlNet. Retome repetindo o pedido. Nunca inicia download de modelos."""
+                     horas:float=12.,retomar:bool=True,motor:Literal['comfyui','estilo_onnx']='comfyui',somente_verificar:bool=False)->dict:
+    """Redesenha o MP4 quadro a quadro via ComfyUI com texto ou estilo_onnx em CPU com estilo fixo sem texto. Envie os cortes em segundos. contorno=0 dispensa ControlNet. Retome repetindo o pedido. Use somente_verificar=true com os mesmos parâmetros para inspecionar checkpoints sem conexão nem nova inferência. Nunca inicia download de modelos."""
     op=locals().copy()
     import redesenho
+    if op.pop('somente_verificar'):return redesenho.verificar_checkpoint(op)
     redesenho.conferir(op)
     return tarefas.iniciar('redesenho',op)
 
@@ -144,7 +145,7 @@ def registrar(mcp):
 def _render(op,data,progress,cancel):
     import numpy as np
     import cv2 as cv
-    import bloqueio, midia, objetiva3d, figurino3d, palco3d
+    import bloqueio, midia, objetiva3d, figurino3d, palco3d, controle_visual
     cv.setNumThreads(1)
     w,h=f.PRESETS[op['resolucao']]
     rate=data['fps']
@@ -154,6 +155,9 @@ def _render(op,data,progress,cancel):
     if not 0<=start<end<=count:raise ValueError('O trecho deve ficar dentro da captura.')
     if any(k['alvo'] not in ('dupla','mundo') and k['ator']>=len(data['quadros'][0]) for k in op['camera']):
         raise ValueError('Ator da câmera ausente.')
+    if cancel():raise InterruptedError()
+    cortes=[k['segundo']-start/rate for k in op['camera'] if k['corte'] and start<rate*k['segundo']<end]
+    controle=controle_visual.Cena3D(data,start,end,cortes,(w,h))
     models=[figurino3d.Actor(i) for i in range(len(data['quadros'][0]))]
     world=palco3d.Stage(op['ambiente'])
     props=palco3d.Props(op['objetos'])
@@ -171,18 +175,22 @@ def _render(op,data,progress,cancel):
             if items is not None:meshes.append(items)
             if n<start:continue
             cam=objetiva3d.camera(w*ss,h*ss,t,actors,op['camera'])
+            controle.malhas(meshes)
             img,seen=objetiva3d.compose(cam,meshes,world,t,actors,props,data['eventos'],ss,cancel)
+            controle.quadro(cam,seen,img)
             visible+=seen
             proc.stdin.write(img.tobytes())
             progress(.98*(n+1)/end,f'Filmando quadro {n+1} de {end}')
         proc.stdin.close()
         if bloqueio._aguardar(proc,cancel,150):raise ValueError('Erro ao finalizar vídeo 3D.')
         if cancel():raise InterruptedError()
-        if not visible.any():raise ValueError('A câmera não viu nenhum personagem. Corrija o enquadramento.')
+        progress(.99,'Conferindo atores, enquadramento e amostras do MP4')
+        relatorio=controle.finalizar(output,cortes)
+        if cancel():raise InterruptedError()
         fonte=midia.publicar(output,f.pasta('exportados')/('cena3d-'+f.uid()+'.mp4'))
     return dict(fonte=fonte,poses=op['poses'],quadros=end-start,fps=rate,duracao=(end-start)/rate,
-                quadros_visiveis=visible.tolist(),colisoes_objetos=props.hits,ambiente=op['ambiente'],
-                cortes=[k['segundo']-start/rate for k in op['camera'] if k['corte'] and start<rate*k['segundo']<end])
+                dimensoes=[w,h],quadros_visiveis=visible.tolist(),colisoes_objetos=props.hits,ambiente=op['ambiente'],
+                cortes=cortes,controle_visual=relatorio)
 
 
 def executar(tipo,op,progress,cancel):

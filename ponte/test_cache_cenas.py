@@ -60,21 +60,27 @@ class CacheCenas(unittest.TestCase):
         p = plano(cena(semente=1), cena(semente=2))
         with patch.object(cosmos, 'quadro', wraps=cosmos.quadro) as gerador:
             a = exportar(p)
-            self.assertEqual(gerador.call_count, 12)
+            # Three independent draft frames per scene must run even on full cache hits.
+            amostras=len(a['controle_visual']['amostras'])
+            self.assertEqual(amostras,6)
+            self.assertEqual(gerador.call_count-amostras, 12)
             self.assertEqual(a['cache']['gravadas'], 2)
             gerador.reset_mock()
             recarregado, _ = filme.abrir(filme.salvar(p)['projeto'])
             b = exportar(recarregado)
             self.assertEqual(b['cache']['acertos'], 2)
             self.assertEqual(b['cache']['quadros_reutilizados'], 12)
-            self.assertEqual(gerador.call_count, 0)
+            self.assertEqual(gerador.call_count-amostras, 0)
+            self.assertEqual(b['controle_visual']['assinatura'],a['controle_visual']['assinatura'])
+            gerador.reset_mock()
             self.assertEqual(filme.recurso(a['fonte']).read_bytes(), filme.recurso(b['fonte']).read_bytes())
             recarregado.cenas[1].semente = 72
             c = exportar(recarregado)
-            self.assertEqual(gerador.call_count, 6)
+            self.assertEqual(gerador.call_count-amostras, 6)
+            self.assertNotEqual(c['controle_visual']['assinatura'],a['controle_visual']['assinatura'])
             self.assertEqual(c['cache']['quadros_reutilizados'], 6)
             self.assertEqual(c['cache']['acertos'], 1)
-            print('Chamadas ao gerador para original, repetição e edição de 1 cena:', 12, 0, gerador.call_count)
+            print('Chamadas ao gerador para original, repetição e edição de 1 cena:', 12, 0, gerador.call_count-amostras)
 
     def test_dono_explicito_e_criacao_exclusiva(self):
         p=self.home/'nova'

@@ -241,6 +241,10 @@ def animar_imagem(desenho:f.Desenho,nome:str='Animação',duracao:float=4.,resol
 def revisar_continuidade(projeto:f.Id,corrigir:bool=False,referencia:f.Id|None=None)->dict:
     """Localize trocas de desenho, paleta e escala de um mesmo ator e falhas de cadência entre cenas. Só corrige divergências explícitas em nova revisão."""
     filme,_=f.abrir(projeto)
+    return continuidade(filme,projeto,corrigir,referencia)
+
+
+def continuidade(filme,projeto=None,corrigir=False,referencia=None):
     modelos={};alertas=[];ajustes=[];anterior=None
     if referencia:
         anterior_filme,_=f.abrir(referencia)

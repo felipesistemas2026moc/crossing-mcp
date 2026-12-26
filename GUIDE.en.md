@@ -2,7 +2,30 @@
 
 [Direct a 3D performance](ponte/PERFORMANCE.md) · [Edit in Blender](ponte/RIG.md) · [Neural redraw](ponte/REDRAW.md)
 
-**0.1.0-beta.8** · [Get started](README.en.md) · [Example projects](exemplos/planos.json) · [Release](https://github.com/felipesistemas2026moc/crossing-mcp/releases/tag/v0.1.0-beta.8)
+**0.1.0-beta.9** · [Get started](README.en.md) · [Example projects](exemplos/planos.json) · [Release](https://github.com/felipesistemas2026moc/crossing-mcp/releases/tag/v0.1.0-beta.9)
+
+## Production checks
+
+Ask the connected agent to run `avaliar_trabalho` with the actual files, duration, resolution and frames per second. Read `execucao.etapas_bloqueadas` and each stage's `perfil`, `parametros` and `condicoes`. Tool suggestions are a shortlist. The full catalog remains available. Use explicit types when the brief is ambiguous.
+
+| Request | Explicit type | What to check |
+| --- | --- | --- |
+| A 3D fight | `atuacao_3d` | Review the actors in a fixed camera before changing lenses. |
+| Several calibrated views | `multivista` | Supply matching actor identities, times and projection matrices. |
+| Blender rig | `rig_3d` | Blender must be installed. |
+| Fixed Mosaic filter | `estilo_onnx` | Install the style profile and use `motor=estilo_onnx`. This can be slow on CPU. |
+| Prompt redraw | `redesenho` | Check the configured ComfyUI device, weights and nodes. |
+| Final mix | `mixagem` | Supply the voice, effects and background separately. |
+
+For a time estimate, render a representative short take. Call `avaliar_trabalho` again with `tarefa_piloto` set to that completed task ID, the same output resolution and the new duration. The planner projects the measured seconds per frame in `carga_estimada.tempo_etapa`. Use the same model, settings and machine. A cached redraw, a different resolution or a different engine cannot serve as a pilot. The estimate includes startup time and excludes the queue. Memory and disk figures are planning aids, not reservations.
+
+1. Prepare the script, voice and subtitle timing. Use `transcrever` on isolated speech when Whisper is available. Check names and pauses.
+2. Inspect the contact sheet with `previa`. Use a time in seconds to zoom in on a cut or gesture. Run `revisar` with `visual=true` and check `revisao.controle_visual`. The draft samples every scene. Character appearance checks use declared attributes when available. Lighting changes may be intentional.
+3. To pin the reviewed draft, pass its `assinatura` as `previa_aprovada` to `exportar` with the same settings. A changed project description or sampled image stops that export. This fingerprint covers the project data and small preview samples. It cannot establish that every source byte or unsampled frame stayed unchanged.
+4. Follow `tarefa` through completion. Inspect `falha.codigo` and `falha.acao` on errors, `resultado.eventos` on recovered exports and `controle_visual` on successful renders. Pass the exported MP4 as `video` to `revisar` with `visual=true` for another sample check.
+5. Use `mixar_som` with separate stems and `ducking=true`. The optional `alvo_lufs` accepts −30 to −12. The mixer measures integrated loudness and true peak, applies constant gain with a peak margin, then measures the encoded result. Inspect `sonoridade.depois` and listen with `ouvir_trecho`. A very short or silent signal may have no measurable loudness.
+
+CPU rendering and SSH collaboration are separate from ComfyUI. The optional SSH helper only shares native space shots. Configure a private ComfyUI transport as described in [Neural redraw](ponte/REDRAW.md). Never send project files or credentials to an unknown worker.
 
 You can direct Crossing in English. Keep the Portuguese tool names, field names and option values exactly as written. Your titles, dialogue and captions can be in English.
 

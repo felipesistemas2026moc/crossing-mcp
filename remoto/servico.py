@@ -14,7 +14,7 @@ BRIDGE=HERE.parent/'app'/'ponte'
 if not BRIDGE.is_dir():BRIDGE=HERE.parent/'ponte'
 sys.path[:0]=[str(HERE),str(BRIDGE),str(BRIDGE.parent)]
 os.umask(0o077)
-os.environ.update(TRAVESSIA_DIRECAO='cliente',TRAVESSIA_VOZ='cliente')
+os.environ.update(TRAVESSIA_DIRECAO='cliente',TRAVESSIA_VOZ='cliente',CROSSING_REMOTO='1')
 import filme
 from espacos import Biblioteca,Separar
 BIBLIOTECA=Biblioteca(filme.HOME)
@@ -137,6 +137,7 @@ def criar(cofre):
         'Para luta use coreografar_3d ou capturar_3d, avaliar_atores_3d e filmar_3d com câmera fixa antes dos cortes. '
         'Para animação use animar_imagem com uma figura inteira em PNG transparente ou uma grade de desenhos. '
         'Verifique recomendar_fluxo para vídeo neural, montar_dialogo para as vozes e revisar_continuidade antes da exportação. '
+        'Respeite as etapas bloqueadas. Confira previa e revisar com visual=true. Envie previa_aprovada em exportar para fixar a revisão. '
         'Acompanhe exportar com tarefa até o término. Use ler_material para obter o MP4, se necessário.'),
         tools=tools,stateless_http=True,json_response=True,auth=auth,auth_server_provider=prov,
         max_request_body_size=LIMITE,log_level='ERROR',

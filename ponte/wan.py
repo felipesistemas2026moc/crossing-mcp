@@ -17,6 +17,168 @@ PESOS={'UNETLoader':('unet_name','wan2.2_ti2v_5B_fp16.safetensors'),
        'CLIPLoader':('clip_name','umt5_xxl_fp8_e4m3fn_scaled.safetensors'),
        'VAELoader':('vae_name','wan2.2_vae.safetensors')}
 
+MIB=1024**2
+_ROTAS=re.compile(r'/(system_stats|object_info(?:/[A-Za-z0-9_]+)?|upload/image|prompt|'
+                  r'history/[a-fA-F0-9-]{1,64}|view|queue)')
+
+
+class FalhaComfy(ValueError):
+    """Somente campos públicos. Nunca incorpora corpo, host, prompt ou traceback remoto."""
+    def __init__(self,codigo,etapa,mensagem,recuperavel=True,status_http=None,acao=None):
+        if acao is None:
+            acao=('Verifique o motor e retome o pedido com os mesmos parâmetros.' if recuperavel
+                  else 'Confira a configuração do ComfyUI e a compatibilidade da instalação.')
+        self.falha=dict(codigo=codigo.upper(),etapa=etapa,mensagem=mensagem,acao=acao,
+                        recuperavel=recuperavel,status_http=status_http,quadro=None)
+        super().__init__(f'[{codigo.upper()}] {mensagem}')
+
+
+def falha_execucao(status):
+    """Classifica exceções conhecidas, sem reproduzir seus detalhes privados."""
+    mensagens=status.get('messages')
+    if isinstance(mensagens,list):
+        for item in mensagens[-32:]:
+            if not (isinstance(item,list) and len(item)==2 and item[0]=='execution_error'
+                    and isinstance(item[1],dict)):
+                continue
+            erro=item[1].get('exception_type')
+            texto=item[1].get('exception_message')
+            texto=texto[:512].casefold() if isinstance(texto,str) else ''
+            if (erro in ('torch.cuda.OutOfMemoryError','torch.OutOfMemoryError')
+                or any(p in texto for p in ('cuda out of memory','hip out of memory','mps backend out of memory'))):
+                return FalhaComfy('VRAM_INSUFICIENTE','history','O ComfyUI informou falta de memória na GPU.',
+                                  acao='Confira a memória livre no nó e retome quando houver capacidade.')
+            if erro in ('MemoryError','builtins.MemoryError') or 'defaultcpuallocator' in texto:
+                return FalhaComfy('RAM_INSUFICIENTE','history','O ComfyUI informou falta de RAM.',
+                                  acao='Confira a RAM no computador que processa os quadros.')
+    return FalhaComfy('EXECUCAO_COMFY','history','O ComfyUI falhou ao desenhar o quadro.')
+
+
+def _tempo(etapa):
+    return FalhaComfy('tempo_comfy',etapa,'Tempo de comunicação com o ComfyUI excedido.')
+
+
+class _Envio(httpx.SyncByteStream):
+    def __init__(self,stream,conferir,limite):
+        self.stream=stream
+        self.conferir=conferir
+        self.limite=limite
+
+    def __iter__(self):
+        total=0
+        for parte in self.stream:
+            for pos in range(0,len(parte),65536):
+                self.conferir()
+                bloco=parte[pos:pos+65536]
+                total+=len(bloco)
+                if total>self.limite:
+                    raise FalhaComfy('envio_grande','envio','O envio excede o limite de tamanho.',False)
+                yield bloco
+
+    def close(self):
+        self.stream.close()
+
+
+def resposta(http,rota,metodo='GET',*,limite=MIB,tempo=25,controlar=None,
+             destino=None,binario=False,**kwargs):
+    """Rotas internas. Limites por transferência, inclusive em fluxo sem Content-Length."""
+    if not _ROTAS.fullmatch(rota) or metodo not in ('GET','POST'):
+        raise ValueError('Rota de comunicação inválida.')
+    etapa=rota.split('/')[1]
+    subida=41*MIB if etapa=='upload' else MIB
+    fim=time.monotonic()+tempo
+    def conferir():
+        if controlar is not None:
+            controlar()
+        if time.monotonic()>=fim:
+            raise _tempo(etapa)
+    conferir()
+    try:
+        timeout=httpx.Timeout(min(tempo,15),connect=min(tempo,5),pool=min(tempo,5))
+        req=http.build_request(metodo,rota,headers={'Accept-Encoding':'identity'},timeout=timeout,**kwargs)
+        if req.url.scheme!='http' or req.url.host!='127.0.0.1':
+            raise FalhaComfy('destino_invalido',etapa,'Use somente o transporte autorizado.',False)
+        if int(req.headers.get('Content-Length',0))>subida:
+            raise FalhaComfy('envio_grande',etapa,'O envio excede o limite de tamanho.',False)
+        req.stream=_Envio(req.stream,conferir,subida)
+        resp=http.send(req,stream=True,follow_redirects=False)
+        try:
+            conferir()
+            status=resp.status_code
+            if not 200<=status<300:
+                raise FalhaComfy('http_comfy',etapa,f'ComfyUI respondeu com HTTP {status}.',
+                                 status in (408,425,429) or status>=500,status)
+            if resp.headers.get('Content-Encoding','identity').lower()!='identity':
+                raise FalhaComfy('resposta_codificada',etapa,'Codificação de resposta não aceita.',False)
+            informado=resp.headers.get('Content-Length')
+            if informado is not None and (not re.fullmatch(r'[0-9]{1,12}',informado)
+                                           or int(informado)>limite):
+                raise FalhaComfy('resposta_grande',etapa,'A resposta excede o limite de tamanho.',False)
+            buf=bytearray()
+            tamanho=0
+            # Por bloco recebido, sem reagrupar leituras lentas em blocos grandes.
+            for parte in resp.iter_bytes():
+                conferir()
+                tamanho+=len(parte)
+                if tamanho>limite:
+                    raise FalhaComfy('resposta_grande',etapa,'A resposta excede o limite de tamanho.',False)
+                if destino is not None:
+                    destino.write(parte)
+                else:
+                    buf.extend(parte)
+            conferir()
+            if informado is not None and tamanho!=int(informado):
+                raise FalhaComfy('resposta_incompleta',etapa,'Resposta incompleta do ComfyUI.')
+        finally:
+            resp.close()
+    except httpx.TimeoutException:
+        raise _tempo(etapa) from None
+    except (httpx.HTTPError,httpx.InvalidURL):
+        raise FalhaComfy('conexao_comfy',etapa,'Conexão com o ComfyUI ausente ou interrompida.') from None
+    if destino is not None:
+        return tamanho
+    if binario:
+        return buf
+    try:
+        obj=json.loads(buf)
+        if not isinstance(obj,dict):
+            raise ValueError()
+        return obj
+    except (ValueError,RecursionError):
+        raise FalhaComfy('json_comfy',etapa,'Resposta JSON inválida do ComfyUI.') from None
+
+
+def _placas(stats):
+    lista=stats.get('devices')
+    if not isinstance(lista,list) or len(lista)>64:
+        raise FalhaComfy('estatisticas_invalidas','system_stats','Inventário do ComfyUI indisponível.')
+    ativos=[]
+    for i,d in enumerate(lista):
+        if not isinstance(d,dict) or d.get('type') not in ('cuda','hip','xpu','mps','privateuseone'):
+            continue
+        total=d.get('vram_total')
+        livre=d.get('vram_free')
+        total=total if type(total) is int and 0<total<=2**60 else None
+        livre=livre if total and type(livre) is int and 0<=livre<=total else None
+        ativos.append(dict(tipo=d['type'],ordem=i,principal=i==0,
+                           vram_mib=total//MIB if total is not None else None,
+                           livre_mib=livre//MIB if livre is not None else None))
+    principal=next((p for p in ativos if p['principal']),{})
+    return dict(consultado=True,disponivel=bool(ativos),dispositivos=ativos,
+                vram_mib=principal.get('vram_mib'),livre_mib=principal.get('livre_mib'))
+
+
+def gpu(http=None,controlar=None):
+    """Memória segundo o ComfyUI do operador. Nunca soma GPUs nem a reserva PyTorch."""
+    try:
+        if http is None:
+            with cliente() as local:
+                return gpu(local,controlar)
+        return _placas(resposta(http,'/system_stats',limite=256*1024,tempo=4,controlar=controlar))
+    except ValueError as exc:
+        return dict(consultado=False,disponivel=False,dispositivos=[],vram_mib=None,livre_mib=None,
+                    motivo=getattr(exc,'falha',{}).get('codigo','configuracao_comfy'))
+
 
 def cliente():
     socket=os.environ.get('CROSSING_COMFY_SOCKET')
@@ -52,7 +214,7 @@ def checar(http,fluxo='wan-foto-5b'):
     else:
         raise ValueError('Fluxo sem preparação local.')
     for tipo,(campo,modelo) in pesos.items():
-        no=http.get('/object_info/'+tipo,timeout=4).raise_for_status().json().get(tipo)
+        no=resposta(http,'/object_info/'+tipo,tempo=4,limite=8*MIB).get(tipo)
         if not no or no.get('api_node'):
             faltam.append(tipo)
             continue
@@ -62,7 +224,7 @@ def checar(http,fluxo='wan-foto-5b'):
             faltam.append(modelo)
     dinamico=False
     for tipo in ('SaveVideo','CreateVideo','KSampler','VAEDecode','LoadImage',*nos):
-        no=http.get('/object_info/'+tipo,timeout=4).raise_for_status().json().get(tipo)
+        no=resposta(http,'/object_info/'+tipo,tempo=4,limite=8*MIB).get(tipo)
         if not no or no.get('api_node'):
             faltam.append(tipo)
         elif tipo=='SaveVideo':
@@ -74,14 +236,16 @@ def checar(http,fluxo='wan-foto-5b'):
 def diagnostico(fluxo='wan-foto-5b'):
     try:
         with cliente() as http:
-            stats=http.get('/system_stats',timeout=2).raise_for_status().json()
-            ativos=[d for d in stats['devices'] if d.get('type') in ('cuda','hip','xpu','mps','privateuseone')]
+            stats=resposta(http,'/system_stats',tempo=2,limite=256*1024)
+            ativos=_placas(stats)['dispositivos']
             if not ativos:
                 return dict(disponivel=False,motivo='ComfyUI sem dispositivo de aceleração ativo.')
-            gpu=max(ativos,key=lambda d:int(d.get('vram_free') or 0))
-            return dict(checar(http,fluxo),dispositivo=gpu.get('name','GPU'),
-                        vram_mib=int(gpu.get('vram_total') or 0)//1048576,
-                        livre_mib=int(gpu.get('vram_free') or 0)//1048576)
+            gpu=max(ativos,key=lambda d:d['livre_mib'] or 0)
+            nome=stats['devices'][gpu['ordem']].get('name')
+            if not isinstance(nome,str) or not re.fullmatch(r'[\w ():.,+\-]{1,120}',nome):
+                nome='GPU'
+            return dict(checar(http,fluxo),dispositivo=nome,
+                        vram_mib=gpu['vram_mib'] or 0,livre_mib=gpu['livre_mib'] or 0)
     except (httpx.HTTPError,KeyError,TypeError,IndexError,AttributeError,ValueError,OverflowError):
         return dict(disponivel=False,motivo='ComfyUI local ausente, inacessível ou incompatível.')
 
@@ -120,7 +284,8 @@ def enviar(http,ref):
         buf=io.BytesIO()
         foto.save(buf,'PNG')
     name='travessia-'+uid()+'.png'
-    item=http.post('/upload/image',files={'image':(name,buf.getvalue(),'image/png')}).raise_for_status().json()
+    item=resposta(http,'/upload/image','POST',tempo=90,
+                  files={'image':(name,buf.getvalue(),'image/png')})
     if item.get('name')!=name or item.get('subfolder',''):
         raise ValueError('O ComfyUI retornou um arquivo inesperado.')
     return name
@@ -140,7 +305,7 @@ def gerar(opcoes,progress,cancel):
             saida['format.codec']=saida.pop('codec')
             saida['format.codec.encoding']='auto'
         if cancel(): raise InterruptedError()
-        job=http.post('/prompt',json={'prompt':graph}).raise_for_status().json()['prompt_id']
+        job=resposta(http,'/prompt','POST',json={'prompt':graph})['prompt_id']
         if not re.fullmatch(r'[\da-fA-F-]{1,64}',job):
             raise ValueError('Identificador de tarefa inesperado.')
         progress(.08,'Na fila local do ComfyUI. '+job)
@@ -148,11 +313,14 @@ def gerar(opcoes,progress,cancel):
         while time.monotonic()<limite:
             if cancel():
                 # /interrupt é global em algumas versões. Nunca parar outras gerações.
-                http.post('/queue',json={'delete':[job]}).raise_for_status()
+                try:
+                    resposta(http,'/queue','POST',json={'delete':[job]},binario=True,tempo=5)
+                except FalhaComfy:
+                    pass
                 raise InterruptedError()
-            item=http.get('/history/'+job).raise_for_status().json().get(job)
+            item=resposta(http,'/history/'+job,limite=8*MIB).get(job)
             if item and item.get('status',{}).get('status_str')=='error':
-                raise ValueError('O ComfyUI falhou. Confira os recursos disponíveis e os modelos.')
+                raise falha_execucao(item['status'])
             if item and '11' in item.get('outputs',{}):
                 break
             time.sleep(2)
@@ -168,13 +336,12 @@ def gerar(opcoes,progress,cancel):
         with tempfile.TemporaryDirectory(prefix='travessia-wan-') as d:
             f=Path(d)/'wan.mp4'
             params={k:obj.get(k,'') for k in ('filename','subfolder','type')}
-            with http.stream('GET','/view',params=params) as resp, f.open('xb') as tmp:
-                resp.raise_for_status()
-                for chunk in resp.iter_bytes(1024**2):
-                    if cancel():raise InterruptedError()
-                    if tmp.tell()+len(chunk)>512*1024**2:
-                        raise ValueError('O clipe excedeu 512 MiB.')
-                    tmp.write(chunk)
+            def controlar():
+                if cancel():
+                    raise InterruptedError()
+            with f.open('xb') as tmp:
+                resposta(http,'/view',params=params,limite=512*MIB,tempo=600,
+                         destino=tmp,controlar=controlar)
             meta=sondar(f)
             nome=publicar(f,pasta('gerados')/('wan-'+uid()+'.mp4'))
             return dict(fonte=nome,modelo='Wan 2.2 TI2V 5B',**meta)

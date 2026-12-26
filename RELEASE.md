@@ -1,12 +1,14 @@
-# Crossing MCP 0.1.0-beta.8
+# Crossing MCP 0.1.0-beta.9
 
 [Install on Windows or Linux](https://github.com/felipesistemas2026moc/crossing-mcp#install) · [Português](https://github.com/felipesistemas2026moc/crossing-mcp/blob/main/README.pt-BR.md)
 
-- [Direct a 3D performance](https://github.com/felipesistemas2026moc/crossing-mcp/blob/main/ponte/PERFORMANCE.md) with a custom sequence, two original characters and per-actor motion checks.
-- Start with a locked camera, then edit perspective, facial controls, camera paths and cuts. The native CPU renderer supports UHD output, supersampling and interactive props.
-- Triangulate synchronized, calibrated views and [export editable skeletons and animated meshes to Blender](https://github.com/felipesistemas2026moc/crossing-mcp/blob/main/ponte/RIG.md).
-- Use [frame-by-frame neural redraw](https://github.com/felipesistemas2026moc/crossing-mcp/blob/main/ponte/REDRAW.md) with optical flow, cut resets and resumable checkpoints. The optional `estilo` profile installs the Mosaic style model. Prompt-based ComfyUI workflows require compatible installed weights and have been tested with a simulated backend.
-- The characters use stylized surfaces, approximate joint constraints and targeted contacts. Review poses, cloth intersections, occlusion and temporal consistency before publication.
+- [Plan each stage](https://github.com/felipesistemas2026moc/crossing-mcp/blob/main/GUIDE.en.md#production-checks) with CPU, intensive CPU, distributed CPU and configured ComfyUI profiles. A completed 3D or redraw pilot can estimate the duration of a longer run.
+- [Direct a 3D fight](https://github.com/felipesistemas2026moc/crossing-mcp/blob/main/ponte/PERFORMANCE.md) with revised foot planting, guards, landings and motion smoothing. Check the timing, framing, clothing and visibility of each performer.
+- Inspect a draft before export, pin a reviewed preview and get structured failure or retry details. Three fixed regression scenes exercise choreography, dialogue with timed captions, and transitions.
+- [Verify a redraw checkpoint](https://github.com/felipesistemas2026moc/crossing-mcp/blob/main/ponte/REDRAW.md) before resuming. The worker checks video samples, handles per-request limits and reports memory on compatible ComfyUI nodes.
+- Set an optional loudness target for the final mix. Crossing measures the encoded audio and reports when peak limits constrain the gain.
+
+The native characters are stylized. Joint and contact constraints are approximate. Visual checks use sampled frames and declared actor attributes. Review facial likeness and artistic intent yourself. ComfyUI tests used a simulated backend. The CPU Mosaic filter applies one fixed style.
 
 Keep your media and environment settings when upgrading. Restart your MCP client to refresh its tool list. The code runs on your own hardware. The release contains no model weights or rendered sample videos.
 

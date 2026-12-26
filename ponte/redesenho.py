@@ -1,7 +1,7 @@
 """Redesenho por quadro. O vídeo e o áudio permanecem na biblioteca do Crossing."""
 from __future__ import annotations
 
-from contextlib import contextmanager, nullcontext
+from contextlib import contextmanager, ExitStack
 from fractions import Fraction
 import hashlib
 import io
@@ -15,6 +15,7 @@ import struct
 import subprocess
 import tempfile
 import time
+import uuid
 
 import cv2 as cv
 import httpx
@@ -230,9 +231,9 @@ def _grafo(d,modelo,ref,aresta,semente):
     return g
 
 
-def _recursos(http,modelo,contorno):
+def _recursos(http,modelo,contorno,controlar=None):
     g=_grafo(PADRAO|dict(texto='',contorno=contorno),modelo,'','',0)
-    info=neural._json(http,'/object_info',limite=48*MIB,timeout=20)
+    info=wan.resposta(http,'/object_info',limite=48*MIB,tempo=20,controlar=controlar)
     faltam=set()
     for no in g.values():
         cls=no['class_type']
@@ -243,8 +244,8 @@ def _recursos(http,modelo,contorno):
         esquema=dados['input']
         obrigatorios=esquema.get('required',{})
         entradas=obrigatorios|esquema.get('optional',{})
-        for chave in set(obrigatorios)-set(no['inputs']):
-            faltam.add(cls+'.'+chave)
+        if set(obrigatorios)-set(no['inputs']):
+            faltam.add(cls)
         for chave,valor in no['inputs'].items():
             if chave not in entradas:
                 faltam.add(cls+'.'+chave)
@@ -257,7 +258,8 @@ def _recursos(http,modelo,contorno):
                     faltam.add(cls+'.'+chave)
     transporte='ComfyUI via socket Unix' if 'CROSSING_COMFY_SOCKET' in os.environ else 'ComfyUI em loopback'
     return dict(disponivel=not faltam,ausentes=sorted(faltam),modelo=modelo,
-                controlnet=CONTROLE if contorno else None,transporte=transporte)
+                controlnet=CONTROLE if contorno else None,transporte=transporte,
+                gpu=wan.gpu(http,controlar) if not faltam else None)
 
 
 def diagnostico(contorno:float=.75)->dict:
@@ -266,10 +268,16 @@ def diagnostico(contorno:float=.75)->dict:
     modelo=_modelo()
     try:
         with wan.cliente() as http:
-            return _recursos(http,modelo,valor)
+            dados=_recursos(http,modelo,valor)
+            if dados['gpu'] is None:
+                dados['gpu']=wan.gpu(http)
+            return dados
+    except wan.FalhaComfy as exc:
+        return dict(disponivel=False,modelo=modelo,controlnet=CONTROLE if valor else None,
+                    ausentes=[exc.falha['mensagem']],falha=exc.falha,gpu=None)
     except (httpx.HTTPError,ValueError,KeyError,TypeError,AttributeError,RecursionError):
         return dict(disponivel=False,modelo=modelo,controlnet=CONTROLE if valor else None,
-                    ausentes=['ComfyUI local inacessível ou resposta incompatível.'])
+                    ausentes=['ComfyUI local inacessível ou resposta incompatível.'],gpu=None)
 
 
 def _fonte(d):
@@ -288,6 +296,24 @@ def _fonte(d):
 def conferir(op:dict):
     """Validação inicial para a ferramenta MCP, sem enviar mídia ao motor."""
     return _fonte(_config(op))
+
+
+class FalhaVisual(ValueError):
+    def __init__(self,diagnostico):
+        mensagem='Falha na validação visual. '+' '.join(diagnostico['erros'])[:420]
+        self.falha=dict(codigo='CONTROLE_VISUAL',etapa='origem',mensagem=mensagem,
+                        acao='Corrija o arquivo de origem e repita a validação.',
+                        recuperavel=False,status_http=None,quadro=None,controle_visual=diagnostico)
+        super().__init__(mensagem)
+
+
+def _visual(path,d):
+    import controle_visual
+    rel=controle_visual.video(path,cortes=d['cortes'])
+    diagnostico={k:rel[k] for k in ('erros','alertas','metricas')}
+    if diagnostico['erros']:
+        raise FalhaVisual(diagnostico)
+    return diagnostico
 
 
 def _relogio(path,info,controlar):
@@ -382,37 +408,64 @@ def _ler_png(dados,w,h):
         return cv.cvtColor(np.asarray(imagem.convert('RGB')),cv.COLOR_RGB2BGR)
 
 
-def _subir(http,imagem,nome):
+def _subir(http,imagem,nome,controlar):
     # Arquivos temporários privados da execução. Os nomes não vêm da mídia.
-    obj=neural._json(http,'/upload/image','POST',data={'type':'temp','overwrite':'true'},
-                     files={'image':(nome,_png(imagem),'image/png')},timeout=90)
-    _exigir(obj.get('name')==nome and obj.get('type')=='temp' and not obj.get('subfolder'),
-            'O ComfyUI não confirmou a entrada temporária.')
+    obj=wan.resposta(http,'/upload/image','POST',data={'type':'temp','overwrite':'true'},
+                     files={'image':(nome,_png(imagem),'image/png')},tempo=90,
+                     limite=64*1024,controlar=controlar)
+    if obj.get('name')!=nome or obj.get('type')!='temp' or obj.get('subfolder'):
+        raise wan.FalhaComfy('entrada_invalida','upload','O ComfyUI não confirmou a entrada temporária.')
     return nome+' [temp]'
+
+
+def _confirmar_job(hist,grafo,job,pedido):
+    # ComfyUI antigo atribui seu próprio UUID. O histórico ainda contém
+    # [posição, prompt_id, grafo, extra_data, ...] com a referência da execução.
+    dados=hist.get('prompt')
+    if dados is None:
+        ok=job==pedido
+    else:
+        ok=(isinstance(dados,list) and len(dados)>=3 and dados[1]==job
+            and isinstance(dados[2],dict) and ('9' in dados[2])==('9' in grafo)
+            and all(dados[2].get(k,{}).get('class_type')=='LoadImage' and
+                    dados[2][k].get('inputs',{}).get('image')==grafo[k]['inputs']['image']
+                    for k in ('2','9') if k in grafo))
+        if ok and len(dados)>3 and isinstance(dados[3],dict):
+            ok=dados[3].get('client_id',pedido)==pedido
+    if not ok:
+        raise wan.FalhaComfy('tarefa_divergente','history',
+                             'O histórico não corresponde ao quadro solicitado.',False)
 
 
 def _aguardar(http,grafo,controlar):
     controlar()
-    resp=neural._json(http,'/prompt','POST',json={'prompt':grafo},timeout=60)
+    pedido=str(uuid.uuid4())
+    resp=wan.resposta(http,'/prompt','POST',json={'prompt':grafo,'prompt_id':pedido,'client_id':pedido},
+                      tempo=60,limite=256*1024)
     job=resp.get('prompt_id')
-    _exigir(isinstance(job,str) and re.fullmatch(r'[0-9a-fA-F-]{1,64}',job)
-            and not resp.get('node_errors'),'O ComfyUI rejeitou o grafo de redesenho.')
+    if not isinstance(job,str) or not re.fullmatch(r'[0-9a-fA-F-]{1,64}',job) or resp.get('node_errors'):
+        raise wan.FalhaComfy('grafo_recusado','prompt','O ComfyUI rejeitou o grafo de redesenho.',False)
     try:
         while True:
             controlar()
-            hist=neural._json(http,'/history/'+job,limite=8*MIB).get(job)
+            hist=wan.resposta(http,'/history/'+job,limite=8*MIB,controlar=controlar).get(job)
             if hist:
+                _confirmar_job(hist,grafo,job,pedido)
                 status=hist.get('status',{})
-                _exigir(status.get('status_str')!='error','O ComfyUI falhou ao desenhar o quadro.')
+                if status.get('status_str')=='error':
+                    raise wan.falha_execucao(status)
                 saida=hist.get('outputs',{}).get('8')
                 if saida is not None:
                     return saida
-                _exigir(not status.get('completed'),'Quadro ausente no histórico.')
+                if status.get('completed'):
+                    raise wan.FalhaComfy('quadro_ausente','history','Quadro ausente no histórico.')
             time.sleep(.4)
-    except (TimeoutError,InterruptedError):
+    except (TimeoutError,InterruptedError,wan.FalhaComfy) as exc:
+        if isinstance(exc,wan.FalhaComfy) and exc.falha['codigo'] not in ('TEMPO_COMFY','CONEXAO_COMFY'):
+            raise
         try:
-            http.post('/queue',json={'delete':[job]},timeout=5)
-        except httpx.HTTPError:
+            wan.resposta(http,'/queue','POST',json={'delete':[job]},binario=True,limite=65536,tempo=5)
+        except wan.FalhaComfy:
             pass
         raise
 
@@ -420,30 +473,28 @@ def _aguardar(http,grafo,controlar):
 def _desenhar(http,d,modelo,ref,original,semente,prefixo,controlar):
     controlar()
     imagem=_alinhar(ref)
-    fonte=_subir(http,imagem,prefixo+'-a.png')
+    fonte=_subir(http,imagem,prefixo+'-a.png',controlar)
     aresta=None
     if d['contorno']:
         controlar()
-        aresta=_subir(http,_alinhar(_bordas(original)),prefixo+'-b.png')
+        aresta=_subir(http,_alinhar(_bordas(original)),prefixo+'-b.png',controlar)
     saida=_aguardar(http,_grafo(d,modelo,fonte,aresta,semente),controlar)
     itens=saida.get('images',[])
-    _exigir(isinstance(itens,list) and len(itens)==1,'Saída múltipla ou vazia.')
+    if not isinstance(itens,list) or len(itens)!=1:
+        raise wan.FalhaComfy('saida_invalida','history','Saída múltipla ou vazia.')
     obj=itens[0]
-    _exigir(isinstance(obj,dict) and obj.get('type')=='temp' and not obj.get('subfolder')
+    if not (isinstance(obj,dict) and obj.get('type')=='temp' and not obj.get('subfolder')
             and isinstance(obj.get('filename'),str) and
-            re.fullmatch(r'ComfyUI_temp_[A-Za-z0-9]{1,32}_\d{1,12}_?\.png',obj['filename']),
-            'O ComfyUI devolveu um nome inesperado para o quadro.')
+            re.fullmatch(r'ComfyUI_temp_[A-Za-z0-9]{1,32}_\d{1,12}_?\.png',obj['filename'])):
+        raise wan.FalhaComfy('arquivo_invalido','history','O ComfyUI devolveu um nome inesperado para o quadro.',False)
     receber={'filename':obj['filename'],'type':'temp','subfolder':''}
-    dados=bytearray()
-    controlar()
-    with http.stream('GET','/view',params=receber,timeout=90) as resp:
-        resp.raise_for_status()
-        for parte in resp.iter_bytes(MIB):
-            controlar()
-            _exigir(len(dados)+len(parte)<=MAX_PNG,'Quadro de saída excessivo.')
-            dados.extend(parte)
+    dados=wan.resposta(http,'/view',params=receber,tempo=90,limite=MAX_PNG,
+                       binario=True,controlar=controlar)
     h,w=ref.shape[:2]
-    return _ler_png(dados,imagem.shape[1],imagem.shape[0])[:h,:w].copy()
+    try:
+        return _ler_png(dados,imagem.shape[1],imagem.shape[0])[:h,:w].copy()
+    except (OSError,ValueError,SyntaxError,Image.DecompressionBombError):
+        raise wan.FalhaComfy('png_invalido','view','A saída não é um PNG válido na resolução solicitada.') from None
 
 
 def _hash_arquivo(path,controlar):
@@ -462,6 +513,18 @@ def _chave(d,modelo,origem):
     parametros={k:v for k,v in d.items() if k not in ('horas','retomar','video')}
     dados=[VERSAO,modelo,CONTROLE if d['contorno'] else None,origem,parametros]
     return hashlib.sha256(json.dumps(dados,sort_keys=True,separators=(',',':')).encode()).hexdigest()
+
+
+def _identidade(d,path,controlar):
+    origem=_hash_arquivo(path,controlar)
+    estilo=None
+    if d['motor']=='estilo_onnx':
+        modelo,estilo=_estilo_local()
+        chave=_chave(d,[modelo,hashlib.sha256(estilo).hexdigest()],origem)
+    else:
+        modelo=_modelo()
+        chave=_chave(d,modelo,origem)
+    return origem,modelo,estilo,chave
 
 
 def _local(path,diretorio=False):
@@ -498,17 +561,10 @@ def _arquivo(base,i):
     return base/f'{i:08d}.frame'
 
 
-def _guardar(base,i,anterior,img,metodo):
-    """Cada registro autentica a sequência completa que o produziu."""
-    nome=_arquivo(base,i)
+def _gravar_atomico(base,nome,*blocos):
     if nome.exists() or nome.is_symlink():
         _local(nome)
-    bruto=_png(img)
-    header=struct.pack('>IB',i,METODOS.index(metodo))
-    digest=hashlib.sha256(anterior+header)
-    digest.update(bruto)
-    soma=digest.digest()
-    _exigir(shutil.disk_usage(base).free>=len(bruto)+64*MIB,
+    _exigir(shutil.disk_usage(base).free>=sum(map(len,blocos))+64*MIB,
             'Sem espaço para o próximo quadro. Libere espaço e solicite novamente.')
     tmp=base/'proximo.part'
     if tmp.exists() or tmp.is_symlink():
@@ -516,9 +572,8 @@ def _guardar(base,i,anterior,img,metodo):
         tmp.unlink()
     try:
         with tmp.open('xb') as fp:
-            fp.write(soma)
-            fp.write(header)
-            fp.write(bruto)
+            for bloco in blocos:
+                fp.write(bloco)
             fp.flush()
             os.fsync(fp.fileno())
         os.replace(tmp,nome)
@@ -530,7 +585,39 @@ def _guardar(base,i,anterior,img,metodo):
                 os.close(fd)
     finally:
         tmp.unlink(missing_ok=True)
+
+
+def _guardar(base,i,anterior,img,metodo):
+    """A soma encadeada verifica também a sequência anterior."""
+    bruto=_png(img)
+    header=struct.pack('>IB',i,METODOS.index(metodo))
+    digest=hashlib.sha256(anterior+header)
+    digest.update(bruto)
+    soma=digest.digest()
+    _gravar_atomico(base,_arquivo(base,i),soma,header,bruto)
     return soma
+
+
+def _marco(base,chave,n,quantos,soma):
+    """Só confirma a sequência depois da gravação durável do quadro."""
+    texto=f'1 {chave} {n} {quantos} {soma.hex()}'.encode('ascii')
+    _gravar_atomico(base,base/'estado',texto,b'\n',hashlib.sha256(texto).hexdigest().encode('ascii'))
+
+
+def _estado(base,chave,n):
+    path=base/'estado'
+    if not path.exists() and not path.is_symlink():
+        return n,None,'legado' if _arquivo(base,0).exists() else 'ausente'
+    if _local(path).st_size<=512:
+        with path.open('rb') as fp:
+            texto,_,soma=fp.read(513).partition(b'\n')
+        partes=texto.split()
+        if (len(partes)==5 and partes[:3]==[b'1',chave.encode('ascii'),str(n).encode('ascii')]
+            and partes[3].isdigit() and int(partes[3])<=n and re.fullmatch(rb'[a-f0-9]{64}',partes[4])
+            and hashlib.sha256(texto).hexdigest().encode('ascii')==soma):
+            return int(partes[3]),partes[4].decode('ascii'),'valido'
+    # Metadados danificados. Aproveita somente registros cuja cadeia ainda confira.
+    return n,None,'reconstruir'
 
 
 def _recuperar(base,i,anterior,w,h):
@@ -551,8 +638,46 @@ def _recuperar(base,i,anterior,w,h):
         return None
     try:
         return _ler_png(bruto,w,h),METODOS[classe],soma
-    except (OSError,ValueError,Image.DecompressionBombError):
+    except (OSError,ValueError,SyntaxError,Image.DecompressionBombError):
         return None
+
+
+def _retomar(base,i,soma,w,h,estado):
+    quantos,esperado,_=estado
+    if i>=quantos:
+        return None
+    salvo=_recuperar(base,i,soma,w,h)
+    if salvo and esperado and i+1==quantos and salvo[2].hex()!=esperado:
+        return None
+    return salvo
+
+
+def _resumo(n,quantos,soma):
+    return dict(total=n,verificados=quantos,proximo=quantos+1 if quantos<n else None,
+                sequencia_sha256=soma.hex() if quantos else None)
+
+
+def verificar_checkpoint(op:dict)->dict:
+    """Inspeção local somente leitura. Não cria tarefa, diretório ou conexão."""
+    d=_config(op)
+    path,info=_fonte(d)
+    n,_=_relogio(path,info,lambda:None)
+    *_,chave=_identidade(d,path,lambda:None)
+    soma=bytes.fromhex(chave)
+    base=f.HOME/'redesenhos'/chave
+    if not base.exists() and not base.is_symlink():
+        return dict(_resumo(n,0,soma),estado='ausente',estavel=True)
+    _local(base,True)
+    estado=_estado(base,chave,n)
+    i=0
+    while i<n:
+        salvo=_retomar(base,i,soma,info['largura'],info['altura'],estado)
+        if salvo is None:
+            break
+        soma=salvo[2]
+        i+=1
+    situacao='incompleto' if estado[2]=='valido' and i!=estado[0] else estado[2]
+    return dict(_resumo(n,i,soma),estado=situacao,estavel=_estado(base,chave,n)==estado)
 
 
 def _remover_concluidos(base,n):
@@ -561,6 +686,10 @@ def _remover_concluidos(base,n):
         frame=_arquivo(base,i)
         _local(frame)
         frame.unlink()
+    estado=base/'estado'
+    if estado.exists():
+        _local(estado)
+        estado.unlink()
 
 
 def _quadros(path,w,h,n,controlar):
@@ -593,15 +722,17 @@ def _pintar(base,chave,path,info,n,fps,d,modelo,progress,controlar,estilo=None):
     retomados=0
     plano=0
     contagem=dict.fromkeys(METODOS,0)
-    prefixo='crossing-'+f.uid()
+    prefixo='crossing-'+uuid.uuid4().hex
     motor_conferido=False
+    estado=_estado(base,chave,n)
+    gpu=None
     inicio=None
     quadros=_quadros(path,w,h,n,controlar)
     try:
-        with (wan.cliente() if estilo is None else nullcontext()) as http:
+        with ExitStack() as pilha:
             for i,atual in enumerate(quadros):
                 controlar()
-                cache=_recuperar(base,i,soma,w,h) if recuperar else None
+                cache=_retomar(base,i,soma,w,h,estado) if recuperar else None
                 if cache is not None:
                     novo,metodo,soma=cache
                     retomados+=1
@@ -611,10 +742,21 @@ def _pintar(base,chave,path,info,n,fps,d,modelo,progress,controlar,estilo=None):
                     recuperar=False
                     if not motor_conferido:
                         if estilo is None:
-                            rel=_recursos(http,modelo,d['contorno'])
-                            _exigir(rel['disponivel'],'Faltam no ComfyUI: '+', '.join(rel['ausentes']))
+                            try:
+                                http=pilha.enter_context(wan.cliente())
+                            except (ValueError,OSError):
+                                raise wan.FalhaComfy('configuracao_comfy','conexao',
+                                    'Verifique o transporte configurado para o ComfyUI.',False) from None
+                            rel=_recursos(http,modelo,d['contorno'],controlar)
+                            gpu=rel['gpu']
+                            if not rel['disponivel']:
+                                raise wan.FalhaComfy('requisitos_comfy','object_info',
+                                    'Faltam no ComfyUI: '+', '.join(rel['ausentes']),False)
                         else:
                             motor_cpu=_sessao_estilo(estilo)
+                        # Reinício explícito ou sequência danificada. Não reviver a
+                        # cauda descartada se esta nova tentativa também falhar.
+                        _marco(base,chave,n,i,soma)
                         motor_conferido=True
                         inicio=time.monotonic()
                     if i and i in cortes:
@@ -633,6 +775,7 @@ def _pintar(base,chave,path,info,n,fps,d,modelo,progress,controlar,estilo=None):
                         reprojecao,peso=ajuste
                         novo=cv.blendLinear(novo,reprojecao,1-peso,peso)
                     soma=_guardar(base,i,soma,novo,metodo)
+                    _marco(base,chave,n,i+1,soma)
                 if metodo in ('manual','corte'):
                     plano=i
                 contagem[metodo]+=1
@@ -643,12 +786,23 @@ def _pintar(base,chave,path,info,n,fps,d,modelo,progress,controlar,estilo=None):
                     estimativa=(time.monotonic()-inicio)*(n-i-1)/(i+1-retomados)
                     progress(.02+.88*(i+1)/n,
                              f'Quadro {i+1} de {n} salvo. Estimativa restante de {estimativa/60:.1f} min.')
+    except wan.FalhaComfy as exc:
+        exc.falha.update(quadro=i+1,checkpoint=_resumo(n,i,soma))
+        raise
+    except (httpx.HTTPError,KeyError,TypeError,AttributeError,RecursionError) as exc:
+        if estilo is not None:
+            raise
+        erro=wan.FalhaComfy('esquema_comfy','resposta','Formato inesperado na resposta do ComfyUI.')
+        erro.falha.update(quadro=i+1,checkpoint=_resumo(n,i,soma))
+        raise erro from None
     finally:
         quadros.close()
-    return retomados,contagem
+    if retomados==n and estado[2]!='valido':
+        _marco(base,chave,n,n,soma)
+    return retomados,contagem,gpu,_resumo(n,n,soma)
 
 
-def _montar(arquivo,base,chave,path,info,n,fps,progress,controlar):
+def _montar(arquivo,base,chave,path,info,n,fps,progress,controlar,sequencia):
     w,h=info['largura'],info['altura']
     limite=min(65536*MIB,shutil.disk_usage(arquivo.parent).free-64*MIB)
     _exigir(limite>16*MIB,'Libere espaço para montar o novo vídeo.')
@@ -669,6 +823,8 @@ def _montar(arquivo,base,chave,path,info,n,fps,progress,controlar):
                 proc.stdin.write(np.ascontiguousarray(frame).data)
                 if i%20==0:
                     progress(.9+.07*(i+1)/n,f'Montando o MP4. Quadro {i+1} de {n}.')
+            _exigir(soma.hex()==sequencia and _estado(base,chave,n)==(n,sequencia,'valido'),
+                    'A sequência mudou durante a montagem. Confira o checkpoint e retome.')
             proc.stdin.close()
             prazo=time.monotonic()+600
             while proc.poll() is None:
@@ -705,29 +861,25 @@ def executar(op:dict,progress,cancel)->dict:
     progress(.005,'Conferindo o relógio e o conteúdo do vídeo original.')
     path,info=_fonte(d)
     n,fps=_relogio(path,info,controlar)
-    origem=_hash_arquivo(path,controlar)
-    estilo=None
-    if d['motor']=='estilo_onnx':
-        modelo,estilo=_estilo_local()
-        chave=_chave(d,[modelo,hashlib.sha256(estilo).hexdigest()],origem)
-    else:
-        modelo=_modelo()
-        chave=_chave(d,modelo,origem)
+    progress(.01,'Analisando a imagem e conferindo os cortes antes de iniciar o motor.')
+    visual=_visual(path,d)
+    controlar()
+    origem,modelo,estilo,chave=_identidade(d,path,controlar)
     try:
         with _reserva(chave,controlar) as base:
-            retomados,metodos=_pintar(base,chave,path,info,n,fps,d,modelo,progress,controlar,estilo)
+            retomados,metodos,gpu,checkpoint=_pintar(base,chave,path,info,n,fps,d,modelo,progress,controlar,estilo)
             controlar()
             progress(.9,'Montando os quadros e copiando a primeira faixa de áudio.')
             with tempfile.TemporaryDirectory(prefix='crossing-redesenho-') as tmp:
                 saida=Path(tmp)/'redesenho.mp4'
-                meta=_montar(saida,base,chave,path,info,n,fps,progress,controlar)
+                meta=_montar(saida,base,chave,path,info,n,fps,progress,controlar,checkpoint['sequencia_sha256'])
                 progress(.98,'Conferindo a integridade da origem e da nova versão.')
                 _exigir(_hash_arquivo(f.recurso(d['video'],('.mp4',)),controlar)==origem,
                         'O MP4 de origem foi alterado durante o redesenho.')
                 controlar()
                 destino=f.pasta('exportados')/('redesenho-'+f.uid()+'.mp4')
                 fonte=midia.publicar(saida,destino)
-            avisos=[]
+            avisos=list(visual['alertas'])
             if estilo is not None:
                 avisos.append('Estilo fixo na CPU. Texto, negativo, semente, passos, CFG e ControlNet não são usados.')
             try:
@@ -735,10 +887,11 @@ def executar(op:dict,progress,cancel)->dict:
             except (OSError,ValueError):
                 avisos.append('MP4 pronto. Alguns quadros de retomada permaneceram na biblioteca.')
             return dict(fonte=fonte,original=d['video'],modelo=modelo,motor=d['motor'],
+                        controle_visual=visual,gpu=gpu,checkpoint=checkpoint,
                         controlnet=CONTROLE if d['contorno'] else None,quadros=n,
                         fps=float(fps),retomados=retomados,redesenhados=n-retomados,
                         metodos=metodos,semente=d['semente'] if estilo is None else None,avisos=avisos,
                         tempo_segundos=round(time.monotonic()-inicio,3),**meta)
-    except (httpx.HTTPError,KeyError,TypeError,AttributeError,RecursionError,
-            json.JSONDecodeError) as exc:
-        raise ValueError('ComfyUI ausente ou resposta inválida. Verifique a conexão e retome o trabalho.') from exc
+    except wan.FalhaComfy as exc:
+        exc.falha.update(controle_visual=visual)
+        raise

@@ -2,6 +2,7 @@
 from bisect import bisect_right
 from functools import lru_cache
 import io
+import hashlib
 import math
 from pathlib import Path
 import tempfile
@@ -350,7 +351,51 @@ def previa(filme,segundo=None):
         return buf.getvalue()
 
 
-def render(filme,progress,cancel,distribuir=False,reutilizar=True):
+def verificar_previa(filme,cancel=lambda:False):
+    """Inspect a draft on the real timeline. Optical changes are review cues, not verdicts."""
+    import pranchas
+    continuidade=pranchas.continuidade(filme)
+    avisos=[]
+    if continuidade['avisos']:
+        avisos.append('Confira trocas de aparência, escala ou cadência em continuidade.')
+    selo=hashlib.sha256(filme.model_dump_json().encode())
+    amostras=[]
+    with Pista(filme,True) as pista:
+        pista.cancel=cancel
+        for i,(inicio,n,tr) in enumerate(zip(pista.inicios,pista.n,pista.tr)):
+            if cancel():raise InterruptedError()
+            entrada=pista.tr[i-1] if i else 0
+            meio=inicio+(entrada+n-tr)//2
+            # Add two interior samples for each moving take, excluding overlaps.
+            indices={meio}
+            if filme.cenas[i].fonte.startswith('@') or i in pista.info:
+                indices.update(inicio+entrada+round((n-entrada-tr-1)*q) for q in (.2,.8))
+            anterior=None
+            for q in sorted(indices):
+                if cancel():raise InterruptedError()
+                pixels,_=pista.frame(q/pista.fps)
+                if pixels.shape!=(pista.h,pista.w,3) or pixels.dtype!=np.uint8:
+                    raise ValueError(f'Prévia inválida na cena {i+1}, quadro {q}.')
+                mini=cv.resize(pixels,(96,54),interpolation=cv.INTER_AREA)
+                selo.update(mini.tobytes())
+                y=cv.cvtColor(mini,cv.COLOR_RGB2GRAY)
+                luz=float(y.mean())
+                if luz<5 or luz>250:avisos.append(f'Cena {i+1} quase uniforme em preto ou branco.')
+                if anterior is not None and abs(luz-anterior)>85:
+                    avisos.append(f'Cena {i+1} com salto de luz perto de {q/pista.fps:.2f} s. Confira o efeito.')
+                anterior=luz
+                amostras.append(dict(cena=i+1,quadro=int(q),luma=round(luz,1)))
+        avisos.extend(sorted(pista.notes))
+    return dict(assinatura=selo.hexdigest(),amostras=amostras,avisos=list(dict.fromkeys(avisos)),
+                continuidade=continuidade['avisos'],atores=continuidade['atores'],
+                escopo='Amostras de rascunho e atributos declarados. Confira rostos e intenção dos cortes na prévia.')
+
+
+def render(filme,progress,cancel,distribuir=False,reutilizar=True,previa_aprovada=None):
+    progress(.002,'Verificando prévia e continuidade das cenas')
+    controle=verificar_previa(filme,cancel)
+    if previa_aprovada is not None and controle['assinatura']!=previa_aprovada:
+        raise ValueError('Prévia alterada. Confira a versão atual com revisar e previa antes de exportar.')
     with Pista(filme) as pista, tempfile.TemporaryDirectory(prefix='travessia-mix-') as tmp:
         progress(.005,'Preparando áudio e fontes')
         wav=audio(filme,Path(tmp),pista.info,cancel)
@@ -360,6 +405,8 @@ def render(filme,progress,cancel,distribuir=False,reutilizar=True):
             pista.partilha=equipe
             pista.cache=cache
             report=engine.render_timeline(pista,wav,arq,progress,cancel)
+        report['controle_visual']=controle
+        report['avisos']=list(dict.fromkeys(list(report.get('avisos',[]))+controle['avisos']))
         report['distribuicao']=equipe.relatorio
         report['cache']=cache.relatorio
         report.pop('interpolacao',None)

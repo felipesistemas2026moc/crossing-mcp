@@ -7,6 +7,7 @@ import sys
 import tempfile
 import time
 import difflib
+import falhas
 import re
 import unicodedata
 
@@ -36,7 +37,7 @@ def consultar(chave):
             recuperar(chave)
             doc=json.loads(arq.read_bytes())
         elif os.name=='posix' and not Path('/proc',str(doc.get('pid',-1))).exists():
-            doc.update(estado='erro',mensagem='Processo interrompido. O projeto está salvo.')
+            doc.update(estado='erro',falha=falhas.interrupcao(doc['tipo']),mensagem='Processo interrompido. O projeto está salvo.')
     return doc
 
 
@@ -262,7 +263,8 @@ def exportar(plano,opts,progress,cancel):
         try:
             result=montagem.render(plano,lambda p,s:progress(.01+.94*p,s),cancel,
                                    distribuir=opts.get('distribuir',False) and tentativa==0,
-                                   reutilizar=opts.get('reutilizar',True) and tentativa==0)
+                                   reutilizar=opts.get('reutilizar',True) and tentativa==0,
+                                   previa_aprovada=opts.get('previa_aprovada'))
         except TimeoutError:
             if tentativa or cancel():raise
             antes['avisos'].append('Tempo excedido na primeira tentativa. Exportação refeita no servidor.')
@@ -275,6 +277,13 @@ def exportar(plano,opts,progress,cancel):
             recurso(result['fonte'],VIDEOS).unlink()
         if tentativa:raise ValueError('Projeto '+projeto+' — '+' '.join(depois['erros']))
         antes['avisos'].append('A verificação pediu uma segunda exportação local. '+' '.join(depois['erros']))
+    eventos=[]
+    if tentativa:
+        eventos.append(dict(codigo='NOVA_TENTATIVA_LOCAL',etapa='render',motivo=antes['avisos'][-1]))
+    equipe=result.get('distribuicao',{})
+    if opts.get('distribuir') and (not equipe.get('remotos') or equipe.get('descartados')):
+        eventos.append(dict(codigo='RETOMADA_LOCAL',etapa='distribuicao',motivo=equipe.get('motivo','Sem quadros remotos.')))
+    result['eventos']=eventos
     result.update(projeto=projeto,controle=dict(antes=antes,depois=depois,tentativas=tentativa+1))
     result['avisos']=list(dict.fromkeys(list(result.get('avisos',[]))+antes['avisos']+depois['avisos']))
     return result
@@ -396,6 +405,7 @@ def recuperar(chave=None):
                 if stop.exists() or tentativas>=2 or doc['tipo'] in ('wan','preparar','consulta','guiado') or (doc['tipo']=='ideia' and (
                       opts.get('pesquisa') or opts.get('tecnica')=='neural' or str(opts.get('modelo')).startswith(('chat:','ollama:')))):
                     doc.update(estado='cancelada' if stop.exists() else 'erro',mensagem='Interrompida. Verifique o último projeto antes de solicitar novamente.')
+                    if doc['estado']=='erro':doc['falha']=falhas.interrupcao(doc['tipo'])
                     doc.pop('pid',None)
                     gravar(arq,doc)
                     pedido.unlink(missing_ok=True)
@@ -428,6 +438,7 @@ def _processar(chave,doc):
     arq=registro(chave,'tarefas')
     dados=arq.with_suffix('.pedido')
     stop=arq.with_suffix('.cancel')
+    inicio=time.monotonic()
     doc['pid']=os.getpid()
     gravar(arq,doc)
     ultimo=0.
@@ -442,15 +453,18 @@ def _processar(chave,doc):
         with (arq.parent/'motor.lock').open('a+b') as trava:
             reservar(trava,stop.exists)
             if stop.exists():raise InterruptedError()
-            doc.update(estado='executando',mensagem='Preparando o projeto')
+            doc.update(estado='executando',mensagem='Preparando o projeto',fila_s=round(time.monotonic()-inicio,3))
+            inicio=time.monotonic()
             gravar(arq,doc)
             resultado=executar(doc['tipo'],opts,progresso,stop.exists)
             doc.update(estado='concluida',progresso=1.,mensagem='Concluído',resultado=resultado)
     except InterruptedError:
         doc.update(estado='cancelada',mensagem='Cancelada')
     except Exception as e:
-        doc.update(estado='erro',mensagem=f'{type(e).__name__} — {str(e)[:650]}')
+        erro=falhas.classificar(e,doc['tipo'])
+        doc.update(estado='erro',falha=erro,mensagem=f"{type(e).__name__} — {erro.get('mensagem',str(e))[:650]}")
     finally:
+        doc['tempo_s']=round(time.monotonic()-inicio,3)
         doc.pop('pid',None)
         gravar(arq,doc)
         stop.unlink(missing_ok=True)

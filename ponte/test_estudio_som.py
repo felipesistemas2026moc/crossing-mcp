@@ -68,6 +68,16 @@ class EstudioSom(unittest.TestCase):
         for nome,hz,d in [('trilha',480,.25),('ar',600,.4),('efeito',800,.59),('voz',1240,.95)]:
             sinal(self.pasta/(nome+'.wav'),hz,d)
 
+    def test_lufs_repetivel(self):
+        params=dict(video=self.video,ambiente='midia/ar.wav',voz='midia/voz.wav',inicio_voz=.9,alvo_lufs=-18.)
+        a,b=[som.mixar(**params) for _ in range(2)]
+        self.assertTrue(a['ducking'])
+        self.assertEqual(a['sonoridade'],b['sonoridade'])
+        self.assertAlmostEqual(a['sonoridade']['depois']['lufs'],-18.,delta=.6)
+        self.assertLess(a['sonoridade']['depois']['pico_dbtp'],-1.)
+        self.assertEqual(video_bruto(self.arq),video_bruto(f.recurso(a['fonte'])))
+        with self.assertRaises(ValueError):som.mixar(self.video,voz='midia/voz.wav',alvo_lufs=-3.)
+
     def test_camadas_repeticao_e_voz(self):
         bytes_originais=self.arq.read_bytes()
         params=dict(video=self.video,trilha='midia/trilha.wav',ambiente='midia/ar.wav',

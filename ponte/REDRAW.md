@@ -50,6 +50,28 @@ Give the service account access to the socket through a private directory contro
 
 Crossing never launches SSH, edits service settings, or opens a public listener. Only forward to a machine authorized to process the imagery.
 
+### Inspect the rendering host
+
+In the worker's Python environment, call `wan.gpu()` for a memory snapshot or `redesenho.diagnostico()["gpu"]` for the same information alongside the model checks. Both use the existing operator-selected connection. With a tunnel, the snapshot describes the rendering host. No media or prompts are required.
+
+The worker reads [ComfyUI system statistics](https://github.com/Comfy-Org/ComfyUI/blob/master/server.py) and converts reported bytes to whole MiB. `dispositivos` lists accelerator types and memory separately. The top-level `vram_mib` and `livre_mib` values describe the primary device when it is an accelerator. Memory from multiple GPUs and PyTorch allocator counters is never added together. Treat shared-memory devices accordingly. Missing or inconsistent values remain null. `consultado=false` means the snapshot was unavailable. The check cannot predict peak usage, reserve memory or guarantee that a graph will fit. Missing statistics never prevent rendering.
+
+### Transfer boundaries
+
+Each redraw attempt uses randomly named temporary input slots. The worker waits for one frame to finish before reusing those slots. Each submission carries a fresh UUID. Crossing checks the returned job history against the submitted identifier or the echoed graph and reference names on older ComfyUI versions. An inconsistent job, wrong output node, unexpected filename, extra image or invalid PNG stops the attempt. A reverse proxy must preserve the relevant history fields and honor identity encoding.
+
+| Redraw transfer | Maximum received | Transfer budget |
+| --- | --- | --- |
+| Device statistics | 256 KiB | 4 s |
+| Node inventory | 48 MiB | 20 s |
+| Upload acknowledgement | 64 KiB | 90 s |
+| Prompt acknowledgement | 256 KiB | 60 s |
+| Individual history poll | 8 MiB | 25 s |
+| Preview PNG | 40 MiB | 90 s |
+| Queue removal | 64 KiB | 5 s |
+
+An input PNG is limited to 40 MiB and its multipart envelope to 41 MiB. Other request bodies are limited to 1 MiB. The client checks declared lengths and counts transferred bytes, including streamed responses. It rejects redirects and encoded response bodies. Connect and connection-pool waits are capped at five seconds. A single read or write can wait up to fifteen seconds, subject to the smaller request budget. Elapsed time is checked between blocks. An in-progress I/O call may outlast a deadline.
+
 ## Run a prompt-guided shot
 
 Use the library identifier returned by the original render. A four-second shot with a cut at two seconds could use these arguments.
@@ -89,6 +111,8 @@ ComfyUI encodes each reference through the VAE. The original frame supplies the 
 
 ## Motion and output
 
+Before starting either engine, Crossing samples the source locally with `controle_visual.video` using the requested cut times. The result includes `controle_visual.erros`, `controle_visual.alertas` and `controle_visual.metricas`. Objective validation failures stop the job before any image upload. Warnings remain visible in `avisos` and allow rendering to proceed. Sampling cannot certify every frame or the artistic quality of the source.
+
 Both engines use bidirectional optical flow and local color agreement to align the previous drawing to the current frame and blend it into the reference and the decoded result. Cuts reset temporal feedback. Occlusion and stillness bypass propagation. Automatic detection can miss edits or react to flashes. Expect some flicker and possible changes in fine details or identity. A seed cannot guarantee identical output across systems.
 
 Crossing verifies the frame count, timing, dimensions and audio presence before publishing an H.264 MP4 under `exportados/`. The first audio stream is copied up to the video duration. Extra tracks, chapters, subtitles and source metadata are omitted. The task result includes `fonte`, `motor`, `quadros`, `retomados`, `redesenhados`, `metodos` and `tempo_segundos`.
@@ -99,6 +123,15 @@ Each completed frame is saved atomically as a lossless checkpoint under `redesen
 
 After cancellation, a deadline, a crash or a failed frame, repeat the request with the same source bytes, model filenames and visual parameters. You can increase `horas`. Crossing checks the chained frame digests and regenerates everything from the first missing or corrupt frame. If weights were replaced under the same name, set `retomar` to false to avoid mixing results. Successful publication removes the completed local frame records. An interrupted run keeps its records for a retry.
 
+Each frame commits before its atomic `estado` marker. The marker records a job fingerprint, total, confirmed count, chain digest and checksum. It contains no raw prompt, filenames or images. A retry reads only the committed prefix, even after an interrupted fresh start. Old checkpoints without a marker and damaged markers trigger a scan of the chain. Checksums detect accidental corruption. Keep the library writable only by trusted accounts.
+
+Call `redesenho.verificar_checkpoint(op)` with the original argument dictionary for a read-only inspection. This hashes the local source and checks the saved frames without contacting ComfyUI. It returns `total`, `verificados`, one-based `proximo`, `sequencia_sha256`, `estado` and `estavel`. Inspect while the writer is idle. If the marker changes during inspection, repeat the check. The final task result includes the verified chain digest under `checkpoint` even after the frame files have been removed. A completely cached run can finish assembly without opening a ComfyUI connection.
+
+Python consumers can read `exc.falha` on `wan.FalhaComfy` and `redesenho.FalhaVisual`. Fields include `codigo`, `etapa`, `mensagem`, `recuperavel`, `acao`, `status_http` and one-based `quadro` when applicable. Frame failures also report the verified checkpoint prefix. Codes include `HTTP_COMFY`, `TEMPO_COMFY`, `VRAM_INSUFICIENTE`, `TAREFA_DIVERGENTE` and `CONTROLE_VISUAL`. Response bodies, remote tracebacks and submitted text are excluded from these diagnostics. A retryable error still needs a new request.
+
 Cancellation and deadlines are cooperative. An active I/O operation can take time to return. Crossing requests removal of its own queued prompt only. A frame already running on ComfyUI may finish there. No global interrupt is sent. Missing nodes, weights, invalid responses or exhausted memory stop rendering without switching engines or reducing resolution.
 
 The offline tests in `test_redesenho.py` exercise real MP4 decoding, optical flow, edge extraction, weighted tile assembly, recovery and remuxing with a simulated ComfyUI transport and ONNX session. They do not measure neural quality, throughput or VRAM.
+
+
+To inspect from MCP, repeat the same arguments to `redesenhar_video` with `somente_verificar=true`. This reads the matching checkpoint without starting a task or contacting the backend.
