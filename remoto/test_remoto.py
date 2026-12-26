@@ -111,7 +111,8 @@ async def verificar(s,cliente,aprovar,revogar,local=True,estender=None):
         seq=await ferramenta('coreografar_3d',fps=24)
         check=await ferramenta('avaliar_atores_3d',poses=seq['fonte'])
         assert len(check['atores'])==2 and check['quadros']==144
-        assert {'validar_elenco','sonorizar_duelo','estudar_movimento','consultar_movimentos','transferir_estudo','catalogo_cenas','criar_sequencia'}<=lista
+        assert {'validar_elenco','sonorizar_duelo','estudar_movimento','consultar_movimentos','transferir_estudo','catalogo_cenas','criar_sequencia','treinar_entremeios','consultar_entremeios','interpolar_desenhos'}<=lista
+        assert (await ferramenta('consultar_entremeios'))['modelos']==[]
         a=await ferramenta('catalogo_cenas')
         assert 'supernova' in a['planos']
         valid=await ferramenta('criar_sequencia',planos=[dict(tipo='supernova',duracao=7)],validar_apenas=True)

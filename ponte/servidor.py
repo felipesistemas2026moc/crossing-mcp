@@ -46,7 +46,8 @@ mcp=FastMCP('Crossing',log_level='ERROR',instructions=(
     'Use revisar_continuidade e montar_dialogo para múltiplos atores. Para vídeo neural use recomendar_fluxo. '
     'Para animação e captura comece com recursos_acao. Para vídeo guia use capturar_movimento ou importar_poses, '
     'montar_poses e animar_poses. Use planejar_3d para passes e Blender, estilizar_video apenas com o fluxo disponível. '
-    'Para anime dirigido com cenário específico, mudança de poses ou poderes, ou para supernova, estrela, buraco negro, órbita e voo de luz, use catalogo_cenas e criar_sequencia. Declare exigencias e valide antes. O modelo de duelo tem cinco contatos fixos e arena de eclipse. Não o use como substituto. Não prometa realismo físico nem crie slides quando faltar um efeito. '
+    'Consulte consultar_entremeios para verificar redes privadas e recomendar_fluxo para ToonCrafter. Treine apenas com autorização e clipes da conexão em treinar_entremeios. Para desenhos consecutivos use interpolar_desenhos com validar_apenas=true antes de gerar. Para vídeo use finalizar_movimento com motor treinado e modelo explícito. Não confunda interpolação com criar ações ou reconstruir partes ocultas. '
+        'Para anime dirigido com cenário específico, mudança de poses ou poderes, ou para supernova, estrela, buraco negro, órbita e voo de luz, use catalogo_cenas e criar_sequencia. Declare exigencias e valide antes. O modelo de duelo tem cinco contatos fixos e arena de eclipse. Não o use como substituto. Não prometa realismo físico nem crie slides quando faltar um efeito. '
         'Para anime ou traço desenhado use 2D por padrão. Use animar_tracos com contornos e sombras por pose ou animar_imagem com desenhos sequenciais. Preserve a identidade e confira apoio dos pés. Só escolha 3D em anime se solicitado. Para combate 3D prefira coreografar_3d ou capturar_3d, avaliar_atores_3d, filmar_3d em câmera fixa, depois use planejar_camera_3d ou direcao cinema. Para floresta viva use ambiente floresta, som_ambiente=true, vento e impacto. Varie x, z, rumo, altura ou use combinar_movimentos_3d. Grave elenco original em salvar_elenco_3d e ative técnicas por ator. '
     'Use exportar_rig_3d para edição no Blender e redesenhar_video para acabamento neural disponível. Para espadas use preparar_duelo. '
     'Use os geradores do cliente para arte e áudio, importar_midia por arquivo, '
@@ -200,9 +201,10 @@ def mixar_som(video:str,trilha:f.Arquivo|None=None,ambiente:f.Arquivo|None=None,
 
 @mcp.tool()
 def avaliar_trabalho(pedido:str='',tipo:capacidade.Tipo='automatico',duracao:float=10,
-                     resolucao:f.Resolucao='fullhd',fps:Literal[24,25,30,50,60]=24,
+                     resolucao:f.Resolucao='fullhd',fps:Literal[24,25,30,48,50,60]=24,
                      arquivos:list[str]|None=None,projeto:f.Id|None=None,tarefa_piloto:f.Id|None=None) -> dict:
     """Primeiro passo. Avalia o pedido e os recursos atuais, lista impedimentos, ferramentas e alternativas. Passe os valores reais da entrega. Um projeto substitui duração, resolução e fps. Leia execucao e etapas. Para anime e luta desenhada use anime, para luta tridimensional use atuacao_3d, para exportação Blender rig_3d, para Mosaic estilo_onnx e para redesenho ComfyUI redesenho. Para projetar tempo use tarefa_piloto de filmar_3d ou redesenhar_video na mesma resolução."""
+    if fps==48 and tipo!="fluidez" and not projeto:raise ValueError("48 fps se aplica ao acabamento. Use tipo fluidez.")
     return capacidade.avaliar(pedido,tipo,duracao,resolucao,fps,arquivos,projeto,tarefa_piloto=tarefa_piloto)
 
 
@@ -589,7 +591,10 @@ def exportar_serie(serie:f.Id) -> dict:
     capitulos.consultar(serie)
     return tarefas.iniciar('serie',dict(serie=serie))
 
-import planos2d,oficina
+import planos2d,oficina,entremeios
+mcp.tool()(entremeios.treinar_entremeios)
+mcp.tool()(entremeios.consultar_entremeios)
+mcp.tool()(entremeios.interpolar_desenhos)
 mcp.tool()(oficina.estudar_movimento)
 mcp.tool()(oficina.consultar_movimentos)
 mcp.tool()(oficina.transferir_estudo)

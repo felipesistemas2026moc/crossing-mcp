@@ -1,7 +1,8 @@
-# Crossing MCP 0.2.0-beta.1
+# Crossing MCP 0.2.0-beta.2
 
 [Install on Windows or Linux](https://github.com/felipesistemas2026moc/crossing-mcp#install) · [Português](https://github.com/felipesistemas2026moc/crossing-mcp/blob/main/README.pt-BR.md)
 
+- [Train a private inbetween model](GUIDE.en.md#train-and-use-a-private-inbetween-model) on authorized clips. Interpolate video or adjacent drawings, protect cuts and inspect errors on held-out frames. ToonCrafter requires a separate configured node.
 - Study movement in an authorized clip, inspect tracked body, face and hand landmarks and reuse a qualified body performance with a different cast. Each connection has a private library.
 - Direct [layered shots and space effects](GUIDE.en.md#directed-animation-and-motion-studies) with a capability check, geometric inbetweens, timed effects and explicit camera paths. Try the seven-second supernova with a fixed camera.
 - Import transparent PNG fighters or 3×3 action sheets and check each actor with [the cast workflow](GUIDE.en.md#eclipse). A missing cast stops new duels. Clients requesting the built-in demonstration must pass `usar_padrao=true`.

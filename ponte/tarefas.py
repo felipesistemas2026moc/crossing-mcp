@@ -302,6 +302,10 @@ def executar(tipo,opts,progress,cancel):
     if tipo=='redesenho':
         import redesenho
         return redesenho.executar(opts,progress,cancel)
+    if tipo in ('treino2d','desenhos2d'):
+        import entremeios
+        fn=entremeios.executar if tipo=='treino2d' else entremeios.desenhos
+        return fn(opts,progress,cancel)
     if tipo=='estudo':
         import oficina
         return oficina.executar(opts,progress,cancel)

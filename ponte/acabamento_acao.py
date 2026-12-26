@@ -17,9 +17,15 @@ def conferir(op):
     if path.stat().st_size>1024**3:raise ValueError('Limite de 1 GiB por tomada.')
     with path.open('rb') as arquivo:
         if arquivo.read(12)[4:8]!=b'ftyp':raise ValueError('Use um contêiner MP4.')
-    if op['fps'] not in (24,25,30,50,60) or not 0<=op['desfoque']<=1:raise ValueError('Configuração de fluidez inválida.')
-    if op.get('motor','fluxo') not in ('fluxo','rife'):raise ValueError('Motor de interpolação desconhecido.')
+    if op['fps'] not in (24,25,30,48,50,60) or not 0<=op['desfoque']<=1:raise ValueError('Configuração de fluidez inválida.')
+    if op.get('motor','fluxo') not in ('fluxo','rife','treinado'):raise ValueError('Motor de interpolação desconhecido.')
     if len(op['preservar'])>960 or not all(0<=s<=120 for s in op['preservar']):raise ValueError('Indique até 960 instantes de proteção entre 0 e 120 s.')
+    if op.get('motor')=='treinado':
+        import entremeios
+        if not op.get('modelo'):raise ValueError('ENTREMEIO_MODELO: indique a rede desta conexão.')
+        entremeios._read(op['modelo'])
+        if op['desfoque']:raise ValueError('ENTREMEIO_CONFIG: use desfoque=0 para preservar os traços.')
+    elif op.get('modelo') is not None:raise ValueError('ENTREMEIO_MOTOR: modelo exige motor treinado.')
     info=midia.sondar(path)
     if (not 0<info['duracao']<=120.04 or info['largura']*info['altura']>3840*2160 or
             max(info['largura'],info['altura'])>4096 or (info['largura']|info['altura'])%2):
@@ -91,6 +97,12 @@ def executar(op,progress,cancel):
         if h*w!=info['largura']*info['altura']:raise ValueError('Dimensões divergentes.')
         alvo=round(n*destino/fps)
         rede=None
+        treinado=op.get('motor')=='treinado'
+        if treinado:
+            import entremeios
+            cv.setNumThreads(2)
+            if destino<=fps+.01:raise ValueError('ENTREMEIO_FPS: a saída deve superar a taxa original.')
+            rede=entremeios.Rede(op['modelo'])
         if op.get('motor')=='rife':
             import rife3d
             rede=rife3d.carregar()
@@ -124,7 +136,7 @@ def executar(op,progress,cancel):
                         ms=gravacao.get(cv.CAP_PROP_POS_MSEC)
                         if ms>0 and abs((ms-t0)*fps/1000-i-1)>.24:
                             raise ValueError('Cadência variável detectada. Converta o clipe para taxa constante antes de interpolar.')
-                        dados,motivo=(None,'protegido') if i in protecao else campos(a,b)
+                        dados,motivo=(None,'protegido') if i in protecao else (entremeios.motion(a,b) if treinado else campos(a,b))
                         counts[motivo]+=1
                     else:b,dados=a,None
                     while k<alvo and k*fps/destino<i+1-1e-7:
@@ -133,7 +145,7 @@ def executar(op,progress,cancel):
                         if rede is not None:
                             frame=a
                             if dados is not None and u>1e-6:
-                                frame=rede.quadro(a,b,u)
+                                frame=rede.quadro(a,b,dados,u) if treinado else rede.quadro(a,b,u)
                                 inferencias+=1
                         else:
                             frame=sintetizar(a,b,dados,u,op['desfoque'],grade)
@@ -147,12 +159,14 @@ def executar(op,progress,cancel):
                 if proc.poll() is None:proc.kill()
                 proc.wait()
                 if not proc.stdin.closed:proc.stdin.close()
+            if treinado and not inferencias:
+                raise ValueError('ENTREMEIO_SEM_PARES: só há pausas, cortes ou oclusões. Nenhuma saída publicada.')
             checar=midia.sondar(arq)
             if abs(checar['duracao']-alvo/destino)>.055 or checar['audio']!=info['audio']:
                 raise ValueError('Verifique o tempo da imagem e do áudio no clipe.')
             if cancel():raise InterruptedError()
             fonte=midia.publicar(arq,f.pasta('gerados')/('fluido-'+f.uid()+'.mp4'))
-            return dict(fonte=fonte,quadros=alvo,fps=destino,fps_origem=fps,pares=counts,motor=op.get('motor','fluxo'),inferencias=inferencias,
+            return dict(fonte=fonte,quadros=alvo,fps=destino,fps_origem=fps,pares=counts,motor=op.get('motor','fluxo'),modelo=op.get('modelo'),inferencias=inferencias,
                         duracao=alvo/destino,com_audio=checar['audio'],
                         aviso='Nos cortes, pausas, oclusões extensas e trechos protegidos, mantém o quadro de origem.')
     finally:gravacao.release()

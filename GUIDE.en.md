@@ -2,7 +2,32 @@
 
 [Direct a 3D performance](ponte/PERFORMANCE.md) · [Edit in Blender](ponte/RIG.md) · [Neural redraw](ponte/REDRAW.md)
 
-**0.2.0-beta.1** · [Get started](README.en.md) · [Example projects](exemplos/planos.json) · [Release](https://github.com/felipesistemas2026moc/crossing-mcp/releases/tag/v0.2.0-beta.1)
+**0.2.0-beta.2** · [Get started](README.en.md) · [Example projects](exemplos/planos.json) · [Release](https://github.com/felipesistemas2026moc/crossing-mcp/releases/tag/v0.2.0-beta.2)
+
+## Train and use a private inbetween model
+
+The local CPU option learns how to combine two motion-compensated drawings. It uses DIS optical flow and a 2,224-parameter pixel network with two hidden layers. Its outputs control visibility, edge detail and corrections from pixels in the original frames. Use nearby poses with consistent anatomy and a single camera angle. Draw additional poses for turns, crossings and changes of silhouette. It cannot invent a new fight, identify the cast or synthesize hidden anatomy reliably.
+
+1. Import authorized MP4 or MOV clips into this connection. Select the correct sampling rate and include movement near the end. Use 1–8 clips per run, each between 1 and 60 seconds, up to 120 seconds total. The upload limit still applies. Call `treinar_entremeios` only with permission. Training starts from scratch and produces a new ID. It never overwrites an earlier run.
+2. Poll `tarefa` until completion. Call `consultar_entremeios` to find the model. The last fifth of each clip is excluded from optimization. The model learns from real withheld frames between neighbouring drawings in the first four fifths. The validation report compares mean absolute error in RGB levels on sampled pixels of the reserved tail, before final edge protection. Compare both baselines. Test additional footage and inspect contours at full size, especially around occlusion. No improvement is guaranteed.
+3. For a video, choose `finalizar_movimento` with `motor="treinado"`, the private `modelo`, and a higher output rate. For example use 48 fps for 24 fps material. The `preservar` list protects impacts and cuts in seconds. This mode has no added motion blur. Check `inferencias` and `pares`. An entirely skipped clip is rejected.
+4. For a new shot use `interpolar_desenhos`. Pass 2–64 opaque RGB drawings of the same even size in sequence. Composite transparency over the intended background beforehand. Each interval is the distance between keyframes in frames. Use 1 for a cut. Preflight defaults to true. Set it to false to submit the job. The output length is one plus the sum of the intervals. Confirm the preview before publication.
+
+Example arguments in order, using IDs and paths from your own connection
+
+```json
+{"videos":["midia/movement.mp4"],"autorizado":true,"fps":24,"epocas":18}
+```
+```json
+{"video":"midia/action.mp4","fps":48,"preservar":[1.6],"motor":"treinado","modelo":"0123456789abcdef"}
+```
+```json
+{"imagens":["midia/first.png","midia/strike.png","midia/land.png"],"motor":"treinado","modelo":"0123456789abcdef","intervalos":[4,6],"fps":24,"validar_apenas":true}
+```
+
+For the external [ToonCrafter workflow](ponte/NEURAL.md), check `recomendar_fluxo` first. Call `interpolar_desenhos` with `motor="tooncrafter"`, two 512×320 images and optional `texto`. Omit the private model and intervals. This uses a configured ComfyUI node with its own checkpoint at 8 fps for 16 frames. If unavailable, the tool refuses the request without switching engines.
+
+An OAuth connection grants access to its own library and tasks. It grants no repository or server administration privileges. The model registry stores numeric JSON weights and aggregate metrics. Media and weights stay in the selected workspace. There is no public training corpus or implicit ingestion.
 
 ## Directed animation and motion studies
 

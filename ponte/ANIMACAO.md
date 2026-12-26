@@ -1,5 +1,11 @@
 # Direção de anime e desenho em camadas
 
+## Rede privada para quadros intermediários
+
+Use `treinar_entremeios` com vídeos autorizados na cadência original. Acompanhe `tarefa` e confira em `consultar_entremeios` o erro nos 20% finais reservados de cada clipe. O ajuste é novo para cada treino. Não há aprendizado automático com outras conexões. Use `finalizar_movimento` com motor `treinado`, ID de `modelo` e 48 fps para um vídeo de 24 fps. Proteja cortes e impactos em `preservar`.
+
+Para uma tomada nova, use `interpolar_desenhos` com desenhos opacos já compostos, `intervalos` em quadros e `validar_apenas=true`. Depois da validação mude para false. Para o fluxo externo selecione `tooncrafter` com duas imagens de 512×320. O nó ComfyUI e os pesos precisam estar configurados. Nunca há troca automática de motor. Revise mãos, contornos e oclusões no tamanho final. Veja os [exemplos e limites](../GUIDE.en.md#train-and-use-a-private-inbetween-model).
+
 ## Direção por planos e biblioteca privada
 
 Consulte `catalogo_cenas` e `avaliar_trabalho`. Para um cenário específico e ações livres, use `criar_sequencia` com `validar_apenas=true` e `exigencias` por plano. Se algo faltar, informe a limitação e pare. Repita com `validar_apenas=false` para salvar. Confira a prévia, revise e exporte. Veja [exemplos em JSON](../GUIDE.en.md#directed-animation-and-motion-studies).
