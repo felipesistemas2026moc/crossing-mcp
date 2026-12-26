@@ -14,7 +14,7 @@ Ponto=tuple[Coord,Coord]
 UV=tuple[U,U]
 Par=Annotated[int,Field(ge=1,le=16)]
 Tipo=Literal['anime','supernova','buraco_negro','estrela','orbita','voo_luz']
-Tecnica=Literal['particulas','choque','deslocamento','raio','fogo','agua','ilusao','corvos','rastro','poeira','olho','sinal']
+Tecnica=Literal['particulas','choque','deslocamento','raio','fogo','agua','ilusao','corvos','rastro','poeira','olho','sinal','penas','folhas','riscos','arco_eletrico','brilho','fagulhas']
 
 class Pose(Base):
     segundo:Tempo
@@ -26,6 +26,8 @@ class Pose(Base):
     arco:Ponto=Field(default=(0,0),description='Desvio no meio do trajeto até a próxima pose, em frações de tela.')
     curva:Literal['linear','suave','antecipar','frear','segurar']='suave'
     opacidade:U=1
+    sombra:U=Field(default=0,description='Densidade da sombra de contato sob o centro da pose.')
+    chao:Coord=Field(default=.94,description='Linha do piso em fração da altura da tela, antes da câmera.')
     acao:str=Field(default='',max_length=60)
 
 class Camada(Base):
@@ -34,7 +36,7 @@ class Camada(Base):
     grade:tuple[Par,Par]=(1,1)
     poses:list[Pose]=Field(min_length=1,max_length=600)
     fim:Tempo|None=None
-    papel:Literal['ator','roupa','cabelo','objeto','ambiente','efeito']='ator'
+    papel:Literal['ator','roupa','cabelo','objeto','ambiente','efeito','plano']='ator'
     espelhar:bool=False
     vento:U=0
     atraso:float=Field(default=0,ge=0,le=.5)
@@ -42,6 +44,9 @@ class Camada(Base):
 
     @model_validator(mode='after')
     def ordem(self):
+        if self.papel=='plano' and (self.fim or self.atraso or self.vento or self.poses[0].segundo!=0 or
+                any(p.giro or p.sombra or p.pontos or p.opacidade!=1 or p.altura!=1 or p.centro!=(.5,.5) or p.arco!=(0,0) for p in self.poses)):
+            raise ValueError('PLANO_INTEGRAL: altura=1, centro fixo, opaco desde zero. Use camera para reenquadrar.')
         cols,rows=self.grade
         if any(p.celula>cols*rows for p in self.poses):raise ValueError('PLANO_GRADE: célula ausente.')
         if any(a.segundo>=b.segundo for a,b in zip(self.poses,self.poses[1:])):
@@ -77,11 +82,12 @@ class Nave(Base):
 class Plano(Base):
     tipo:Tipo
     duracao:float=Field(gt=.09,le=180)
-    fundo:Imagem|None=Field(default=None,description='Cenário completo obrigatório em anime. Sem arena sobreposta.')
+    fundo:Imagem|None=Field(default=None,description='Obrigatório em anime sem camada de plano completo.')
     textura:Imagem|None=Field(default=None,description='Mapa de superfície equiretangular para orbita ou estrela.')
     camadas:list[Camada]=Field(default_factory=list,max_length=32)
     efeitos:list[Efeito]=Field(default_factory=list,max_length=80)
     camera:list[Nave]=Field(default_factory=list,max_length=100,description='Vazia deixa o enquadramento fixo.')
+    tela_dividida:bool=False
     manter_camera:bool=Field(default=False,description='Continua a última chave do plano anterior, sem salto.')
     exigencias:list[Nome]=Field(default_factory=list,max_length=60,description='Recursos obrigatórios. Consulte catalogo_cenas. Erro se um recurso faltar.')
     repetir_acao:bool=False
@@ -92,7 +98,11 @@ class Plano(Base):
 
     @model_validator(mode='after')
     def validar(self):
-        if self.tipo=='anime' and (not self.fundo or not self.camadas):
+        base=[i for i,c in enumerate(self.camadas) if c.papel=='plano']
+        if base or self.tela_dividida:
+            if self.tipo!='anime' or self.fundo or base!=([0,1] if self.tela_dividida else [0]):
+                raise ValueError('PLANO_INTEGRAL: use uma primeira camada opaca, duas para tela dividida, sem fundo.')
+        elif self.tipo=='anime' and (not self.fundo or not self.camadas):
             raise ValueError('PLANO_ARTE: envie cenário e camadas transparentes. Sem cenário genérico.')
         if self.tipo not in ('orbita','estrela') and self.textura:
             raise ValueError('PLANO_MAPA: textura exige orbita ou estrela.')

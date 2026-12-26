@@ -306,6 +306,9 @@ def executar(tipo,opts,progress,cancel):
         import entremeios
         fn=entremeios.executar if tipo=='treino2d' else entremeios.desenhos
         return fn(opts,progress,cancel)
+    if tipo=='atlas':
+        import atlas
+        return atlas.executar(opts,progress,cancel)
     if tipo=='estudo':
         import oficina
         return oficina.executar(opts,progress,cancel)

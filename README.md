@@ -1,7 +1,9 @@
 <p align="center"><img src="desktop/web/brand.svg" width="68" alt=""></p>
 <h1 align="center">Crossing MCP</h1>
 <p align="center"><b>From script to video with the AI of your choice.</b><br>
-0.2.0-beta.2 · Windows and Linux · Self-hosted · <a href="README.pt-BR.md">Português do Brasil</a></p>
+0.2.0-beta.3 · Windows and Linux · Self-hosted · <a href="README.pt-BR.md">Português do Brasil</a></p>
+
+[Animate a sheet of cels](GUIDE.en.md#animate-a-sheet-of-cels) with private libraries, split screens, timed effects and optional neural enlargement.
 
 [Train a private inbetween model](GUIDE.en.md#train-and-use-a-private-inbetween-model) · [Direct layered shots, reuse movement and render space scenes](GUIDE.en.md#directed-animation-and-motion-studies)
 
@@ -40,7 +42,7 @@ Start on your own Windows or Linux computer. The installer sets up a local Pytho
 
 ## Install
 
-Use 64-bit Python 3.12 with venv and pip. [Download the release source code](https://github.com/felipesistemas2026moc/crossing-mcp/archive/refs/tags/v0.2.0-beta.2.zip), extract it to a writable folder and open a terminal there. The basic profile runs the 3D example without downloading model weights.
+Use 64-bit Python 3.12 with venv and pip. [Download the release source code](https://github.com/felipesistemas2026moc/crossing-mcp/archive/refs/tags/v0.2.0-beta.3.zip), extract it to a writable folder and open a terminal there. The basic profile runs the 3D example without downloading model weights.
 
 **Windows · PowerShell**
 

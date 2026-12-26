@@ -1,4 +1,6 @@
-# Guia de produção · Crossing MCP 0.2.0-beta.2
+# Guia de produção · Crossing MCP 0.2.0-beta.3
+
+[Anime mosaicos, poses e efeitos](ANIMACAO.md) com biblioteca privada, tela dividida e ampliação neural opcional.
 
 [Direção de movimento em 3D](PERFORMANCE.md#português) · [Blender](RIG.md) · [Redesenho neural](REDRAW.md)
 

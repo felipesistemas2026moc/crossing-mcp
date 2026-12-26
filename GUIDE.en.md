@@ -2,7 +2,7 @@
 
 [Direct a 3D performance](ponte/PERFORMANCE.md) · [Edit in Blender](ponte/RIG.md) · [Neural redraw](ponte/REDRAW.md)
 
-**0.2.0-beta.2** · [Get started](README.en.md) · [Example projects](exemplos/planos.json) · [Release](https://github.com/felipesistemas2026moc/crossing-mcp/releases/tag/v0.2.0-beta.2)
+**0.2.0-beta.3** · [Get started](README.en.md) · [Example projects](exemplos/planos.json) · [Release](https://github.com/felipesistemas2026moc/crossing-mcp/releases/tag/v0.2.0-beta.3)
 
 ## Train and use a private inbetween model
 
@@ -257,3 +257,36 @@ Use `avaliar_trabalho` with `tipo="anime"` for a drawn fight. Call `animar_traco
 Draw back to front. Start each path at a normalized `[x,y]`, with the origin at the top left. Add a straight segment with another point or a cubic curve with `[control1x,control1y,control2x,control2y,x,y]`. A fill closes the path. The stroke width scales from a 720 px short side. Use `"tinta":null` for a flat shadow. Each layer appears at its first pose and disappears at its optional `fim` in seconds.
 
 Use matching segments for smooth or linear motion (`suave` or `linear`). Set `ate_proxima` to `segurar` on the previous drawing to replace it on a cut, change the silhouette or hold a contact. Stagger hair and cloth behind the body. Check foot placement relative to the ground, hips and face proportions in motion. Review the art yourself. The renderer follows supplied paths and timing. It does not infer anatomy or extract new angles from a collage. Keep each shot under 24,000 control points and each saved project within 1 MiB. Export shots separately for longer edits.
+
+## Animate a sheet of cels
+
+1. Import an authorized PNG, WebP or JPEG with `importar_midia`. Call `registrar_atlas` with `imagem`, `nome`, `grade=[columns, rows]`, `origem`, `licenca` and optional `etiquetas`. The default is a dry run. Set `margem` in pixels on each side of each cell. Check the dimensions, then repeat with `validar_apenas=false` and poll the task.
+2. Use `fundo=alfa` for transparent art, `claro` for a light neutral sheet, `preto` for light effects on black, or `inteiro` and `categoria=plano` for fully painted shots. Inspect pale hair, dark outlines, dust and gaps between limbs. Prefer the original alpha when available. Each connection has a separate library. Look up the task result in `consultar_atlas` by tag or verify a saved ID with `atlas`.
+3. Pass the returned `fonte` as the layer's `imagem` and keep its `grade`. Index starts at 1, left to right. For example, replace the path below with a 2 × 1 painted sheet. The second pose begins at frame 12 at 24 fps. Shot times are local.
+
+```json
+{
+  "fps": 24,
+  "validar_apenas": true,
+  "planos": [{
+    "tipo": "anime", "duracao": 1,
+    "camadas": [{
+      "nome": "counter", "papel": "plano",
+      "imagem": "gerados/atlas-0123456789abcdef.png", "grade": [2,1],
+      "poses": [
+        {"segundo": 0, "altura": 1, "celula": 1},
+        {"segundo": 0.5, "altura": 1, "celula": 2}
+      ]
+    }],
+    "efeitos": [{"tipo":"fagulhas","inicio":0.5,"fim":0.8,"origem":[0.56,0.4]}]
+  }]
+}
+```
+
+4. For continuous action, add anticipation and recovery drawings. Hold a contact for a few frames. Use `tela_dividida=true` for two leading opaque layers with independent timing. They fill each panel by cropping, so leave headroom. For a transparent actor over a separate `fundo`, use pose fields `sombra` (density) and `chao` (vertical position). Time feathers, leaves, speed lines, electric arcs, glows and sparks with `penas`, `folhas`, `riscos`, `arco_eletrico`, `brilho` and `fagulhas`. Use `audio` and `volume_audio` on `criar_sequencia` for one continuous mix across cuts. Check the preview before export.
+
+### Optional neural enlargement
+
+The operator can convert the [official AnimeVideo-v3 weights](https://github.com/xinntao/Real-ESRGAN/releases/tag/v0.2.5.0) offline. In an isolated conversion environment with PyTorch and ONNX (tested with 2.7 and 1.18), run `python -I instalacao/animevideo.py realesr-animevideov3.pth MODELS`. Use an empty directory. Place the resulting ONNX and SHA-256 files in the operator's `TRAVESSIA_MODELS` directory outside the media root, readable by the worker. Install ONNX Runtime in the worker environment. Check `consultar_atlas`, then select `escala=2`, `3` or `4` in `registrar_atlas`. The model processes RGB per cell, with an 18-pixel overlap. Alpha is resized separately. Enlargement cannot create new poses. A missing or changed model stops the request. Scale 1 preserves native resolution.
+
+Use `recomendar_fluxo` to check configured ComfyUI workflows. [Wan push-in](https://huggingface.co/lovis93/Motion-Lora-Camera-Push-In-Wan-14B-720p-I2V) targets Wan 2.1 I2V 14B 720p and [Jib Up](https://huggingface.co/Lightricks/LTX-2-19b-LoRA-Camera-Control-Jib-Up) targets LTX-2 19B. Validate the base and nodes before considering another checkpoint. External video models, LoRAs, sound generators and third-party sprite packs require separate setup and license review. Crossing does not fetch them from a client request.

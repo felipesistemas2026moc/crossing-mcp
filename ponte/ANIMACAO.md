@@ -1,5 +1,11 @@
 # Direção de anime e desenho em camadas
 
+## Mosaicos, poses e efeitos
+
+Importe uma prancha autorizada e valide com `registrar_atlas`. Use `grade=[colunas, linhas]`, margem interna em pixels e `fundo` igual a `alfa` para PNG, `claro` para papel neutro, `preto` para luz em fundo escuro ou `inteiro` com `categoria=plano` para cenas completas. Registre origem e licença. Para processar, repita com `validar_apenas=false` e acompanhe a tarefa. A ampliação neural opcional usa AnimeVideo-v3 instalado pelo operador. Confira contornos e partes claras após o recorte.
+
+Em `consultar_atlas`, busque por etiqueta ou informe o ID para verificar a integridade. Use `fonte` como imagem da camada em `criar_sequencia`, conserve a grade e numere as células a partir de 1. Planos completos usam `papel=plano` e `altura=1`, sem fundo adicional. A tela dividida usa dois planos completos no início das camadas. Em poses de atores recortados, regule `sombra` e a altura do `chao`. Alinhe o contato ao som com `audio` contínuo na sequência. Confira [o exemplo e a instalação](../GUIDE.en.md#animate-a-sheet-of-cels).
+
 ## Rede privada para quadros intermediários
 
 Use `treinar_entremeios` com vídeos autorizados na cadência original. Acompanhe `tarefa` e confira em `consultar_entremeios` o erro nos 20% finais reservados de cada clipe. O ajuste é novo para cada treino. Não há aprendizado automático com outras conexões. Use `finalizar_movimento` com motor `treinado`, ID de `modelo` e 48 fps para um vídeo de 24 fps. Proteja cortes e impactos em `preservar`.

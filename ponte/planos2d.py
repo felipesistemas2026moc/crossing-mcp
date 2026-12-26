@@ -22,7 +22,16 @@ def catalogo_cenas()->dict:
     """Recursos e requisitos reais de criar_sequencia. Verifique antes de prometer o resultado."""
     from typing import get_args
     from roteiro2d import Tecnica
-    return dict(planos=CONTEUDO,efeitos=get_args(Tecnica),limites=LIMITES,
+    return dict(atlas='registrar_atlas e consultar_atlas. Plano opaco com papel=plano, poses com altura=1, sem fundo. Para dois lados use tela_dividida. VFX isolados usam papel=efeito.',
+        sombra='Em cada pose transparente, ajuste sombra de 0 a 1 e chao em fração da altura. Reduza a sombra em saltos.',
+        direcao=[
+          dict(entrada='Prancha desenhada',usar='registrar_atlas',verificar='Graduação de alfa, tamanho das células e contornos. Consulte consultar_atlas antes de ampliar com AnimeVideo-v3.'),
+          dict(entrada='Impacto',usar='criar_sequencia',verificar='Exponha o contato por 2–4 quadros. Mantenha poses de antecipação e recuperação. Marque o som no mesmo quadro.'),
+          dict(entrada='Poses de um vídeo',usar='estudar_movimento',verificar='Inspecione trocas de identidade e oclusões. Na transferência, confira a posição das mãos e dos pés.'),
+          dict(entrada='Geração externa',usar='recomendar_fluxo',verificar='Verifique o nó ComfyUI e os pesos no operador. HunyuanVideo e CogVideoX exigem fluxos compatíveis. Não presuma a VRAM pela família.'),
+          dict(entrada='LoRA de câmera',usar='validar com o operador',verificar='Jib Up LTX-2 19B e Push In Wan 2.1 I2V 720p têm bases próprias. Não misture com LTX-2.5 ou Wan 2.2 sem validação.'),
+          dict(entrada='Som de efeitos',usar='criar_sequencia com audio',verificar='Importe um WAV mixado. MMAudio e AudioLDM são opções externas. Reveja o sincronismo no MP4.')],
+        planos=CONTEUDO,efeitos=get_args(Tecnica),limites=LIMITES,
         etapas=['avaliar_trabalho','importar_midia','criar_sequencia com validar_apenas=true','criar_sequencia','previa','revisar','exportar'],
         anime='Forneça o fundo completo e PNGs transparentes. Uma pose por célula. Use pelo menos dois desenhos ou malha animada por ator. Varie poses, ações e respostas. Use outra vista nos cortes.',
         trocar='Reutilize tempos e arcos. Adapte os pontos à silhueta de cada personagem. Use animar_poses para transferir COCO18.',
@@ -31,6 +40,14 @@ def catalogo_cenas()->dict:
         dict(tipo='anime',duracao=2,fundo='midia/fundo.png',camadas=[dict(nome='A',imagem='midia/poses.png',grade=[2,1],
              poses=[dict(segundo=0,centro=[.2,.5],acao='salto',arco=[0,-.16]),dict(segundo=1.8,centro=[.7,.6],celula=2,acao='pouso')])],
              efeitos=[dict(tipo='poeira',inicio=1.8,fim=2,origem=[.7,.88])])])
+
+def carregar_faixa(c):
+    if c.papel!='plano':return pranchas.carregar(c.imagem)
+    from atlas import _source
+    a=_source(f.recurso(c.imagem,f.FOTOS))
+    if a[:,:,3].min()!=255:raise ValueError('O plano deve ser opaco.')
+    return a.copy()
+
 
 def verificar(plano):
     a=plano
@@ -47,38 +64,42 @@ def verificar(plano):
         digest=sha256(path.read_bytes()).hexdigest()
         if c.sha256 and c.sha256!=digest:raise ValueError('PLANO_ALTERADO: revalide a arte de '+c.nome)
         c.sha256=digest
-        try:img=pranchas.carregar(c.imagem)
-        except (ValueError,OSError) as exc:raise ValueError('PLANO_ALFA: use PNG transparente por camada.') from exc
+        try:img=carregar_faixa(c)
+        except (ValueError,OSError) as exc:raise ValueError('PLANO_ALFA: o plano exige arte opaca. Outras camadas exigem transparência.') from exc
         ny,nx=img.shape[:2]
         cols,rows=c.grade
         hashes=set()
         for k in {p.celula-1 for p in c.poses}:
             j,i=divmod(k,cols)
             cel=img[ny*j//rows:ny*(j+1)//rows,nx*i//cols:nx*(i+1)//cols]
-            if min(cel.shape[:2])<4 or (cel[:,:,3]>50).sum()<12 or not (cel[:,:,3]<20).any():
+            if min(cel.shape[:2])<4 or (cel[:,:,3]>50).sum()<12 or (c.papel!='plano' and not (cel[:,:,3]<20).any()):
                 raise ValueError('PLANO_ALFA: célula vazia, opaca ou pequena em '+c.nome)
             hashes.add(sha256(cel.tobytes()).digest())
         morph=any(p.pontos and p.pontos!=q.pontos and p.curva!='segurar' for p,q in zip(c.poses,c.poses[1:]))
         if morph:presentes.add('morph')
         if c.vento:presentes.add('vento')
-        if c.papel=='ator' and (len(hashes)<2 and not morph or not any(p.opacidade for p in c.poses)):
+        if any(p.sombra for p in c.poses):presentes.add('sombra')
+        if c.papel in ('ator','plano') and (len(hashes)<2 and not morph or not any(p.opacidade for p in c.poses)):
             raise ValueError('PLANO_ESTATICO: '+c.nome+' precisa de poses distintas ou marcos móveis. Para PNG único use animar_poses.')
         marcas=[p.acao.strip().casefold() for p in c.poses if p.acao.strip()]
         if not a.repetir_acao and any(marcas[i:i+n]==marcas[i+n:i+2*n] for n in range(1,len(marcas)//2+1) for i in range(len(marcas)-2*n+1)):
             raise ValueError('PLANO_REPETIDO: sequência de ações duplicada em '+c.nome+'. Para um ciclo intencional marque repetir_acao.')
         seq=[p.celula for p in c.poses]
         seq=[k for i,k in enumerate(seq) if not i or k!=seq[i-1]]
-        if not a.repetir_acao and c.papel=='ator' and any(seq[i:i+n]*2==seq[i:i+2*n] for n in range(2,len(seq)//2+1) for i in range(len(seq)-2*n+1)):
+        if not a.repetir_acao and c.papel in ('ator','plano') and any(seq[i:i+n]*2==seq[i:i+2*n] for n in range(2,len(seq)//2+1) for i in range(len(seq)-2*n+1)):
             raise ValueError('PLANO_REPETIDO: alterne desenhos ou autorize o ciclo.')
         dados.append(dict(nome=c.nome,imagem=c.imagem,desenhos=len(hashes),marcas=marcas,morph=morph,sha256=digest))
-    if a.tipo=='anime' and not any(c.papel=='ator' for c in a.camadas):
+    if a.tipo=='anime' and not any(c.papel in ('ator','plano') for c in a.camadas):
         raise ValueError('PLANO_ATOR: identifique uma camada animada como ator.')
+    if any(c.papel=='plano' for c in a.camadas):presentes.add('plano')
+    if a.tela_dividida:presentes.add('tela_dividida')
     faltam=sorted(set(a.exigencias)-presentes)
     if faltam:raise ValueError('PLANO_INDISPONIVEL: '+', '.join(faltam)+'. Não há substituto automático.')
     return dict(tipo=a.tipo,recursos=sorted(presentes),camadas=dados)
 
 def criar_sequencia(planos:list[Plano],nome:str='Sequência',resolucao:f.Resolucao='hd',
-                     formato:f.Formato='horizontal',fps:Literal[24,25,30,50,60]=24,validar_apenas:bool=False)->dict:
+                     formato:f.Formato='horizontal',fps:Literal[24,25,30,50,60]=24,validar_apenas:bool=False,
+                     audio:f.Arquivo|None=None,volume_audio:f.Ganho=1.)->dict:
     """Crie planos de anime 2D ou espaço. Informe cada requisito em exigencias segundo catalogo_cenas. Use validar_apenas antes da produção. Cortes secos, câmera fixa se omitida. Não substitui material ausente."""
     if not 1<=len(planos)<=100:raise ValueError('PLANO_TAMANHO: use de 1 a 100 planos.')
     cenas=[]
@@ -94,12 +115,12 @@ def criar_sequencia(planos:list[Plano],nome:str='Sequência',resolucao:f.Resoluc
         ultimo=a.camera[-1] if a.camera else Nave(segundo=0)
         rel.append(verificar(a))
         if a.tipo=='anime':
-            assinatura=tuple((c.nome,c.sha256,tuple((m.celula,tuple(m.pontos),m.acao) for m in c.poses)) for c in a.camadas if c.papel=='ator')
+            assinatura=tuple((c.nome,c.sha256,tuple((m.celula,tuple(m.pontos),m.acao) for m in c.poses)) for c in a.camadas if c.papel in ('ator','plano'))
             if assinatura in acoes and not a.repetir_acao:
                 raise ValueError('PLANO_REPETIDO: mesmos desenhos e mesma ordem de ações. Varie as poses ou confirme repetir_acao.')
             acoes.add(assinatura)
         cenas.append(f.Cena(fonte='@plano',plano=a,duracao=a.duracao,som_efeito=a.som,semente=a.semente))
-    filme=f.Filme(nome=nome,resolucao=resolucao,fps=fps,formato=formato,cenas=cenas,fade=0)
+    filme=f.Filme(nome=nome,resolucao=resolucao,fps=fps,formato=formato,cenas=cenas,fade=0,trilha=audio,volume_trilha=volume_audio)
     r={} if validar_apenas else f.salvar(filme)
     return dict(**r,planos_validados=rel,substituicoes=[],validar_apenas=validar_apenas,limites=LIMITES)
 
@@ -133,10 +154,10 @@ def deformar(im,origem,alvo,vento,t):
 class Faixa:
     def __init__(self,c):
         self.c=c
-        self.img=pranchas.carregar(c.imagem)
-        self.img[:,:,:3]=np.uint8(self.img[:,:,:3]*(self.img[:,:,3:4].astype('f')/255))
+        self.img=carregar_faixa(c)
+        if c.papel!='plano':self.img[:,:,:3]=np.uint8(self.img[:,:,:3]*(self.img[:,:,3:4].astype('f')/255))
 
-    def aplicar(self,base,t):
+    def aplicar(self,base,t,painel=0):
         c=self.c
         if t<c.poses[0].segundo+c.atraso or (c.fim is not None and t>=c.fim):return None
         t-=c.atraso
@@ -152,9 +173,37 @@ class Faixa:
         im=deformar(im,desenho.pontos,interpolar(p.pontos,q.pontos,k),c.vento,t)
         h,w=im.shape[:2]
         H,W=base.shape[:2]
+        if c.papel=='plano':
+            scale=max(W*(.552 if painel else 1)/w,H/h)
+            cx={-1:.25,0:.5,1:.75}[painel]*W
+            m=np.float32([[scale,0,cx-w*scale*.5],[0,scale,(H-h*scale)*(.245 if painel else .5)]])
+            if c.espelhar:
+                m[0,0]*=-1
+                m[0,2]+=scale*(w-1)
+            # Resize the actual cel once. No temporal morph between unrelated drawings.
+            frame=cv.warpAffine(im[:,:,:3],m,(W,H),flags=cv.INTER_CUBIC,borderMode=cv.BORDER_REPLICATE)
+            if painel:
+                cut=np.int32(W*(.55-.10*np.arange(H)/H))
+                roi=np.arange(W)[None,:]<cut[:,None]
+                select=roi if painel<0 else ~roi
+                base[select]=frame[select]
+                if painel==1:cv.line(base,(int(cut[0]),0),(int(cut[-1]),H-1),(16,19,25),max(2,W//210),cv.LINE_AA)
+            else:base[:]=frame
+            return m*[w,h,1]
         m=cv.getRotationMatrix2D((0,0),float(ang),altura*H/h)
         if c.espelhar:m[:,0]*=-1
         m[:,2]=centro*[W,H]-m[:,:2]@[w*.5,h*.5]
+        density,ground=interpolar([p.sombra,p.chao],[q.sombra,q.chao],k)
+        if density>0:
+            rx=max(2,round(.35*altura*H*w/h))
+            ry=max(1,round(.043*altura*H))
+            x0,y0=round(centro[0]*W),round(ground*H)
+            l,r=max(0,x0-rx),min(W,x0+rx+1)
+            top,bot=max(0,y0-ry),min(H,y0+ry+1)
+            if l<r and top<bot:
+                yy,xx=np.ogrid[top:bot,l:r]
+                mask=np.maximum(0,1-((xx-x0)/rx)**2-((yy-y0)/ry)**2)**1.3
+                base[top:bot,l:r]=base[top:bot,l:r]*(1-density*alfa*mask[:,:,None])
         uv=m*[w,h,1]
         bounds=np.array([[0,0,1],[w,0,1],[w,h,1],[0,h,1]])@m.T
         x,y=np.maximum(0,np.floor(bounds.min(0)).astype(int)-1)
@@ -177,9 +226,12 @@ class Palco:
         self.astro=None
         self.camadas=[Faixa(c) for c in p.camadas]
         if p.tipo=='anime':
-            im=pranchas.carregar(p.fundo,False)
-            scale=max(w/im.shape[1],h/im.shape[0])
-            self.bg=cv.warpAffine(im,np.float32([[scale,0,(w-scale*im.shape[1])*.5],[0,scale,(h-scale*im.shape[0])*.5]]),(w,h))
+            if not p.fundo:
+                self.bg=np.zeros((h,w,3),'uint8')
+            else:
+                im=pranchas.carregar(p.fundo,False)
+                scale=max(w/im.shape[1],h/im.shape[0])
+                self.bg=cv.warpAffine(im,np.float32([[scale,0,(w-scale*im.shape[1])*.5],[0,scale,(h-scale*im.shape[0])*.5]]),(w,h))
         else:
             from astrofisica import Universo
             self.astro=Universo(p,w,h)
@@ -200,6 +252,9 @@ class Palco:
         cor=tuple(bytes.fromhex((e.cor or '#'+CORES.get(nome,'FFFFFF'))[1:]))
         amp=min(1.,(1-u)*7)*e.intensidade
         larg=max(1,round(H*.003))
+        if nome in ('folhas','penas','riscos','arco_eletrico','brilho','fagulhas'):
+            from efeitos_cel import compor
+            return compor(img,e,o,d,t,u,q,self.p.semente+j)
         if nome in ('choque','deslocamento','ilusao'):
             y,x=np.ogrid[:H,:W]
             x=np.float32(x-o[0]);y=np.float32(y-o[1])
@@ -284,7 +339,7 @@ class Palco:
 
     def quadro(self,t):
         img=self.astro.quadro(t) if self.astro else self.bg.copy()
-        maps={cam.c.nome:cam.aplicar(img,t) for cam in self.camadas}
+        maps={cam.c.nome:cam.aplicar(img,t,(-1,1)[i] if self.p.tela_dividida and i<2 else 0) for i,cam in enumerate(self.camadas)}
         for j,e in enumerate(self.p.efeitos):
             if e.inicio<=t<e.fim:self.efeito(img,e,j,t,maps)
         if self.p.camera:
