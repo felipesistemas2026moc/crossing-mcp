@@ -1,5 +1,20 @@
 # Direção de anime e desenho em camadas
 
+## Eclipse
+
+[Ver o duelo](https://felipesistemas2026moc.github.io/crossing-mcp/#duelo) · [Panorama original](../exemplos/eclipse.png)
+
+Peça à IA conectada um duelo de nove segundos e descreva o lugar, a luz e o som. A ferramenta `preparar_duelo` devolve orientações de arte e áudio e o tempo dos cinco contatos. A IA usa os geradores disponíveis no cliente ou suas gravações. Confira os termos dos materiais que escolher. A arena, os protagonistas e as lâminas são animados pelo motor. Trocar o panorama muda o cenário distante. Para outros personagens, use `@anime` com desenhos próprios ou forneça clipes animados.
+
+1. Passe cada arquivo a `importar_midia` em base64 puro, com `tipo` igual a `imagem` ou `audio`. O limite é de 16 MiB por envio. Converta os bytes diretamente no cliente, sem colar base64 na conversa. Com a API aberta, outra opção é executar `python -I -B instalacao/enviar_midia.py imagem exemplos/eclipse.png` no terminal. A chave fica oculta.
+2. Abra `criar_duelo` com as fontes devolvidas em `fundo`, `trilha`, `ambiente` e `efeitos`. Todos são opcionais. A lista `golpes` aceita cinco tempos crescentes em segundos, com intervalo mínimo de 0,25 s até as extremidades. Use os mesmos tempos em `preparar_duelo`. O motor acompanha a nova cadência. Reposicione também os sons.
+3. Para construir a faixa de efeitos, chame `montar_efeitos`. Um evento como `{"fonte":"midia/metal.wav","instante":1.68,"inicio":0.05,"duracao":0.38,"ganho":0.8,"panoramica":-0.3}` recorta o som aos 50 ms e o coloca um pouco à esquerda no primeiro contato. Use até 60 recortes e 180 s de faixa.
+4. Se houver fala, confira `recursos.referencia_voz`, ouça uma amostra com `ouvir_trecho` e escolha a interpretação. Um operador pode indicar sua gravação aprovada em `midia/referencia-voz.wav`. A referência orienta a escuta. A automação não clona voz. O duelo aceita narração. Para sincronizar a boca numa tomada de diálogo, use `@anime`.
+5. Confira `previa` antes, durante e depois dos contatos. Depois de `exportar`, acompanhe `tarefa` e chame `revisar_fluidez` no MP4. A leitura cobre até 30 s e 1.800 quadros, com orçamento de 5,4 bilhões de pixels. Confira `parcial`. O diagnóstico não avalia atuação.
+6. Compare versões com `mixar_som`. Informe o MP4 ou uma revisão com exportação concluída, as pistas novas e os ganhos. Por padrão o áudio original fica mudo. O motor copia a imagem comprimida, repete ambiente e trilha e aplica redução automática de volume sob a voz separada. Use `ouvir_trecho` para conferir até 12 segundos do resultado.
+
+## Diálogo
+
 Comece com `exemplo_anime`. A ferramenta cria um projeto de oito segundos com a personagem original Hana em três tomadas. Abra `previa` em 1, 4 e 6 segundos. Para alterar a atuação use `dirigir_ator`. Para trocar a câmera ou o fundo use `abrir_filme` e substitua a ficha `anime` da cena por `editar`. Cada edição cria um identificador de revisão. Examine a prévia antes de exportar.
 
 O exemplo abaixo é uma cena para `criar_filme`. O objeto completo vai em `filme`.

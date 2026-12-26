@@ -1,4 +1,24 @@
 {
+  "duelo": {
+    "nome": "Eclipse • Hana e Vesper",
+    "cenas": [
+      {
+        "fundo_duelo": "midia/eclipse.png",
+        "fonte": "@duelo",
+        "duracao": 9.0,
+        "intensidade": 1.0,
+        "som_efeito": "midia/eclipse-efeitos.wav",
+        "volume_efeito": 0.78
+      }
+    ],
+    "ambiente": "midia/eclipse-vento.wav",
+    "volume_ambiente": 0.13,
+    "normalizar": true,
+    "fps": 60,
+    "trilha": "midia/eclipse-trilha.wav",
+    "volume_trilha": 0.43,
+    "fade": 0.12
+  },
   "acao": {
     "nome": "Hana • Prisma",
     "fps": 60,

@@ -201,6 +201,12 @@ class Pista:
                     ref=cinema.media(leitor.ler(meio))
                 finally:
                     leitor.fechar()
+        elif c.fonte=='@duelo':
+            from duelo import Duelo
+            if i not in self.fontes:self.fontes[i]=Duelo(w,h,c)
+            pixels=self.fontes[i].quadro(c.inicio+n*c.velocidade/self.fps)
+            self.methods.add('Duelo · dois atores, contatos, arena em perspectiva e partículas')
+            if casar:ref=cinema.media(self.fontes[i].quadro(c.inicio))
         elif c.fonte=='@acao':
             from acao import Sequencia,relogio
             if i not in self.fontes:self.fontes[i]=Sequencia(w,h,c.semente)

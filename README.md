@@ -1,11 +1,11 @@
 <p align="center"><img src="desktop/web/brand.svg" width="68" alt=""></p>
 <h1 align="center">Crossing MCP</h1>
 <p align="center"><b>Do roteiro ao vídeo, com a IA que você escolher.</b><br>
-0.1.0-beta.3 · Windows e Linux · Português do Brasil · <a href="README.en.md">English</a></p>
+0.1.0-beta.4 · Windows e Linux · Português do Brasil · <a href="README.en.md">English</a></p>
 
 [**Guia em inglês**](GUIDE.en.md) · [Legendas em inglês](GUIDE.en.md#watch-in-english) · [GPL-3.0 ou posterior](LICENSE)
 
-[![Anéis e luz • cena nativa do Crossing](demo/assets/imagens/03-aneis.jpg)](https://github.com/felipesistemas2026moc/crossing-mcp/releases/download/v0.1.0-beta.3/aneis.mp4)
+[![Eclipse • Hana e Vesper](exemplos/eclipse.png)](https://felipesistemas2026moc.github.io/crossing-mcp/#duelo)
 
 Um agente conectado por MCP ou HTTP pode planejar cenas, dirigir a câmera, narrar em português, sincronizar legendas, revisar a montagem e entregar um MP4. Você pode abrir a prévia, pedir um corte e voltar à revisão anterior. Cada pessoa instala sua própria biblioteca.
 
@@ -13,10 +13,13 @@ Um agente conectado por MCP ou HTTP pode planejar cenas, dirigir a câmera, narr
 
 ## Veja o resultado
 
-O motor renderizou oito MP4 em CPU. [Hana • Prisma](https://github.com/felipesistemas2026moc/crossing-mcp/releases/download/v0.1.0-beta.3/acao.mp4) tem oito segundos de ação em Full HD a 60 fps. Os outros sete filmes estão em HD a 24 fps. Seis trazem roteiros fornecidos, imagens originais, voz sintética em português e legendas. O voo sobre o lago usa som de água e vento. As falas vêm de uma voz brasileira criada no Sound e importada pelo cliente. O pacote funciona sem uma conta do Sound, com gravações próprias ou síntese opcional. As cenas espaciais são ilustrações. A bebida ORLA é fictícia.
+[**Assistir a Eclipse**](https://felipesistemas2026moc.github.io/crossing-mcp/#duelo) · [Dirigir o duelo e o som](ponte/ANIMACAO.md#eclipse) · [Baixar MP4](https://github.com/felipesistemas2026moc/crossing-mcp/releases/download/v0.1.0-beta.4/duelo.mp4)
+
+O motor renderizou nove MP4 em CPU. Eclipse combina panorama fornecido pela IA, dois personagens articulados, arena em perspectiva e trilha original. [Hana • Prisma](https://github.com/felipesistemas2026moc/crossing-mcp/releases/download/v0.1.0-beta.4/acao.mp4) tem oito segundos de ação em Full HD a 60 fps. Os outros sete filmes estão em HD a 24 fps. Seis trazem roteiros fornecidos, imagens originais, voz sintética em português e legendas. O voo sobre o lago usa som de água e vento. As falas vêm de uma voz brasileira criada no Sound e importada pelo cliente. O pacote funciona sem uma conta do Sound, com gravações próprias ou síntese opcional. As cenas espaciais são ilustrações. A bebida ORLA é fictícia.
 
 | Assistir ou baixar | Duração | Como foi feito |
 | --- | ---: | --- |
+| [Eclipse • Hana e Vesper](exemplos/duelo.mp4) | 9 s | Cinco contatos, combate aéreo, vento, efeitos e música em Full HD a 60 fps |
 | [Hana • Prisma](exemplos/acao.mp4) | 8 s | Corrida, salto, combate com dois prismas e pouso. [Dirigir a ação](ponte/ANIMACAO.md) |
 | [Hana • A luz voltou](exemplos/anime.mp4) | 8 s | Olhar, mudança de pose, sincronia labial e panorâmica |
 | [O vale](exemplos/vale.mp4) | 6 s | Voo em S entre ilhas, aves e reflexos em 3D |
@@ -26,11 +29,11 @@ O motor renderizou oito MP4 em CPU. [Hana • Prisma](https://github.com/felipes
 | [Antes do sol](exemplos/mata.mp4) | 9 s | Paisagem ilustrada em camadas com narração |
 | [Mude o ponto de vista](exemplos/vertical.mp4) | 7 s | Viagem espacial em formato 9∶16 |
 
-Se o GitHub não mostrar o player, use **Download raw file**. [Receitas e reprodução](exemplos/README.md) · [Arquivos da versão](https://github.com/felipesistemas2026moc/crossing-mcp/releases/tag/v0.1.0-beta.3)
+Se o GitHub não mostrar o player, use **Download raw file**. [Receitas e reprodução](exemplos/README.md) · [Arquivos da versão](https://github.com/felipesistemas2026moc/crossing-mcp/releases/tag/v0.1.0-beta.4)
 
 ## Instale
 
-Use Python 3.12 de 64 bits com venv e pip. [Baixe o código da versão](https://github.com/felipesistemas2026moc/crossing-mcp/archive/refs/tags/v0.1.0-beta.3.zip), extraia em uma pasta gravável e abra o terminal nela. O perfil básico atende ao exemplo 3D sem baixar pesos de IA.
+Use Python 3.12 de 64 bits com venv e pip. [Baixe o código da versão](https://github.com/felipesistemas2026moc/crossing-mcp/archive/refs/tags/v0.1.0-beta.4.zip), extraia em uma pasta gravável e abra o terminal nela. O perfil básico atende ao exemplo 3D sem baixar pesos de IA.
 
 **Windows · PowerShell**
 

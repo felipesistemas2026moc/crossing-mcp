@@ -1,8 +1,10 @@
 # Como reproduzir as demonstrações
 
-As oito amostras foram renderizadas em CPU. Os MP4 incluem os cortes e o áudio finais. Não há música. Os tempos e os pixels de uma nova renderização podem variar com o motor de voz, os modelos, as bibliotecas e o equipamento.
+As nove amostras foram renderizadas em CPU. Os MP4 incluem os cortes e o áudio finais. Eclipse tem música instrumental original. Os tempos e os pixels de uma nova renderização podem variar com o motor de voz, os modelos, as bibliotecas e o equipamento.
 
-Para editar os cortes exatos da beta.3, abra [planos.json](planos.json) e selecione um dos oito objetos. Forneça seus arquivos nos caminhos relativos indicados ou remova os campos opcionais `voz`, `legendas`, `ambiente` e `som_efeito` para trabalhar sem esses sons. Passe o objeto em `filme` a `criar_filme`. Os planos com fotos usam os cenários gerados no passo 2. Para uma montagem automática diferente, use as receitas abaixo.
+Em **Eclipse**, importe [eclipse.png](eclipse.png) por `importar_midia` e forneça o nome retornado em `fundo` de `criar_duelo`. O fundo padrão é procedural. Use os seus arquivos separados para a trilha, o vento e os efeitos. [Como dirigir e experimentar](../ponte/ANIMACAO.md#eclipse).
+
+Para editar os cortes exatos da beta.4, abra [planos.json](planos.json) e selecione um dos nove objetos. Forneça seus arquivos nos caminhos relativos indicados ou remova os campos opcionais `voz`, `legendas`, `trilha`, `ambiente` e `som_efeito` para trabalhar sem esses sons. Passe o objeto em `filme` a `criar_filme`. Os planos com fotos usam os cenários gerados no passo 2. Para uma montagem automática diferente, use as receitas abaixo.
 
 1. Grave a locução do campo `roteiro` ou peça a uma IA com síntese de fala. Salve o WAV indicado em `audio_narracao` na biblioteca, junto com um SRT de mesmo tempo em `legendas_prontas`. Para gerar o SRT com Whisper, instale o perfil `legendas` e omita o campo de legendas. Os MP4 incluem a interpretação final. A voz privada do Sound e os arquivos de áudio isolados ficam com o autor. As [legendas em inglês](../GUIDE.en.md#watch-in-english) acompanham os tempos dos exemplos publicados. O perfil `visuais` acrescenta análise de fotos e profundidade.
 2. Para ORLA e a mata, gere seis imagens com `.venv/bin/python -I -B exemplos/cenarios.py Filmes/midia`. No Windows use `.venv\Scripts\python.exe`. O script substitui os arquivos `orla1.jpg` a `orla3.jpg` e `mata1.jpg` a `mata3.jpg` no destino. Escolha uma pasta vazia.

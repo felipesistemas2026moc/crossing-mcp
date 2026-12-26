@@ -138,7 +138,10 @@ class Cena(Dados):
     anime:Anime|None=None
     batidas_acao:tuple[float,float,float,float,float]|None=Field(default=None,description='Em @acao, segundos do arranque, salto, primeiro golpe, pouso e segundo golpe no ciclo de oito segundos.')
     inverter_acao:bool=False
-    fonte: Arquivo = Field(description='@1 a @6, arquivo midia/ ou gerados/, ou 3D nativo @aneis, @mundo, @voo, @vale, @acao para corpo inteiro em 8 s, personagem animado @apresentador ou @anime com campo anime.')
+    fundo_duelo:Arquivo|None=Field(default=None,description='Imagem panorâmica de fundo para @duelo.')
+    golpes_duelo:tuple[float,float,float,float,float]|None=Field(default=None,description='Instantes dos cinco contatos de @duelo no ciclo de 9 s.')
+    inverter_duelo:bool=False
+    fonte: Arquivo = Field(description='@1 a @6, arquivo midia/ ou gerados/, ou 3D nativo @aneis, @mundo, @voo, @vale, @duelo para combate em 9 s, @acao para corpo inteiro em 8 s, personagem animado @apresentador ou @anime com campo anime.')
     duracao: float = Field(ge=.1, le=180, description='Segundos exibidos incluindo sobreposições.')
     inicio: float = Field(default=0, ge=0, le=86400, description='Entrada no clipe em segundos, antes do ajuste de velocidade.')
     velocidade: float = Field(default=1, ge=.25, le=4)
@@ -168,6 +171,13 @@ class Cena(Dados):
     volume_efeito: Ganho = .65
 
     def arquivo(self):
+        if (self.golpes_duelo or self.fundo_duelo or self.inverter_duelo) and self.fonte!='@duelo':
+            raise ValueError('Os controles de duelo exigem @duelo.')
+        if self.fundo_duelo:recurso(self.fundo_duelo,FOTOS)
+        if self.golpes_duelo:
+            pontos=(0.,*self.golpes_duelo,9.)
+            if any(b-a<.25-1e-8 for a,b in zip(pontos,pontos[1:])):
+                raise ValueError('Separe golpes e limites do duelo por pelo menos 0,25 s.')
         if (self.batidas_acao or self.inverter_acao) and self.fonte!='@acao':
             raise ValueError('Batidas e inversão de ação exigem @acao.')
         if self.batidas_acao:
@@ -175,7 +185,7 @@ class Cena(Dados):
             if any(b-a<.20-1e-8 for a,b in zip(pontos,pontos[1:])):
                 raise ValueError('Separe as cinco batidas de ação por 0,2 s ou mais entre 0 e 8 segundos.')
         if self.anime and self.fonte!='@anime':raise ValueError('Use a fonte @anime com a ficha anime.')
-        if self.fonte in ('@aneis','@mundo','@voo','@vale','@acao','@apresentador','@anime'):
+        if self.fonte in ('@aneis','@mundo','@voo','@vale','@acao','@duelo','@apresentador','@anime'):
             return None
         return recurso(self.fonte)
 

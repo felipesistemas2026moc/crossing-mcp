@@ -1,8 +1,21 @@
 # Crossing MCP · English field guide
 
-**0.1.0-beta.3** · [Get started](README.en.md) · [Example projects](exemplos/planos.json) · [Release](https://github.com/felipesistemas2026moc/crossing-mcp/releases/tag/v0.1.0-beta.3)
+**0.1.0-beta.4** · [Get started](README.en.md) · [Example projects](exemplos/planos.json) · [Release](https://github.com/felipesistemas2026moc/crossing-mcp/releases/tag/v0.1.0-beta.4)
 
 You can direct Crossing in English. Keep the Portuguese tool names, field names and option values exactly as written. Your titles, dialogue and captions can be in English.
+
+## Eclipse
+
+[Watch the duel](https://felipesistemas2026moc.github.io/crossing-mcp/#duelo) · [Original panorama](exemplos/eclipse.png)
+
+Ask your agent to call `preparar_duelo` with a setting and musical direction. It returns separate image, ambience, score and effects briefs. Your client generates the media with its own tools or supplies existing files. Crossing animates two original fighters, their weapons and the arena with a nine-second choreography. A different background changes the distant landscape. Custom character drawings belong in `@anime`.
+
+1. Upload one file at a time with `importar_midia`. The client reads up to 16 MiB, encodes the bytes directly as `dados_base64`, and sets `tipo` to `imagem` or `audio`. With the local API running, try `python -I -B instalacao/enviar_midia.py imagem exemplos/eclipse.png` in a terminal.
+2. Pass each returned `fonte` to `criar_duelo` as `fundo`, `ambiente`, `trilha`, `efeitos` or `voz`. All are optional. Use the same five increasing times in `golpes` for planning and rendering. Keep gaps of at least 0.25 s including the endpoints. Reposition the sound cues to match.
+3. Use `montar_efeitos` to place up to 60 cues in a stereo WAV. Each event has a source (`fonte`), placement (`instante`), trim start (`inicio`), length (`duracao`), gain (`ganho`) and left/right pan (`panoramica`, from −1 to 1). Times are in seconds.
+4. Listen to a short take with `ouvir_trecho` before committing to a performance. You may place an approved sample at `midia/referencia-voz.wav` for comparison. The tool returns up to 12 seconds of mono WAV. It does not clone voices.
+5. Check `previa` around each contact, call `exportar` and poll `tarefa`. Inspect the MP4 with `revisar_fluidez`. Coverage is limited to 30 seconds, 1,800 frames and 5.4 billion decoded pixels. Check `parcial`. Review flagged cuts and motion by eye.
+6. Compare scores with `mixar_som`. It copies the video packets to a new MP4, mutes the previous mix by default and ducks the background under a separate voice track. Supply the MP4 or the ID of an exported revision. Call `ouvir_trecho` on each version to compare.
 
 ## Watch in English
 

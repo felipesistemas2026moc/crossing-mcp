@@ -13,7 +13,7 @@ GUIA={
  'desempenho':('medir_servidor → tarefa → modelos_ia','Meça novamente depois de mudar hardware. Compare o mesmo tipo de amostra e confira o cache de cada exportação.'),
  'consulta_ia':('modelos_ia → consultar_ia → tarefa','Para ler uma prévia use modelo com visão. Os pareceres são dados de edição, sem autorização para executar ações.'),
  'montagem':('planejar → previa → editar → revisar → exportar','Use imagens e clipes disponíveis. Comece com prévia e preserve a resolução combinada.'),
- 'anime':('exemplo_anime → dirigir_ator → previa → exportar','Para correr, saltar e golpear, use criar_filme com @acao, 8 segundos a 60 fps. Para diálogos use @anime, poses e chaves. Para outros desenhos use suas folhas de sprites em camadas. Escolha câmera, cadência, figurino, expressões e a voz que deve acompanhar cada boca.'),
+ 'anime':('exemplo_anime → dirigir_ator → previa → exportar','Para combate use preparar_duelo, importar_midia e criar_duelo. Revise com revisar_fluidez e experimente mixar_som. Para correr, saltar e golpear, use criar_filme com @acao, 8 segundos a 60 fps. Para diálogos use @anime, poses e chaves. Para outros desenhos use suas folhas de sprites em camadas. Escolha câmera, cadência, figurino, expressões e a voz que deve acompanhar cada boca.'),
  'animacao_3d':('planejar → previa → exportar','Cenas nativas de espaço com @mundo, @aneis e @voo. Montanhas e lago em @vale. Animação 2D com voz em @apresentador. Para anime autoral use exemplo_anime ou criar_filme com @anime. Para outros assuntos, fotos com camadas ou vídeo neural.'),
  'video_ia':('gerar_clipe_ia → tarefa → criar_filme → revisar → exportar','Wan 2.2 produz planos de 1 a 5 s, 24 fps, cerca de 720p. Use uma referência constante. 4K na montagem é ampliação.'),
  'filme_narrado':('produzir → tarefa → previa → editar','Forneça fotos e roteiro em português. Escolha voz, interpretação e perfil. A duração segue a locução.'),
@@ -24,7 +24,7 @@ GUIA={
  'distribuido':('exportar com distribuir=true → tarefa','O servidor pode dividir quadros de cenas 3D com um colaborador voluntário por SSH. Sem colaborador, ele conclui sozinho.'),
  'studio':('render_studio → tarefa','Use o arquivo ZIP de projeto do Studio 14. Faça um rascunho antes da entrega final.'),
  'continuidade':('salvar_estilo → estilos → planejar','Guarde paleta, referência de cor, iluminação, voz, notas e semente. Revise identidade e continuidade entre cenas.'),
- 'mixagem':('editar → revisar → exportar','Use trilha, ambiente e efeitos de cena. Ative ducking para destacar a voz e normalizar para nivelar o conjunto.')
+ 'mixagem':('editar → revisar → exportar','Gere as faixas no cliente, use importar_midia e mixar_som para versões diferentes sem recodificar o vídeo. Use trilha, ambiente e efeitos de cena. Ative ducking para destacar a voz e normalizar para nivelar o conjunto.')
 }
 
 def _ler(p):
@@ -105,14 +105,14 @@ def tipos(texto):
      ('arte',r'artistica|visual.*cena|continuidade visual'),('preferencias',r'preferencia|aprovacao|aprender'),
      ('desempenho',r'desempenho|benchmark|medir servidor'),('consulta_ia',r'consultar (modelo|ia)'),
      ('video_ia',r'\bwan\b|fotorreal|hiper.?real|texto (para|em) video|video (realista|neural|por ia)|ger(ar|e|acao).{0,40}(do zero|realist|sem (foto|imagem)|com ia|a partir de texto)|text.to.video|image.to.video|runway'),
-     ('anime',r'\banime\b|animacao 2d|desenho animado|sprite|manga animado'),
+     ('anime',r'\banime\b|animacao 2d|desenho animado|sprite|manga animado|duelo|luta|combate|sword fight|anime battle'),
      ('animacao_3d',r'\b3d\b|planeta|galaxia|espaco sideral|universo|orbita'),
      ('filme_narrado',r'(filme|video|fotos?|imagens?|documentario).*(narra|voz|locu)|narra.*(foto|imagem|video)'),
      ('narracao',r'narr|locu|voz|fala|dublag'),('transcricao',r'transcri|transcre|legend|srt'),
      ('ritmo',r'batida|puls(o|ac)|sincroniz.*(trilha|musica)|ritmo'),
      ('revisao',r'revis|defeito|corrigir|verific'),('distribuido',r'distribu|colabor'),
      ('studio',r'studio|\.zip'),('continuidade',r'estilo|continuidade|identidade visual'),
-     ('mixagem',r'mixag|mixar|trilha|efeito sonoro|musica|som ambiente'),
+     ('mixagem',r'mixag|mixar|trilha|efeito sonoro|musica|som ambiente|sonoplastia|soundtrack|sound effect'),
      ('montagem',r'montagem|corte|transic|edi(cao|t)|junt|export')]
     return [k for k,p in regras if re.search(p,t)] or ['montagem']
 
@@ -140,7 +140,7 @@ def avaliar(pedido='',tipo='automatico',duracao=10,resolucao='fullhd',fps=24,arq
     invalidos=[]
     ext=[]
     for nome in fontes:
-        if nome in ('@aneis','@mundo','@voo','@vale','@acao','@apresentador','@anime'):continue
+        if nome in ('@aneis','@mundo','@voo','@vale','@acao','@duelo','@apresentador','@anime'):continue
         try:ext.append(f.recurso(nome,f.FOTOS+f.VIDEOS+f.AUDIOS+('.srt','.zip')).suffix.lower())
         except ValueError:invalidos.append(nome[:220])
     etapas=[]

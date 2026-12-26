@@ -19,10 +19,12 @@ from starlette.requests import Request, ClientDisconnect
 from starlette.responses import JSONResponse, FileResponse
 from servidor import mcp,VERSAO
 import filme
+from intercambio import BASE64_MAX
 
 PORTA = 17640
 BASE = f'http://127.0.0.1:{PORTA}'
 LIMITE = 512 * 1024
+LIMITE_MIDIA = BASE64_MAX + 4096
 CAB = {'Cache-Control':'no-store', 'X-Content-Type-Options':'nosniff',
        'Referrer-Policy':'no-referrer', 'Cross-Origin-Resource-Policy':'same-origin'}
 
@@ -106,12 +108,16 @@ def numero(valor):
     return n
 
 
-async def ler(req):
+async def ler(req, limite=LIMITE):
     buf = bytearray()
     async for parte in req.stream():
-        if len(buf)+len(parte) > LIMITE:
+        if len(buf)+len(parte) > limite:
             raise OverflowError
         buf.extend(parte)
+    # O único corpo grande permitido tem dois campos de texto simples. Evita
+    # expandir listas ou dicionários grandes na memória do decodificador JSON.
+    if limite>LIMITE and (buf.count(b'{')!=1 or b'[' in buf or buf.count(b',')!=1):
+        raise ValueError('Envie apenas dados_base64 e tipo.')
     return json.loads(buf.decode('utf-8'), object_pairs_hook=objeto,
                       parse_constant=numero, parse_float=numero)
 
@@ -157,6 +163,7 @@ class API:
         self.auth = b'Bearer '+token.encode('ascii')
         self.hosts = (f'127.0.0.1:{porta}',f'localhost:{porta}')
         self.slots = asyncio.Semaphore(4)
+        self.importacao = asyncio.Semaphore(1)
 
     async def __call__(self, scope, receive, send):
         if scope['type'] != 'http':
@@ -187,8 +194,11 @@ class API:
         if len(h.getlist('content-length')) > 1 or not re.fullmatch(r'[0-9]{1,10}',h.get('content-length','0')):
             return erro(400,'Comprimento inválido.')
         tamanho = int(h.get('content-length','0'))
-        if tamanho > LIMITE:
-            return erro(413,'Envie até 512 KiB.')
+        importar = req.method=='POST' and path=='/v1/tools/importar_midia'
+        limite = LIMITE_MIDIA if importar else LIMITE
+        excesso = 'Envie até 16 MiB de mídia em base64.' if importar else 'Envie até 512 KiB.'
+        if tamanho > limite:
+            return erro(413,excesso)
         if req.method in ('GET','HEAD'):
             if tamanho or 'transfer-encoding' in h:
                 return erro(400,'Requisição de leitura com corpo.')
@@ -211,15 +221,23 @@ class API:
             return erro(404,'Ferramenta inexistente.')
         if h.get('content-type','').split(';')[0].strip().lower() != 'application/json' or 'content-encoding' in h:
             return erro(415,'Envie JSON UTF-8 sem compactação.')
+        if importar:
+            if self.importacao.locked():
+                return erro(429,'Já existe uma importação em andamento.')
+            async with self.importacao:
+                return await self.chamar(req,nome,tools[nome],limite,excesso)
+        return await self.chamar(req,nome,tools[nome],limite,excesso)
+
+    async def chamar(self,req,nome,ferramenta,limite,excesso):
         try:
-            args = await asyncio.wait_for(ler(req),timeout=12)
+            args = await asyncio.wait_for(ler(req,limite),timeout=60 if limite>LIMITE else 12)
         except asyncio.TimeoutError:
             return erro(408,'Tempo de envio excedido.')
         except OverflowError:
-            return erro(413,'Envie até 512 KiB.')
+            return erro(413,excesso)
         except (ValueError,RecursionError):
             return erro(400,'JSON inválido.')
-        props = tools[nome].inputSchema.get('properties',{})
+        props = ferramenta.inputSchema.get('properties',{})
         if not isinstance(args,dict) or set(args)-set(props):
             return erro(422,'Envie um objeto com os parâmetros da ferramenta.')
         if self.slots.locked():

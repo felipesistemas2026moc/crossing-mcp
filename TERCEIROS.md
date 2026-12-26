@@ -4,7 +4,7 @@ Consulte [LICENSE](LICENSE) para os termos do Crossing. As bibliotecas, os execu
 
 ## Demonstrações da beta
 
-Os oito [vídeos de exemplo](exemplos/README.md) usam imagens produzidas pelo Crossing. Seis deles têm roteiros originais, vozes sintéticas em português brasileiro e legendas. A paisagem e a cena de ação usam efeitos sem narração. Não há música nos MP4. ORLA é uma bebida fictícia. A IA conectada gerou a locução em português brasileiro com uma voz original no Sound da OpenAI. Os passos, golpes, estilhaços, vento, água e som da lata também vieram do Sound. O Crossing combinou os sons com as imagens. Os vídeos são demonstrações. A referência privada de voz, os arquivos de continuação e as gravações isoladas não integram a distribuição. A licença GPL do código não altera os termos dos recursos externos. As representações do espaço são ilustrações.
+Os nove [vídeos de exemplo](exemplos/README.md) usam imagens produzidas pelo Crossing. Seis deles têm roteiros originais, vozes sintéticas em português brasileiro e legendas. A paisagem e a cena de ação usam efeitos sem narração. Eclipse inclui o panorama original criado com o gerador de imagens da OpenAI e música instrumental original gerada no Sound. ORLA é uma bebida fictícia. A IA conectada gerou a locução em português brasileiro com uma voz original no Sound da OpenAI. Os passos, golpes, estilhaços, vento, água e som da lata também vieram do Sound. O Crossing combinou os sons com as imagens. Os vídeos são demonstrações. A referência privada de voz, os arquivos de continuação e as gravações isoladas não integram a distribuição. A licença GPL do código não altera os termos dos recursos externos. As representações do espaço são ilustrações.
 
 | Vídeo | Voz |
 | --- | --- |
@@ -14,6 +14,7 @@ Os oito [vídeos de exemplo](exemplos/README.md) usam imagens produzidas pelo Cr
 | [Antes do sol](exemplos/mata.mp4) | Voz externa |
 | [Mude o ponto de vista](exemplos/vertical.mp4) | Voz externa |
 | [Hana • A luz voltou](exemplos/anime.mp4) | Voz externa |
+| [Eclipse • Hana e Vesper](exemplos/duelo.mp4) | Panorama gerado, trilha e efeitos, sem narração |
 | [Hana • Prisma](exemplos/acao.mp4) | Sem narração |
 | [O vale](exemplos/vale.mp4) | Sem narração |
 
