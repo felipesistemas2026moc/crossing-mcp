@@ -302,6 +302,9 @@ def executar(tipo,opts,progress,cancel):
     if tipo=='redesenho':
         import redesenho
         return redesenho.executar(opts,progress,cancel)
+    if tipo=='estudo':
+        import oficina
+        return oficina.executar(opts,progress,cancel)
     if tipo=='captura':
         import captura
         return captura.extrair(**opts,progress=progress,cancel=cancel)

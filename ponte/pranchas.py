@@ -247,13 +247,26 @@ def revisar_continuidade(projeto:f.Id,corrigir:bool=False,referencia:f.Id|None=N
 def continuidade(filme,projeto=None,corrigir=False,referencia=None):
     modelos={};alertas=[];ajustes=[];anterior=None
     fichas={}
+    desenhos={}
     if referencia:
         anterior_filme,_=f.abrir(referencia)
         for cena in anterior_filme.cenas:
             for a in cena.personagens or []:fichas.setdefault(a.nome,a)
+            if cena.plano:
+                for a in cena.plano.camadas:
+                    if a.papel=='ator':desenhos.setdefault(a.nome,a)
             if cena.anime:
                 for ator in cena.anime.atores:modelos.setdefault(ator.nome,ator)
     for i,c in enumerate(filme.cenas,1):
+        if c.plano:
+            for a in c.plano.camadas:
+                if a.papel!='ator':continue
+                base=desenhos.setdefault(a.nome,a)
+                if a.sha256!=base.sha256:
+                    alertas.append(dict(cena=i,ator=a.nome,campo='arte',aviso='Nova arte ou vista. Confira a identidade.'))
+                frames=[round((p.segundo+a.atraso-c.inicio)*filme.fps/c.velocidade) for p in a.poses]
+                if len(frames)!=len(set(frames)):
+                    alertas.append(dict(cena=i,ator=a.nome,campo='poses',aviso='Mais de uma pose no mesmo quadro de saída.'))
         for a in c.personagens or []:
             primeira=fichas.setdefault(a.nome,a)
             for campo in ('sha256','grade','escala','juntas'):
@@ -282,6 +295,6 @@ def continuidade(filme,projeto=None,corrigir=False,referencia=None):
                 alertas.append(dict(cena=i,campo='altura',aviso='Mudança de escala. Confira a intenção do corte.'))
             anterior=d
         else:anterior=None
-    r=dict(projeto=projeto,avisos=alertas,ajustes=ajustes,atores=list(dict.fromkeys([*modelos,*fichas])))
+    r=dict(projeto=projeto,avisos=alertas,ajustes=ajustes,atores=list(dict.fromkeys([*modelos,*fichas,*desenhos])))
     if ajustes:r.update(f.salvar(f.Filme.model_validate(filme.model_dump()),projeto))
     return r

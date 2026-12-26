@@ -171,6 +171,8 @@ class Duelo:
         import elenco2d
         self.artes=elenco2d.carregar(c)
         self.arena=Arena(w,h,c.semente,f.recurso(c.fundo_duelo,f.FOTOS) if c.fundo_duelo else None)
+        self.arena.integral=c.fundo_integral
+        for arte in self.artes:arte.variar=c.variar_duelo
         self.particulas=np.random.default_rng(c.semente+88).random((108,5)).tolist()
 
     def quadro(self,segundo,fps=60):
@@ -180,6 +182,9 @@ class Duelo:
         real=tempo(segundo,c.golpes_duelo)
         t=foto.relogio(segundo,c.golpes_duelo,config)
         visao=foto.enquadrar(segundo,t,real,w,h,config)
+        if c.variar_duelo and config and config.estilo=='classico' and not config.tomadas:
+            # Duas composições fixas. Abrir espaço para o salto com corte, sem giro ou zoom.
+            visao=(0.,min(h*(.36 if 3.91<t<6.08 else .59),w*.232),h*.883,0.,0.)
         cam,s,chao=v=visao[:3]
         energia=max(pulso(real,a,.122) for a in CONTATOS)
         img=foto.criar_fundo(self.arena,real,visao,sat(c.intensidade*energia),config)

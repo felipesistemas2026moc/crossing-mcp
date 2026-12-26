@@ -113,6 +113,8 @@ def criar_fundo(arena,t,visao,energia,config):
     cam,s,chao,_,inclinacao=visao
     w,h=arena.w,arena.h
     if config and config.passe not in ('final','fundo'):return Image.new('RGB',(w,h))
+    if getattr(arena,'integral',False):
+        return Image.fromarray(arena.panorama.copy())
     # Um close usa o fundo distante fora de foco. O tamanho do rosto não deve
     # ampliar artificialmente a geometria do piso e dos efeitos distantes.
     if config and s>h*2.25:

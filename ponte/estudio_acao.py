@@ -20,8 +20,8 @@ def recursos_acao() -> dict:
                 nos_redesenho=len(rede_planos.portas())),captura=captura.diagnostico(),previsao=bloqueio.diagnostico(),
                 neural=neural.diagnostico(),redesenho=redesenho.diagnostico(),estilo_onnx=redesenho.diagnostico_onnx(),
                 palco_3d='coreografar_3d ou capturar_3d → avaliar_atores_3d → filmar_3d. Teste em câmera fixa, depois use ambiente floresta, direcao cinema e som_ambiente=true. Grave fichas em salvar_elenco_3d. Para poses externas use combinar_movimentos_3d. exportar_rig_3d requer Blender. Para pintura neural, redesenhar_video com ComfyUI configurado.',
-                cpu=['coreografar_3d','capturar_3d','avaliar_atores_3d','filmar_3d','animar_imagem','revisar_continuidade','montar_dialogo','criar_duelo','poses_duelo','importar_poses','montar_poses','animar_poses','planejar_3d','finalizar_movimento'],
-                direcao='Duelo 2D com PNGs do cliente: importar_midia por ator, validar_elenco e criar_duelo com personagens. Nunca substitua elenco ausente. Para coreografia livre, capture ou importe poses. Para fala use voz externa e teste a interpretação.',
+                cpu=['catalogo_cenas','criar_sequencia','consultar_movimentos','coreografar_3d','capturar_3d','avaliar_atores_3d','filmar_3d','animar_imagem','revisar_continuidade','montar_dialogo','criar_duelo','poses_duelo','importar_poses','montar_poses','animar_poses','planejar_3d','finalizar_movimento'],
+                direcao='Para planos com fundo, técnicas, efeitos ou poderes use catalogo_cenas e criar_sequencia. Para extrair referências autorizadas use estudar_movimento e consultar_movimentos. Duelo 2D com PNGs do cliente: importar_midia por ator, validar_elenco e criar_duelo com personagens. Nunca substitua elenco ausente. Para coreografia livre, capture ou importe poses. Para fala use voz externa e teste a interpretação.',
                 controle='Use animar_poses com passe esqueleto para controle por pose. Para profundidade use planejar_3d. Use as dimensões, a cadência e os arquivos do fluxo escolhido.',
                 limites='A disponibilidade indica pré-requisitos detectados. Teste um trecho antes de renderizar. Não confunda a projeção de poses 2D com captura de profundidade real.')
 
@@ -55,13 +55,13 @@ def animar_poses(poses:f.Arquivo,nome:str='Estudo de movimento',fundo:f.Arquivo|
                  elenco:tuple[Literal['hana','vesper'],Literal['hana','vesper']]|None=None,
                  passe:Literal['final','atores','hana','vesper','mascara','esqueleto','fundo']='final',
                  tomadas:list[f.Tomada]|None=None,resolucao:f.Resolucao='hd',fps:FPS=60,
-                 formato:f.Formato='horizontal',renderizar:bool=False,personagens:list[f.Lutador]|None=None) -> dict:
+                 formato:f.Formato='horizontal',renderizar:bool=False,personagens:list[f.Lutador]|None=None,efeitos_acao:list[f.Efeito]|None=None) -> dict:
     """Aplica uma captura a personagens com PNG transparente, um por ator, ou elenco interno escolhido explicitamente. Use passe esqueleto para guia de IA. Com renderizar inicia uma tarefa."""
     _,_,taxa,seq=coreografia.ler(poses)
     duracao=len(seq)/taxa
     if duracao<.1:raise ValueError('Use ao menos 0,1 s de poses.')
     direcao=f.DirecaoAcao(estilo='classico',passe=passe,tomadas=tomadas or [],hitstop=0,velocidade_fundo=0)
-    c=f.Cena(fonte='@mocap',poses=poses,duracao=duracao,fundo_duelo=fundo,elenco=elenco,personagens=personagens,direcao_acao=direcao)
+    c=f.Cena(fonte='@mocap',fundo_integral=bool(fundo),efeitos_acao=efeitos_acao or [],poses=poses,duracao=duracao,fundo_duelo=fundo,elenco=elenco,personagens=personagens,direcao_acao=direcao)
     plano=f.Filme(nome=nome,cenas=[c],resolucao=resolucao,fps=fps,formato=formato,fade=0)
     r=f.salvar(plano)
     r.update(atores=seq.shape[1],fps_origem=taxa,passe=passe)

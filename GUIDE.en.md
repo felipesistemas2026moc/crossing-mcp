@@ -2,7 +2,50 @@
 
 [Direct a 3D performance](ponte/PERFORMANCE.md) · [Edit in Blender](ponte/RIG.md) · [Neural redraw](ponte/REDRAW.md)
 
-**0.1.0-beta.13** · [Get started](README.en.md) · [Example projects](exemplos/planos.json) · [Release](https://github.com/felipesistemas2026moc/crossing-mcp/releases/tag/v0.1.0-beta.13)
+**0.2.0-beta.1** · [Get started](README.en.md) · [Example projects](exemplos/planos.json) · [Release](https://github.com/felipesistemas2026moc/crossing-mcp/releases/tag/v0.2.0-beta.1)
+
+## Directed animation and motion studies
+
+Call `catalogo_cenas` before proposing a shot. Use `avaliar_trabalho` with the actual request, time, media and output settings. The connected model supplies the artwork and choices. The renderer follows this structured plan. It cannot infer missing artwork or guarantee a requested likeness. Declare required capabilities by their catalog names in `exigencias` on **each** shot. If something is missing, stop and tell the user. Never silently replace a shot with a slide or a sample.
+
+### Seven-second supernova
+
+Send this to `criar_sequencia`. Set `validar_apenas` to false after checking the result. Render previews using `previa` at 0, 1.4, 1.68, 2.5, 4 and 6.8 seconds. Use `revisar` with visual checks and pass the accepted preview signature to `exportar`. Follow the job with `tarefa`.
+
+```json
+{"nome":"Stellar ejecta","resolucao":"hd","fps":30,"validar_apenas":true,
+ "planos":[{"tipo":"supernova","duracao":7,"evento":0.24,
+ "exigencias":["colapso","flash","choque","filamentos","detritos","particulas"]}]}
+```
+
+The default camera is stationary. The star contracts and the ejecta, rippled front, debris, wisps and shock evolve on the local clock. Every frame can be sampled independently. `buraco_negro` uses a differential disk, spiral infall, approximate lensing and jets. `estrela` shows granulation, prominences and a cutaway core. `orbita` rotates a globe, moves a satellite and sends a pulse. `voo_luz` projects a star field. These are cinematic approximations. They do not solve relativistic, stellar or fluid dynamics. The core and near-light flight are illustrative. Use your own equirectangular `textura` on stars and planets. The full `fundo` image replaces the star field.
+
+### Animate artwork without a slide transition
+
+Use one `importar_midia` call per file. Replace the sample paths below with returned `fonte` values from the same connection. Use the same cast names throughout. For changing silhouettes, draw additional cells. Provide aligned landmarks in local cell coordinates for deformation. The renderer moves pixels toward the interpolated positions and switches the source drawing at the midpoint. It does not infer hidden regions. Avoid folding the mesh and mark intentional holds. Use `animar_tracos` for hand-authored vector paths.
+
+```json
+{"nome":"Leap","fps":24,"validar_apenas":true,"planos":[{
+  "tipo":"anime","duracao":2,"fundo":"midia/valley.png","exigencias":["morph","choque"],
+  "camadas":[{"nome":"Rin","imagem":"midia/rin.png","grade":[3,1],
+    "poses":[
+      {"segundo":0,"celula":1,"centro":[0.21,0.6],"pontos":[[0.5,0.2],[0.46,0.6]],"acao":"crouch","arco":[0,-0.15]},
+      {"segundo":0.74,"celula":2,"centro":[0.51,0.36],"pontos":[[0.57,0.22],[0.52,0.5]],"acao":"leap","curva":"antecipar"},
+      {"segundo":1.5,"celula":3,"centro":[0.72,0.6],"pontos":[[0.61,0.35],[0.48,0.61]],"acao":"land"}]}],
+  "efeitos":[{"tipo":"choque","inicio":1.5,"fim":2,"origem":[0.72,0.88],"raio":0.28}]
+}]}
+```
+
+Layer order is back to front. `centro` uses fractions of the image, `altura` fractions of screen height, `giro` degrees. Cells start at 1. The grid supports up to 16 by 16. Key times are local seconds. For cloth and hair use separate transparent layers with `papel`, `atraso` and `vento`. Give each attack and response a distinct `acao`. Set `repetir_acao` only for intentional cycles. The repetition checks use cell indices, image digests and labels. A review of actual performance is still essential.
+
+Set `seguir` to a layer name to express an effect's origin in local UVs. Destinations remain in screen coordinates. `raio`, `fogo`, `agua`, `rastro` and `sinal` need a destination. Use `choque` or `deslocamento` for radial displacement. Control particle count, gravity, tint, radius and intensity. Camera keys take `segundo`, `centro`, `zoom`, `giro` and optional `corte`. A path starts at zero. `manter_camera` checks or inherits the preceding final framing. Use fresh drawings when the viewpoint changes. The ship camera moves through the projected composition, with depth motion in the flight preset.
+
+### Learn from a reference without training a model
+
+1. Upload an authorized MP4 up to 16 MiB. Call `estudar_movimento` with `video`, `acao`, `atores` (1 or 2), `fps`, `inicio`, `duracao` and optional labels `camera`, `direcao`, `efeitos`, `origem`. Use the motion profile. For close-ups of one person set `janela` to a normalized bounding rectangle [x,y,width,height]. A window cannot be transferred as a full body.
+2. Poll `tarefa`. Inspect `consultar_movimentos` by search or study ID. Check the recommended windows, key indices, visibility and cuts. At most 96 sampled frames per analysis window. Sparse optical flow reports median translation and residual motion at 288 px width. Parallax, zoom and cuts can affect this heuristic. For detailed DWPose, request `quadro` starting at zero, `ator` starting at one and a group such as `mao_direita`. A score is a detector estimate. Manually verify fingers, occlusions and identity.
+3. For an eligible full-body window use `transferir_estudo` with `estudo`, one-based `trecho`, `fundo` and an array of `personagens` with `nome`, `imagem` and optionally COCO18 `juntas`. Supply a separate full-body A-pose PNG per actor. Use `apoio_continuo` only when at least one foot stays on the ground. Use `efeitos_acao` for timed screen effects. For custom edits use the COCO18 `guia` in `montar_poses` and `animar_poses`. Detailed face and hand points are review data, not automatic finger animation.
+4. Each grant has its own studies. Connected models can add studies, inspect the library and direct new shots within that grant. No public dataset, model training, implicit sharing, network download or automatic approval is involved.
 
 ## Production checks
 

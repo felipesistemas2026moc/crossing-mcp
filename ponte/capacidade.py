@@ -163,6 +163,9 @@ def tipos(texto):
     if rig or multi or atuar or mosaic or redraw:
         if 'montagem' in nomes and not re.search('montagem|corte|transic|junt|mp4',t):nomes.remove('montagem')
         if 'ideia' in nomes and 'ideia' not in t:nomes.remove('ideia')
+    if re.search(r'supernova|buraco negro|black hole|acre[sc]|accretion|estrela turbulenta|sat[eé]lite|velocidade da luz|voo_luz|fusao nuclear|promin[eê]ncia solar',t):
+        nomes=[x for x in nomes if x not in ('ideia','montagem','animacao_3d')]
+        nomes.insert(0,'animacao_3d')
     return nomes or ['montagem']
 
 def espaco(hw,duracao,resolucao,fps):
@@ -184,6 +187,8 @@ def avaliar(pedido='',tipo='automatico',duracao=10,resolucao='fullhd',fps=24,arq
     if tipo=='automatico' and ((projeto and any(c.personagens for c in p.cenas) and not pedido.strip()) or
             (sum(x.lower().endswith(('.png','.webp')) for x in fontes)>=2 and re.search('(?i)duelo|luta|fight|combate|battle| vs ',pedido) and not re.search('(?i)3d|blender|wan|neural',pedido))):
         alvos=['anime']
+    if projeto and tipo=='automatico' and any(c.plano for c in p.cenas) and not pedido.strip():
+        alvos=list(dict.fromkeys('anime' if c.plano.tipo=='anime' else 'animacao_3d' for c in p.cenas if c.plano))
     if projeto and tipo=='automatico' and any(c.fonte=='@tracos' for c in p.cenas) and not pedido.strip():
         alvos=['anime']
     if tipo=='automatico' and re.search(r'\b(feminina|helena|narradora)\b',pedido,re.I) and 'narracao' not in alvos:
@@ -204,7 +209,7 @@ def avaliar(pedido='',tipo='automatico',duracao=10,resolucao='fullhd',fps=24,arq
     invalidos=[]
     ext=[]
     for nome in fontes:
-        if nome in ('@tracos','@aneis','@mundo','@voo','@vale','@acao','@duelo','@mocap','@desenho','@apresentador','@anime'):continue
+        if nome in ('@plano','@tracos','@aneis','@mundo','@voo','@vale','@acao','@duelo','@mocap','@desenho','@apresentador','@anime'):continue
         try:ext.append(f.recurso(nome,f.FOTOS+f.VIDEOS+f.AUDIOS+('.srt','.zip','.json')).suffix.lower())
         except ValueError:invalidos.append(nome[:220])
     from planejamento import orientar,consolidar
@@ -227,6 +232,14 @@ def avaliar(pedido='',tipo='automatico',duracao=10,resolucao='fullhd',fps=24,arq
                 dica='Para dois atores use personagens com nome e imagem do PNG transparente de cada um. Se não conseguir preparar o elenco, pare e informe a causa. Nunca escolha exemplos automaticamente. Use sonorizar_duelo para sincronizar variações de efeitos.'
                 if not projeto and sum(e in f.FOTOS for e in ext)<2:
                     cond.append('Envie as duas artes com importar_midia e valide os personagens antes de criar_duelo.')
+        if (chave=='animacao_3d' and ((projeto and any(c.plano for c in p.cenas)) or re.search('(?i)supernova|buraco negro|black hole|disco de acre|accretion|estrela|orbita|órbita|sat[eé]lite|velocidade da luz|voo_luz|fus[aã]o nuclear|promin[eê]ncia',pedido))) or (chave=='anime' and re.search(r'(?i)poder|magia|camadas|jutsu|cen[aá]rio|floresta|morph|supernova|c[oô]rvo|efeitos|fire|forest|magic|powers',pedido)):
+            fluxo='catalogo_cenas → importar_midia → criar_sequencia → previa → revisar → exportar → tarefa'
+            dica='Declare cada recurso em exigencias, use validar_apenas=true e interrompa se faltar algum. Espaço é ilustração procedural. Para anime envie fundo e PNG transparente por camada. Nunca recupere com um slide, arena ou personagem genérico.'
+            if chave=='anime':
+                cond=[x for x in cond if 'criar_duelo' not in x]
+                if not projeto and sum(e in f.FOTOS for e in ext)<2:cond.append('Forneça cenário e desenhos em camadas antes da produção.')
+        if chave=='anime' and projeto and any(c.plano for c in p.cenas):
+            fluxo='previa → revisar_continuidade → revisar → exportar → tarefa → revisar_fluidez'
         if chave=='mixagem':
             fluxo='importar_midia → mixar_som → ouvir_trecho'
             if not set(ext).intersection(f.VIDEOS) and not {'montagem','video_ia','atuacao_3d','multivista','redesenho','estilo_onnx','anime'}.intersection(alvos):
@@ -264,6 +277,9 @@ def avaliar(pedido='',tipo='automatico',duracao=10,resolucao='fullhd',fps=24,arq
         if chave=='filme_narrado' and externa and not env['whisper'] and '.srt' not in ext:cond.append('Inclua legendas_prontas.')
         if (chave=='transcricao' or (chave=='filme_narrado' and not externa)) and not env['whisper']:bloqueios.append('Whisper indisponível.')
         if chave=='captura':
+            if re.search('(?i)estud|biblioteca|133|dedo|close|refer[eê]ncia',pedido):
+                fluxo='importar_midia → estudar_movimento → tarefa → consultar_movimentos → montar_poses → animar_poses'
+                dica='Vídeo autorizado de corpo inteiro ou janela para um close. Valide grupos, cobertura e cortes antes de transferir os dados.'
             if '.json' not in ext:
                 if not env.get('captura',{}).get('disponivel'):bloqueios.append('Instale o perfil movimento para extrair poses ou forneça JSON OpenPose.')
                 if not set(ext).intersection(('.mov','.mp4')):cond.append('Forneça MP4 ou MOV autorizado.')
@@ -297,7 +313,7 @@ def avaliar(pedido='',tipo='automatico',duracao=10,resolucao='fullhd',fps=24,arq
             if resolucao in ('fullhd','4k') or fps!=24:cond.append('A resolução ou os fps de entrega excedem o formato nativo. Confirme conversão.')
             if bloqueios:dica+=' Ofereça montagem com fotos, clipes existentes ou os cenários espaciais nativos. Aguarde a escolha.'
         if chave=='distribuido' and not env['colaborador']:cond.append('Nenhum colaborador conectado. O Linux pode processar sozinho.')
-        if chave=='animacao_3d' and 'bloqueio' not in alvos and not re.search('mundo|planet|espaço|estrel|universo|aneis|anéis|voo|órbita|galáxia|montanha|vale|lago',pedido,re.I):
+        if chave=='animacao_3d' and 'bloqueio' not in alvos and 'criar_sequencia' not in fluxo and not re.search('mundo|planet|espaço|estrel|universo|aneis|anéis|voo|órbita|galáxia|montanha|vale|lago',pedido,re.I):
             cond.append('Verifique o tema. O 3D nativo oferece espaço e paisagem de montanha com lago.')
         precisa={'transcricao':(f.AUDIOS+f.VIDEOS,'áudio ou vídeo com som'),'filme_narrado':(f.FOTOS,'fotos e roteiro'),
                  'studio':(('.zip',),'ZIP do Studio 14'),'ritmo':(f.AUDIOS,'trilha musical')}

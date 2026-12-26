@@ -104,6 +104,15 @@ class Marionete:
             if i==18:dis-=((.029+.033*u)*alt)**2
             usar=dis<melhor
             ids[usar]=k;melhor[usar]=dis[usar]
+        # A faixa do rosto jamais deve rodar com ombro ou tórax.
+        eixo=(coords[:,0]-p[1,0])/alt
+        nivel=(coords[:,1]-p[1,1])/alt
+        face=(np.abs(eixo)<.141)&(nivel<-.039)
+        ids[face]=5
+        for om,braco in ((2,6),(5,7)):
+            x=(coords[:,0]-p[om,0])/alt*np.sign(p[om,0]-p[1,0])
+            y=(coords[:,1]-p[om,1])/alt
+            ids[(ids==4)&(x>.022)&(y>-.032)&(y<.14)]=braco
         # Unir apenas as partes vizinhas. Rótulos corporais permanecem rígidos.
         for k,(i,j,_) in enumerate(pecas):
             mask=np.zeros((h,w),np.uint8)
@@ -115,6 +124,18 @@ class Marionete:
             if i==18:
                 for n in (2,5,8,11):cv.circle(mask,tuple(np.int32(p[n])),int((.047 if n in (2,5) else .06)*alt),255,-1)
             mask=cv.dilate(mask,cv.getStructuringElement(cv.MORPH_ELLIPSE,(5,5)))
+            if i!=1:
+                mask[:max(0,round(p[1,1]-.039*alt)),max(0,round(p[1,0]-.128*alt)):round(p[1,0]+.128*alt)]=0
+            if i==18:
+                for om in (2,5):
+                    cx=round(p[om,0])
+                    if cx<p[1,0]:mask[:,:max(0,cx-round(.023*alt))]=0
+                    else:mask[:,cx+round(.023*alt):]=0
+            mask[a[:,:,3]<10]=0
+            count,labels,stats,_=cv.connectedComponentsWithStats(mask)
+            if count>2:
+                area=stats[1:,cv.CC_STAT_AREA]
+                mask[np.r_[False,area<max(8,area.max()*.025)][labels]]=0
             x,y,l,b=cv.boundingRect(mask)
             if not l or not b:raise ValueError('Parte corporal vazia. Confira o desenho e os pivôs.')
             rec=a[y:y+b,x:x+l].copy()
@@ -173,7 +194,7 @@ class Marionete:
             q[i+2]=q[i+1]+tam(p[i+2]-p[i+1])*vetor(ponta)
         return q
 
-    def desenhar(self,img,t,x,y,altura,lado,pose=None,mascara=False):
+    def desenhar(self,img,t,x,y,altura,lado,pose=None,mascara=False,projetada=False):
         q=self.pose(t) if pose is None else pose
         escala=altura/self.alt
         H,W=img.shape[:2]
@@ -184,8 +205,17 @@ class Marionete:
         cv.fillConvexPoly(img,anel,tinta,cv.LINE_AA)
         for i,j in ((8,9),(11,12)):
             cv.line(img,tela(q[18]),tela(q[i]+(q[j]-q[i])*.16),tinta,max(1,int(altura*.097)),cv.LINE_AA)
-        for i,j,origem,rec in self.partes:
+        camadas=self.partes
+        if projetada:
+            # A manga passa atrás da frente do tronco, a mão passa à frente.
+            camadas=sorted(camadas,key=lambda p: {2:1,5:1,18:2,1:3,3:4,6:4}.get(p[0],0))
+        for i,j,origem,rec in camadas:
             R=escala_xy@rot(ang(q[j]-q[i])-ang(self.p[j]-self.p[i]))
+            if projetada and i not in (1,18):
+                v=self.p[j]-self.p[i]
+                l=tam(v)
+                eixo=v/l
+                R=R@(np.eye(2)+(tam(q[j]-q[i])/l-1)*np.outer(eixo,eixo))
             pos=np.array([x,y])+escala_xy@(q[i]-self.base)-R@origem
             h,w=rec.shape[:2]
             pts=np.float64([[0,0],[w,0],[0,h],[w,h]])@R.T+pos

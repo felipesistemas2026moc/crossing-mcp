@@ -226,6 +226,8 @@ class Movimento:
         self.frames=frames
         self.arena=Arena(w,h,c.semente,f.recurso(c.fundo_duelo,f.FOTOS) if c.fundo_duelo else None)
 
+        self.arena.integral=c.fundo_integral
+
     def quadro(self,t):
         w,h=self.w,self.h
         config=self.c.direcao_acao
@@ -257,6 +259,16 @@ class Movimento:
                 ator[:,0]=w-1-ator[:,0]
             p=ajustar(ator,self.escala[i]*z,espelho)
             if not p:continue
+            if self.artes and self.artes[i].rig:
+                # A projeção frontal dos membros pode encurtar durante uma rotação.
+                # Usar o cotovelo observado evita a inversão da dobra da IK.
+                p['s']=self.escala[i]*z
+                p['projetada']=True
+                for lado,suf in enumerate(('','2')):
+                    a0=3*((lado+int(espelho))%2)
+                    for chave,indice in [('cotovelo',3),('mao',4),('joelho',9),('tornozelo',10)]:
+                        amostra=ator[indice+a0]
+                        if amostra[2]>.14:p[chave+suf]=tuple(amostra[:2])
             movimento=self.movimentos[i]
             atraso=movimento[a].copy() if self.cortes[i][b] else movimento[a]*(1-k)+movimento[b]*k
             if espelho:atraso[::2]*=-1

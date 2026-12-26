@@ -46,7 +46,8 @@ mcp=FastMCP('Crossing',log_level='ERROR',instructions=(
     'Use revisar_continuidade e montar_dialogo para múltiplos atores. Para vídeo neural use recomendar_fluxo. '
     'Para animação e captura comece com recursos_acao. Para vídeo guia use capturar_movimento ou importar_poses, '
     'montar_poses e animar_poses. Use planejar_3d para passes e Blender, estilizar_video apenas com o fluxo disponível. '
-    'Para anime ou traço desenhado use 2D por padrão. Use animar_tracos com contornos e sombras por pose ou animar_imagem com desenhos sequenciais. Preserve a identidade e confira apoio dos pés. Só escolha 3D em anime se solicitado. Para combate 3D prefira coreografar_3d ou capturar_3d, avaliar_atores_3d, filmar_3d em câmera fixa, depois use planejar_camera_3d ou direcao cinema. Para floresta viva use ambiente floresta, som_ambiente=true, vento e impacto. Varie x, z, rumo, altura ou use combinar_movimentos_3d. Grave elenco original em salvar_elenco_3d e ative técnicas por ator. '
+    'Para anime dirigido com cenário específico, mudança de poses ou poderes, ou para supernova, estrela, buraco negro, órbita e voo de luz, use catalogo_cenas e criar_sequencia. Declare exigencias e valide antes. O modelo de duelo tem cinco contatos fixos e arena de eclipse. Não o use como substituto. Não prometa realismo físico nem crie slides quando faltar um efeito. '
+        'Para anime ou traço desenhado use 2D por padrão. Use animar_tracos com contornos e sombras por pose ou animar_imagem com desenhos sequenciais. Preserve a identidade e confira apoio dos pés. Só escolha 3D em anime se solicitado. Para combate 3D prefira coreografar_3d ou capturar_3d, avaliar_atores_3d, filmar_3d em câmera fixa, depois use planejar_camera_3d ou direcao cinema. Para floresta viva use ambiente floresta, som_ambiente=true, vento e impacto. Varie x, z, rumo, altura ou use combinar_movimentos_3d. Grave elenco original em salvar_elenco_3d e ative técnicas por ator. '
     'Use exportar_rig_3d para edição no Blender e redesenhar_video para acabamento neural disponível. Para espadas use preparar_duelo. '
     'Use os geradores do cliente para arte e áudio, importar_midia por arquivo, '
     'montar_efeitos, criar_duelo, previa, exportar e revisar_fluidez. Faça alternativas com mixar_som. '
@@ -71,7 +72,7 @@ def recursos() -> dict:
         recomendacoes={k:dict(fluxo='produzir_ideia → tarefa',orientacao='Envie a gravação do cliente em audio_narracao. Use legendas_prontas ou transcrição local.') if f.voz_cliente() and k in ('narracao','filme_narrado') else dict(fluxo=v[0],orientacao=v[1]) for k,v in capacidade.GUIA.items()},
         modelos=dict(wan=env['wan'],piper=speech.PIPER.is_file() and not f.voz_cliente(),vozes=env['vozes'],whisper=env['whisper'],
         profundidade=(speech.MODELS/'depth-anything-v2-small.onnx').is_file(),voz_windows=os.name=='nt' and not f.voz_cliente()),
-        nativo={'@tracos':'Curvas 2D e poses vetoriais. Use animar_tracos.', '@desenho':'PNG articulado com COCO18 ou grade de desenhos. Use animar_imagem.', '@mocap':'Movimento COCO18 com um ou dois desenhos originais. Use animar_poses.', '@duelo':'Duelo 2D com 2 PNGs externos ou grades transparentes via personagens. validar_elenco, criar_duelo. Elenco interno apenas explícito.', '@aneis':'gigante gasoso com anéis','@mundo':'planeta oceânico','@voo':'voo entre estrelas','@acao':'Hana em ação, corrida, salto e golpe no telhado. Use 8 segundos, intensidade 1 e 60 fps. Para um trecho, ajuste inicio, duracao e velocidade.', '@anime':'atores e desenhos em camadas com poses, expressões, fala e câmera','@vale':'montanhas e reflexos no lago em 3D','@apresentador':'Lume, personagem 2D articulado pela voz e SRT'},
+        nativo={'@plano':'Planos 2D com efeitos ou astros procedurais. Consulte catalogo_cenas e criar_sequencia.', '@tracos':'Curvas 2D e poses vetoriais. Use animar_tracos.', '@desenho':'PNG articulado com COCO18 ou grade de desenhos. Use animar_imagem.', '@mocap':'Movimento COCO18 com um ou dois desenhos originais. Use animar_poses.', '@duelo':'Duelo 2D com 2 PNGs externos ou grades transparentes via personagens. validar_elenco, criar_duelo. Elenco interno apenas explícito.', '@aneis':'gigante gasoso com anéis','@mundo':'planeta oceânico','@voo':'voo entre estrelas','@acao':'Hana em ação, corrida, salto e golpe no telhado. Use 8 segundos, intensidade 1 e 60 fps. Para um trecho, ajuste inicio, duracao e velocidade.', '@anime':'atores e desenhos em camadas com poses, expressões, fala e câmera','@vale':'montanhas e reflexos no lago em 3D','@apresentador':'Lume, personagem 2D articulado pela voz e SRT'},
         limites='Até 100 cenas e 30 minutos. Formatos vertical, horizontal ou quadrado. Até 4K e 60 fps de saída.')
 
 
@@ -131,6 +132,8 @@ def preparar_duelo(ambiente:str='observatório nas montanhas sob um eclipse',mus
     return dict(duracao=9,fps=60,golpes=tempos,quadros_contato=[round(t*60) for t in tempos],
         direcao=dict(estilo='cinema',hitstop=3,impacto_pb=False),
         atores=personagens or [],requer_elenco=True,
+        cenario='Forneça uma imagem em fundo para substituir a arena inteira. Sem ela o cenário é o eclipse. Não prossiga se for incompatível.',
+        alternativa='Para coreografia personalizada use criar_sequencia com camadas ou estudar_movimento e transferir_estudo. Efeitos em efeitos_acao.',
         pngs_na_biblioteca=[a for a in f.inventario() if a.lower().endswith('.png')][:60],
         arte_por_ator='PNG com transparência real, corpo inteiro voltado à direita, sem armas, braços separados do tronco e pés visíveis. Para poses difíceis prefira uma grade com arma desenhada e poses por segundo. Use espelhar=true para arte voltada à esquerda.',
         controle='Se DWPose falhar, forneça juntas COCO18 [x,y] normalizadas ou grade [colunas,linhas]. Ordem COCO: nariz, pescoço, ombro/cotovelo/punho direitos, esquerdos, quadril/joelho/tornozelo direitos, esquerdos, olhos D/E, orelhas D/E.',
@@ -154,14 +157,17 @@ def criar_duelo(nome:str='Eclipse',fundo:f.Arquivo|None=None,trilha:f.Arquivo|No
                 golpes:tuple[float,float,float,float,float]|None=None,inverter:bool=False,
                 resolucao:f.Resolucao='fullhd',intensidade:f.Ganho=1.,semente:int=42,
                 renderizar:bool=False,direcao:f.DirecaoAcao|None=None,
-                personagens:list[f.Lutador]|None=None,usar_padrao:bool=False) -> dict:
-    """Duelo 2D de 9 s a 60 fps. Para elenco próprio envie dois personagens com nome e imagem (fonte de importar_midia, PNG transparente). Use validar_elenco antes. Sem substituição. usar_padrao=true exclusivamente para Hana e Vesper por escolha explícita. direcao={} ativa câmera de cinema."""
+                personagens:list[f.Lutador]|None=None,usar_padrao:bool=False,
+                efeitos_acao:list[f.Efeito]|None=None) -> dict:
+    """Duelo 2D de 9 s a 60 fps. Para elenco próprio envie dois personagens com nome e imagem (fonte de importar_midia, PNG transparente). Use validar_elenco antes. Sem substituição. usar_padrao=true exclusivamente para Hana e Vesper por escolha explícita. Omitir direcao com PNGs usa planos fixos. fundo substitui a arena inteira. Sem fundo usa eclipse. Para cenário obrigatório ou coreografia livre use criar_sequencia."""
     if usar_padrao and personagens is not None:
         raise ValueError('ELENCO_CONFLITO: remova usar_padrao ao enviar personagens.')
     if not usar_padrao and (personagens is None or len(personagens)!=2):
         raise ValueError('ELENCO_INCOMPLETO: forneça dois personagens com nome e imagem de importar_midia. Nenhum vídeo foi criado.')
     elenco=('hana','vesper') if usar_padrao else None
-    cena=f.Cena(fonte='@duelo',duracao=9,personagens=personagens,elenco=elenco,fundo_duelo=fundo,golpes_duelo=golpes,inverter_duelo=inverter,direcao_acao=direcao,
+    if personagens and direcao is None:
+        direcao=f.DirecaoAcao(estilo='classico',tremor=0,velocidade_fundo=0)
+    cena=f.Cena(fonte='@duelo',duracao=9,variar_duelo=bool(personagens),fundo_integral=bool(fundo),efeitos_acao=efeitos_acao or [],personagens=personagens,elenco=elenco,fundo_duelo=fundo,golpes_duelo=golpes,inverter_duelo=inverter,direcao_acao=direcao,
                 intensidade=intensidade,semente=semente,som_efeito=efeitos,volume_efeito=.78)
     plano=f.Filme(nome=nome,fps=60,cenas=[cena],resolucao=resolucao,fade=.12,normalizar=True,
                   ambiente=ambiente,volume_ambiente=.13,trilha=trilha,volume_trilha=.43,voz=voz)
@@ -583,6 +589,12 @@ def exportar_serie(serie:f.Id) -> dict:
     capitulos.consultar(serie)
     return tarefas.iniciar('serie',dict(serie=serie))
 
+import planos2d,oficina
+mcp.tool()(oficina.estudar_movimento)
+mcp.tool()(oficina.consultar_movimentos)
+mcp.tool()(oficina.transferir_estudo)
+mcp.tool()(planos2d.catalogo_cenas)
+mcp.tool()(planos2d.criar_sequencia)
 estudio_acao.registrar(mcp)
 encenacao3d.registrar(mcp)
 

@@ -1,5 +1,14 @@
 # Direção de anime e desenho em camadas
 
+## Direção por planos e biblioteca privada
+
+Consulte `catalogo_cenas` e `avaliar_trabalho`. Para um cenário específico e ações livres, use `criar_sequencia` com `validar_apenas=true` e `exigencias` por plano. Se algo faltar, informe a limitação e pare. Repita com `validar_apenas=false` para salvar. Confira a prévia, revise e exporte. Veja [exemplos em JSON](../GUIDE.en.md#directed-animation-and-motion-studies).
+
+- Em anime, forneça o fundo completo e cada camada PNG por `importar_midia`. Defina `grade`, `poses`, ações distintas e os mesmos marcos UV em cada pose para deformação. Use novos desenhos nos cortes, nas oclusões e nas mudanças de ângulo. A câmera fica parada quando omitida. Há ventos, atrasos, arcos e efeitos por tempo. `repetir_acao` libera ciclos deliberados.
+- Em `estudar_movimento`, envie o vídeo autorizado e as etiquetas da ação. Use `tarefa` e `consultar_movimentos` para identificar trechos corporais, cortes, fluxo óptico e grupos DWPose. Para um close, use `janela` normalizada. `transferir_estudo` utiliza um trecho corporal por vez, com PNG articulável por ator e fundo. `apoio_continuo` só é adequado sem saltos. O corpo usa COCO18. Até 133 pontos ficam disponíveis para conferir mãos, pés e rosto. Revise as estimativas antes de reutilizar.
+- Para espaço, use `supernova`, `estrela`, `orbita`, `buraco_negro` ou `voo_luz`. São ilustrações procedurais. A fusão é representada em corte. Não há simulação relativística ou hidrodinâmica.
+- Cada concessão tem a própria biblioteca. Os estudos guardam medidas e referências, sem treinamento automático de pesos. Os efeitos e o elenco dependem de arquivos enviados na mesma conexão.
+
 ## Desenho 2D em movimento
 
 Para uma luta de anime, use `avaliar_trabalho` com `tipo="anime"`. Em `animar_tracos`, a IA conectada ou o artista fornece o desenho. Veja o [exemplo de uma pálpebra](../GUIDE.en.md#draw-a-shot-in-2d). Cada camada tem um contorno com pontos e curvas cúbicas em coordenadas normalizadas, com origem no alto à esquerda. Use preenchimento sem tinta para sombras. As camadas seguem a ordem do fundo para a frente.

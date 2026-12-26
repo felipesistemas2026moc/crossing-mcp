@@ -111,7 +111,19 @@ async def verificar(s,cliente,aprovar,revogar,local=True,estender=None):
         seq=await ferramenta('coreografar_3d',fps=24)
         check=await ferramenta('avaliar_atores_3d',poses=seq['fonte'])
         assert len(check['atores'])==2 and check['quadros']==144
-        assert {'validar_elenco','sonorizar_duelo'}<=lista
+        assert {'validar_elenco','sonorizar_duelo','estudar_movimento','consultar_movimentos','transferir_estudo','catalogo_cenas','criar_sequencia'}<=lista
+        a=await ferramenta('catalogo_cenas')
+        assert 'supernova' in a['planos']
+        valid=await ferramenta('criar_sequencia',planos=[dict(tipo='supernova',duracao=7)],validar_apenas=True)
+        assert 'projeto' not in valid
+        neg=(await pedir('POST','/mcp',[200],headers=headers,json=dict(jsonrpc='2.0',id=2,method='tools/call',
+            params=dict(name='criar_sequencia',arguments=dict(planos=[dict(tipo='supernova',duracao=7,exigencias=['teleporte'])]))))).json()['result']
+        assert neg['isError'] and 'PLANO_INDISPONIVEL' in neg['content'][0]['text']
+        nova=await ferramenta('criar_sequencia',planos=[dict(tipo='supernova',duracao=7)],fps=30,resolucao='rascunho')
+        assert nova['quadros']==210
+        vista=await rpc('tools/call',dict(name='previa',arguments=dict(projeto=nova['projeto'],segundo=3.6)))
+        assert vista['content'][0]['type']=='image'
+        assert not (await ferramenta('consultar_movimentos'))['estudos']
         recusa=(await pedir('POST','/mcp',[200],headers=headers,json=dict(jsonrpc='2.0',id=2,method='tools/call',
             params=dict(name='criar_duelo',arguments=dict(renderizar=True))))).json()['result']
         assert recusa['isError'] and 'ELENCO_INCOMPLETO' in recusa['content'][0]['text']
@@ -191,6 +203,8 @@ async def multiplos(cl,c):
         if r.status_code!=200:raise RuntimeError((nome,r.status_code,r.text[:110]))
         return r.json()['resultado']
     par=[]
+    bloqueada=await cl.post('/v1/tools/criar_sequencia',headers=hx,json=dict(planos=[dict(tipo='orbita',duracao=7,exigencias=['wormhole'])]))
+    assert bloqueada.status_code==422 and 'PLANO_INDISPONIVEL' in bloqueada.text
     for n,b64 in enumerate(figuras()):
         m=await fazer(hx,'importar_midia',tipo='imagem',dados_base64=b64)
         par.append(dict(nome='Externo '+str(n),imagem=m['fonte'],grade=[2,1]))

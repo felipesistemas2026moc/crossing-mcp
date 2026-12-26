@@ -127,7 +127,7 @@ class _Trilha:
             self.id = ident
 
 
-def _rastrear(leituras,n,fps):
+def _rastrear(leituras,n,fps,selecionar=None):
     """Associação conjunta das duas pessoas. Mantém uma vaga vazia durante a oclusão."""
     trilhas = [_Trilha() for _ in range(n)]
     dados = np.zeros((len(leituras),n,18,3),dtype=np.float64)
@@ -162,6 +162,7 @@ def _rastrear(leituras,n,fps):
             if j>=0:
                 trilhas[i].seguir(*det[j],t,fps)
                 dados[t,i] = det[j][0]
+                if selecionar is not None:selecionar(t,i,det[j][0])
     # Filtro temporal simétrico apenas onde há três leituras consecutivas.
     # Limita a correção a 0,65% por eixo. Não cria pontos invisíveis nem desloca o tempo.
     if len(dados)>=3:
@@ -357,7 +358,7 @@ class _DWPose:
         ids = cv2.dnn.NMSBoxes(selecionados,pesos,.3,.45)
         return [selecionados[i] for i in np.asarray(ids).ravel()[:2]]
 
-    def corpo(self,rgb,caixa):
+    def corpo(self,rgb,caixa,completo=False):
         _,_,w,h = self.pose
         x,y,l,a = caixa
         escala = min(w/l,h/a)/1.25
@@ -375,7 +376,7 @@ class _DWPose:
         if (sx.ndim!=3 or sx.shape[0]!=1 or sx.shape[1] not in (17,133) or
                 sy.shape!=(*sx.shape[:2],h*2) or sx.shape[2]!=w*2):
             raise ValueError('DWPose incompatível. Use SimCC de 17 ou 133 pontos com escala 2.')
-        sx,sy = sx[0,:17],sy[0,:17]
+        sx,sy = sx[0],sy[0]
         prob = np.minimum(sx.max(axis=1),sy.max(axis=1))
         x = (sx.argmax(axis=1)/(2*escala)+ox)/rgb.shape[1]
         y = (sy.argmax(axis=1)/(2*escala)+oy)/rgb.shape[0]
@@ -386,7 +387,7 @@ class _DWPose:
         if min(pts[5,2],pts[6,2])>0:
             coco[1,:2] = (pts[5,:2]+pts[6,:2])*.5
             coco[1,2] = min(pts[5,2],pts[6,2])
-        return coco
+        return (coco,pts) if completo else coco
 
 
 def _video(caminho,fps,inicio,duracao,limite,cancel):

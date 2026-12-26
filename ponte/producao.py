@@ -15,6 +15,8 @@ def normal(t):
     return unicodedata.normalize('NFKD',t.lower()).encode('ascii','ignore').decode()
 
 def decidir(ideia,fontes,tecnica,modo,env):
+    if tecnica in ('automatica','espaco','grafismo') and re.search(r'supernova|buraco negro|black hole|disco de acre|fusao nuclear|velocidade da luz|explosao estelar|accretion disk',normal(ideia)):
+        raise ValueError('PLANO_ESPECIFICO: consulte catalogo_cenas e use criar_sequencia com exigencias. Nenhuma cena genérica criada.')
     espacial=bool(re.search(r'\b(planet\w*|cosmos|universo|sistema solar|astronomi\w*|via lactea|orbita|estrel\w*|saturno|aneis|espaco sideral|galaxia\w*|terra vista do espaco)\b',normal(ideia)))
     neural='video_ia' in capacidade.tipos(ideia) or bool(re.search(r'\b(filmagem real|video generativo|cinema realista|video por difusao)\b',normal(ideia)))
     if tecnica=='automatica':

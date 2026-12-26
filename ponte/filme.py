@@ -284,7 +284,13 @@ class Lutador(Dados):
         return self
 
 
+from roteiro2d import Plano,Efeito
+
 class Cena(Dados):
+    plano:Plano|None=None
+    fundo_integral:bool=False
+    variar_duelo:bool=False
+    efeitos_acao:list[Efeito]=Field(default_factory=list,max_length=40)
     tracos:Tracos|None=None
     desenho:Desenho|None=None
     anime:Anime|None=None
@@ -327,6 +333,9 @@ class Cena(Dados):
     volume_efeito: Ganho = .65
 
     def arquivo(self):
+        if (self.fonte=='@plano')!=bool(self.plano):raise ValueError('PLANO_FICHA: combine @plano com plano.')
+        if self.plano and self.inicio+self.duracao*self.velocidade>self.plano.duracao+.00001:
+            raise ValueError('PLANO_TEMPO: trecho fora da animação.')
         if (self.fonte=='@tracos') != bool(self.tracos):
             raise ValueError('Combine @tracos com uma ficha tracos.')
         if (self.fonte=='@desenho') != bool(self.desenho):raise ValueError('Combine @desenho com uma ficha desenho.')
@@ -359,6 +368,16 @@ class Cena(Dados):
         if (self.golpes_duelo or self.fundo_duelo or self.inverter_duelo) and self.fonte not in ('@duelo','@mocap'):
             raise ValueError('Os controles de duelo exigem @duelo.')
         if self.fundo_duelo:recurso(self.fundo_duelo,FOTOS)
+        if self.fundo_integral and not self.fundo_duelo:
+            raise ValueError('PLANO_FUNDO: informe uma imagem de cenário.')
+        if self.variar_duelo and self.fonte!='@duelo':
+            raise ValueError('PLANO_COREOGRAFIA: variar_duelo exige @duelo.')
+        if self.efeitos_acao:
+            if self.fonte not in ('@duelo','@mocap') or sum(e.quantidade for e in self.efeitos_acao)>40000:
+                raise ValueError('PLANO_EFEITOS: use até 40 mil partículas em duelo ou captura.')
+            for e in self.efeitos_acao:
+                if e.seguir or not 0<=e.inicio<e.fim<=self.duracao or (e.tipo in ('raio','rastro','sinal','agua','fogo') and e.destino is None):
+                    raise ValueError('PLANO_EFEITOS: use tempos locais e origem e destino em coordenadas de tela. Para seguir camadas use criar_sequencia.')
         if self.golpes_duelo:
             pontos=(0.,*self.golpes_duelo,9.)
             if any(b-a<.25-1e-8 for a,b in zip(pontos,pontos[1:])):
@@ -370,7 +389,7 @@ class Cena(Dados):
             if any(b-a<.20-1e-8 for a,b in zip(pontos,pontos[1:])):
                 raise ValueError('Separe as cinco batidas de ação por 0,2 s ou mais entre 0 e 8 segundos.')
         if self.anime and self.fonte!='@anime':raise ValueError('Use a fonte @anime com a ficha anime.')
-        if self.fonte in ('@tracos','@desenho','@aneis','@mundo','@voo','@vale','@acao','@duelo','@mocap','@apresentador','@anime'):
+        if self.fonte in ('@plano','@tracos','@desenho','@aneis','@mundo','@voo','@vale','@acao','@duelo','@mocap','@apresentador','@anime'):
             return None
         return recurso(self.fonte)
 
@@ -430,6 +449,9 @@ class Filme(Dados):
             raise ValueError('Início da voz fora da sequência.')
         for c in self.cenas:
             c.arquivo()
+            if c.plano:
+                import planos2d
+                planos2d.verificar(c.plano)
             if c.personagens:
                 import elenco2d
                 elenco2d.conferir(c)

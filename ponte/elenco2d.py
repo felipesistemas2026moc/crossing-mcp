@@ -69,6 +69,7 @@ class Arte:
     def __init__(self,d):
         self.d=d
         self.indice=0
+        self.variar=False
         self.rig=None
         self.avisos=[]
         im=pranchas.carregar(d.imagem)
@@ -139,6 +140,15 @@ class Arte:
             _limb(p,q,j,j+1,j+2,local('cotovelo'+suf),local('mao'+suf))
             j+=6
             _limb(p,q,j,j+1,j+2,local('joelho'+suf),local('tornozelo'+suf))
+            if guia.get('projetada'):
+                # A fotografia encurta o eixo do osso. A largura e a cabeça permanecem rígidas.
+                for ini,meio,fim in ((j-6,'cotovelo','mao'),(j,'joelho','tornozelo')):
+                    for n,ponto in ((ini+1,meio),(ini+2,fim)):
+                        v=local(ponto+suf)-q[n-1]
+                        norma=es.tam(v)
+                        l=es.tam(p[n]-p[n-1])
+                        if norma>1.e-5:
+                            q[n]=q[n-1]+v*(min(l*1.09,max(l*.38,norma))/norma)
         punho=tela(q[7 if self.d.espelhar else 4])
         base=tela(r.base)
         return q,base,punho
@@ -151,7 +161,11 @@ class Arte:
                 dt=t-ti
                 if -.235<=dt<-.077:
                     return (7 if i==3 else (5 if i%2==self.indice else 1)),None
-                if -.077<=dt<.127:return (7 if i==3 else 6),None
+                if -.077<=dt<.127:
+                    if self.variar:
+                        # Uma resposta diferente por contato, incluindo esquiva baixa e ataque no ar.
+                        return ((6,5),(1,6),(7,8),(7,7),(6,6))[i][self.indice],None
+                    return (7 if i==3 else 6),None
                 if .127<=dt<.31:return (1 if i%2==self.indice else 5),None
             if t<.30 or t>=8.13:return 0,None
             if .46<=t<1.5 or 6.61<=t<7.23:
@@ -171,7 +185,7 @@ class Arte:
         if self.rig:
             q,base,punho=self.adaptar(p)
             tela=np.array(img)
-            self.rig.desenhar(tela,t,*base,altura,lado,pose=q,mascara=mascara)
+            self.rig.desenhar(tela,t,*base,altura,lado,pose=q,mascara=mascara,projetada=p.get("projetada",False))
             img.paste(Image.fromarray(tela))
             if self.d.espada and 'lamina' in p:
                 # Corrigir a direção a partir do punho da arte, inclusive para braços curtos.

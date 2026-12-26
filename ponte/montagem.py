@@ -202,6 +202,12 @@ class Pista:
                     ref=cinema.media(leitor.ler(meio))
                 finally:
                     leitor.fechar()
+        elif c.fonte=='@plano':
+            from planos2d import Palco
+            if i not in self.fontes:self.fontes[i]=Palco(c.plano,w,h)
+            pixels=self.fontes[i].quadro(c.inicio+n*c.velocidade/self.fps)
+            self.methods.add('Plano dirigido · '+c.plano.tipo)
+            if casar:ref=cinema.media(self.fontes[i].quadro(c.inicio))
         elif c.fonte=='@tracos':
             from tracos import Tela
             if i not in self.fontes:self.fontes[i]=Tela(c.tracos,w,h)
@@ -299,6 +305,9 @@ class Pista:
                 ref=cinema.media(foto.asset(0).rgb)
         if casar:
             self.ganhos[i]=cinema.ganho(self.referencia,ref)
+        if c.efeitos_acao and (not c.direcao_acao or c.direcao_acao.passe in ('final','efeitos')):
+            from planos2d import efeitos_tela
+            pixels=efeitos_tela(pixels,c.efeitos_acao,n/self.fps,c.semente)
         if c.acabamento:
             pixels=cinema.acabamento(pixels,c.luz,relevo)
             self.methods.add('Exposição e contraste local')
@@ -378,6 +387,14 @@ def verificar_previa(filme,cancel=lambda:False):
             if filme.cenas[i].fonte.startswith('@') or i in pista.info:
                 indices.update(inicio+entrada+round((n-entrada-tr-1)*q) for q in (.2,.8))
             cena=filme.cenas[i]
+            if cena.plano:
+                a=cena.plano
+                tempos=[e.inicio+.35*(e.fim-e.inicio) for e in a.efeitos]
+                if a.tipo=='supernova':tempos.extend([.02*a.duracao,a.evento*a.duracao,.95*a.duracao])
+                tempos.extend(p.segundo+c.atraso for c in a.camadas for p in c.poses)
+                for t in tempos[:20]:
+                    local=round((t-cena.inicio)*pista.fps/cena.velocidade)
+                    if entrada<=local<n-tr:indices.add(inicio+local)
             if cena.personagens and cena.fonte=='@duelo':
                 from duelo import CONTATOS
                 for t in (.2,1.06,*(cena.golpes_duelo or CONTATOS),6.15):
