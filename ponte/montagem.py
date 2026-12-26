@@ -202,6 +202,13 @@ class Pista:
                     ref=cinema.media(leitor.ler(meio))
                 finally:
                     leitor.fechar()
+        elif c.fonte=='@tracos':
+            from tracos import Tela
+            if i not in self.fontes:self.fontes[i]=Tela(c.tracos,w,h)
+            tela=self.fontes[i]
+            pixels=tela.quadro(c.inicio+n*c.velocidade/self.fps)
+            self.methods.add('Traços 2D · desenho vetorial em camadas')
+            if casar:ref=cinema.media(tela.quadro(c.inicio))
         elif c.fonte=='@desenho':
             from pranchas import Palco
             if i not in self.fontes:self.fontes[i]=Palco(w,h,c)

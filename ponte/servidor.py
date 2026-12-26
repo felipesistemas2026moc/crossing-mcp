@@ -26,7 +26,7 @@ import sonoplastia
 import wan
 import capacidade
 import estudio_acao, encenacao3d
-import dialogo, pranchas
+import dialogo, pranchas, tracos
 import direcao
 import producao, editorial
 from versao import VERSAO
@@ -45,7 +45,7 @@ mcp=FastMCP('Crossing',log_level='ERROR',instructions=(
     'Use revisar_continuidade e montar_dialogo para múltiplos atores. Para vídeo neural use recomendar_fluxo. '
     'Para animação e captura comece com recursos_acao. Para vídeo guia use capturar_movimento ou importar_poses, '
     'montar_poses e animar_poses. Use planejar_3d para passes e Blender, estilizar_video apenas com o fluxo disponível. '
-    'Para combate prefira coreografar_3d ou capturar_3d, avaliar_atores_3d, filmar_3d em câmera fixa, depois use planejar_camera_3d ou direcao cinema. Para floresta viva use ambiente floresta, som_ambiente=true, vento e impacto. Varie x, z, rumo, altura ou use combinar_movimentos_3d. Grave elenco original em salvar_elenco_3d e ative técnicas por ator. '
+    'Para anime ou traço desenhado use 2D por padrão. Use animar_tracos com contornos e sombras por pose ou animar_imagem com desenhos sequenciais. Preserve a identidade e confira apoio dos pés. Só escolha 3D em anime se solicitado. Para combate 3D prefira coreografar_3d ou capturar_3d, avaliar_atores_3d, filmar_3d em câmera fixa, depois use planejar_camera_3d ou direcao cinema. Para floresta viva use ambiente floresta, som_ambiente=true, vento e impacto. Varie x, z, rumo, altura ou use combinar_movimentos_3d. Grave elenco original em salvar_elenco_3d e ative técnicas por ator. '
     'Use exportar_rig_3d para edição no Blender e redesenhar_video para acabamento neural disponível. Para espadas use preparar_duelo. '
     'Use os geradores do cliente para arte e áudio, importar_midia por arquivo, '
     'montar_efeitos, criar_duelo, previa, exportar e revisar_fluidez. Faça alternativas com mixar_som. '
@@ -70,7 +70,7 @@ def recursos() -> dict:
         recomendacoes={k:dict(fluxo='produzir_ideia → tarefa',orientacao='Envie a gravação do cliente em audio_narracao. Use legendas_prontas ou transcrição local.') if f.voz_cliente() and k in ('narracao','filme_narrado') else dict(fluxo=v[0],orientacao=v[1]) for k,v in capacidade.GUIA.items()},
         modelos=dict(wan=env['wan'],piper=speech.PIPER.is_file() and not f.voz_cliente(),vozes=env['vozes'],whisper=env['whisper'],
         profundidade=(speech.MODELS/'depth-anything-v2-small.onnx').is_file(),voz_windows=os.name=='nt' and not f.voz_cliente()),
-        nativo={'@desenho':'PNG articulado com COCO18 ou grade de desenhos. Use animar_imagem.', '@mocap':'Movimento COCO18 com um ou dois desenhos originais. Use animar_poses.', '@duelo':'Hana e Vesper em uma arena. 9 s, 60 fps, cinco contatos, panorama opcional.', '@aneis':'gigante gasoso com anéis','@mundo':'planeta oceânico','@voo':'voo entre estrelas','@acao':'Hana em ação, corrida, salto e golpe no telhado. Use 8 segundos, intensidade 1 e 60 fps. Para um trecho, ajuste inicio, duracao e velocidade.', '@anime':'atores e desenhos em camadas com poses, expressões, fala e câmera','@vale':'montanhas e reflexos no lago em 3D','@apresentador':'Lume, personagem 2D articulado pela voz e SRT'},
+        nativo={'@tracos':'Curvas 2D e poses vetoriais. Use animar_tracos.', '@desenho':'PNG articulado com COCO18 ou grade de desenhos. Use animar_imagem.', '@mocap':'Movimento COCO18 com um ou dois desenhos originais. Use animar_poses.', '@duelo':'Hana e Vesper em uma arena. 9 s, 60 fps, cinco contatos, panorama opcional.', '@aneis':'gigante gasoso com anéis','@mundo':'planeta oceânico','@voo':'voo entre estrelas','@acao':'Hana em ação, corrida, salto e golpe no telhado. Use 8 segundos, intensidade 1 e 60 fps. Para um trecho, ajuste inicio, duracao e velocidade.', '@anime':'atores e desenhos em camadas com poses, expressões, fala e câmera','@vale':'montanhas e reflexos no lago em 3D','@apresentador':'Lume, personagem 2D articulado pela voz e SRT'},
         limites='Até 100 cenas e 30 minutos. Formatos vertical, horizontal ou quadrado. Até 4K e 60 fps de saída.')
 
 
@@ -87,6 +87,7 @@ def montar_dialogo(projeto:f.Id,falas:list[dialogo.Fala],legendas:bool=True)->di
     return dialogo.montar(projeto,falas,legendas)
 
 
+mcp.tool()(tracos.animar_tracos)
 mcp.tool()(pranchas.animar_imagem)
 mcp.tool()(pranchas.revisar_continuidade)
 
@@ -170,7 +171,7 @@ def mixar_som(video:str,trilha:f.Arquivo|None=None,ambiente:f.Arquivo|None=None,
 def avaliar_trabalho(pedido:str='',tipo:capacidade.Tipo='automatico',duracao:float=10,
                      resolucao:f.Resolucao='fullhd',fps:Literal[24,25,30,50,60]=24,
                      arquivos:list[str]|None=None,projeto:f.Id|None=None,tarefa_piloto:f.Id|None=None) -> dict:
-    """Primeiro passo. Avalia o pedido e os recursos atuais, lista impedimentos, ferramentas e alternativas. Passe os valores reais da entrega. Um projeto substitui duração, resolução e fps. Leia execucao e etapas. Para luta use atuacao_3d, para exportação Blender rig_3d, para Mosaic estilo_onnx e para redesenho ComfyUI redesenho. Para projetar tempo use tarefa_piloto de filmar_3d ou redesenhar_video na mesma resolução."""
+    """Primeiro passo. Avalia o pedido e os recursos atuais, lista impedimentos, ferramentas e alternativas. Passe os valores reais da entrega. Um projeto substitui duração, resolução e fps. Leia execucao e etapas. Para anime e luta desenhada use anime, para luta tridimensional use atuacao_3d, para exportação Blender rig_3d, para Mosaic estilo_onnx e para redesenho ComfyUI redesenho. Para projetar tempo use tarefa_piloto de filmar_3d ou redesenhar_video na mesma resolução."""
     return capacidade.avaliar(pedido,tipo,duracao,resolucao,fps,arquivos,projeto,tarefa_piloto=tarefa_piloto)
 
 

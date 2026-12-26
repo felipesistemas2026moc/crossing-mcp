@@ -1,5 +1,13 @@
 # Direção de anime e desenho em camadas
 
+## Desenho 2D em movimento
+
+Para uma luta de anime, use `avaliar_trabalho` com `tipo="anime"`. Em `animar_tracos`, a IA conectada ou o artista fornece o desenho. Veja o [exemplo de uma pálpebra](../GUIDE.en.md#draw-a-shot-in-2d). Cada camada tem um contorno com pontos e curvas cúbicas em coordenadas normalizadas, com origem no alto à esquerda. Use preenchimento sem tinta para sombras. As camadas seguem a ordem do fundo para a frente.
+
+Use poses de preparação, contato e recuperação. `ate_proxima` aceita `linear`, `suave` ou `segurar`. Para trocar a silhueta, escolha `segurar` no desenho anterior. A camada surge na primeira pose e pode sair no tempo `fim`. Use outra camada para o cabelo e atrase suas pontas em relação à cabeça. Faça a conferência visual com `previa` e use `exportar` no projeto editável. Limites por plano de 24 mil pontos e por projeto de 1 MiB.
+
+Antes de finalizar, confira o rosto de frente, de perfil e em três quartos. Na corrida compare o contato do pé com o chão, a altura da bacia, a fase aérea e a posição dos braços. O renderizador segue os caminhos e tempos fornecidos. A anatomia e a semelhança dependem dos desenhos. Uma prancha de planos diferentes orienta o enquadramento. Uma grade para `animar_imagem` requer poses alinhadas e transparência.
+
 ## Movimento
 
 1. Peça à IA que consulte `avaliar_trabalho` e `recursos_acao`. Confira o que falta antes de enfileirar. A IA conectada escolhe a direção e os arquivos. A instalação de pesos e serviços fica com o operador.

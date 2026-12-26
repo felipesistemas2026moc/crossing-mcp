@@ -89,7 +89,7 @@ async def verificar(s,cliente,aprovar,revogar,local=True,estender=None):
     await pedir('POST','/mcp',[202],headers=headers,json=dict(jsonrpc='2.0',method='notifications/initialized'))
     lista={t['name'] for t in (await rpc('tools/list'))['tools']}
     assert {'recursos_acao','criar_duelo','ler_material','exportar','avaliar_trabalho'}<=lista
-    assert {'animar_imagem','revisar_continuidade','recomendar_fluxo','montar_dialogo'}<=lista
+    assert {'animar_tracos','animar_imagem','revisar_continuidade','recomendar_fluxo','montar_dialogo'}<=lista
     assert {'coreografar_3d','capturar_3d','avaliar_atores_3d','filmar_3d','redesenhar_video','exportar_rig_3d'}<=lista
     assert 'preparar_video_ia' not in lista
     async def ferramenta(nome,**args):
@@ -100,6 +100,14 @@ async def verificar(s,cliente,aprovar,revogar,local=True,estender=None):
     info=await ferramenta('recursos_acao')
     print('MCP',diag['versao'],len(lista),'captura',info['captura']['disponivel'],'blender',info['previsao']['blender'])
     if local:
+        plano=await ferramenta('avaliar_trabalho',pedido='Coreografar luta de anime sem modelagem 3D')
+        assert plano['execucao']['ferramentas_sugeridas'][0]=='animar_tracos'
+        assert 'filmar_3d' not in plano['execucao']['ferramentas_sugeridas']
+        desenho=await ferramenta('animar_tracos',tracos=dict(camadas=[dict(poses=[
+            dict(segundo=0,caminho=[[0,.5],[.5,.1,1,.2,1,.5]]),
+            dict(segundo=.4,caminho=[[0,.7],[.5,.8,1,.9,1,.2]])])]),duracao=.5)
+        assert desenho['metodo']=='tracos_2d'
+        await rpc('tools/call',dict(name='previa',arguments=dict(projeto=desenho['projeto'],segundo=.25)))
         seq=await ferramenta('coreografar_3d',fps=24)
         check=await ferramenta('avaliar_atores_3d',poses=seq['fonte'])
         assert len(check['atores'])==2 and check['quadros']==144

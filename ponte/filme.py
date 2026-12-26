@@ -195,7 +195,59 @@ class Desenho(Dados):
         return self
 
 
+CoordTraco = Annotated[float, Field(ge=-4,le=5)]
+Trecho = tuple[CoordTraco,CoordTraco] | tuple[CoordTraco,CoordTraco,CoordTraco,CoordTraco,CoordTraco,CoordTraco]
+
+
+class PoseTraco(Dados):
+    segundo:float=Field(ge=0,le=87120)
+    caminho:list[Trecho]=Field(min_length=2,max_length=256,description='Comece em [x,y]. Continue por pontos [x,y] ou curvas [cx1,cy1,cx2,cy2,x,y]. Coordenadas normalizadas.')
+    ate_proxima:Literal['linear','suave','segurar']='suave'
+
+
+class Traco(Dados):
+    nome:str=Field(default='',max_length=80)
+    tinta:Cor|None='#151526'
+    espessura:float=Field(default=2,ge=.1,le=32,description='Espessura em pixels para o lado curto de 720 px.')
+    preenchimento:Cor|None=None
+    fim:float|None=Field(default=None,gt=0,le=87120)
+    poses:list[PoseTraco]=Field(min_length=1,max_length=1024)
+
+    @model_validator(mode='after')
+    def conferir(self):
+        if not (self.tinta or self.preenchimento):
+            raise ValueError('Escolha tinta ou preenchimento.')
+        anterior=None
+        for pose in self.poses:
+            if len(pose.caminho[0])!=2:
+                raise ValueError('Comece o traço com um par [x,y].')
+            if self.preenchimento and len(pose.caminho)==2 and len(pose.caminho[1])==2:
+                raise ValueError('Um preenchimento precisa de uma curva ou três pontos.')
+            if anterior:
+                if pose.segundo<=anterior.segundo:
+                    raise ValueError('Ordene poses por segundos crescentes.')
+                if anterior.ate_proxima!='segurar' and list(map(len,anterior.caminho))!=list(map(len,pose.caminho)):
+                    raise ValueError('Para mudar o número ou tipo dos segmentos use segurar na pose anterior.')
+            anterior=pose
+        if self.fim is not None and self.fim<=self.poses[-1].segundo:
+            raise ValueError('O fim do traço deve ocorrer depois da última pose.')
+        return self
+
+
+class Tracos(Dados):
+    fundo:Cor='#192032'
+    camadas:list[Traco]=Field(min_length=1,max_length=512,description='Pinte do fundo para a frente. Cada camada nasce na primeira pose e desaparece em fim.')
+
+    @model_validator(mode='after')
+    def orcamento(self):
+        pontos=sum(len(t)//2 for c in self.camadas for p in c.poses for t in p.caminho)
+        if pontos>24000:
+            raise ValueError('Divida a cena em planos de até 24 mil pontos de controle.')
+        return self
+
+
 class Cena(Dados):
+    tracos:Tracos|None=None
     desenho:Desenho|None=None
     anime:Anime|None=None
     batidas_acao:tuple[float,float,float,float,float]|None=Field(default=None,description='Em @acao, segundos do arranque, salto, primeiro golpe, pouso e segundo golpe no ciclo de oito segundos.')
@@ -206,7 +258,7 @@ class Cena(Dados):
     direcao_acao:DirecaoAcao|None=None
     elenco:tuple[Literal['hana','vesper'],Literal['hana','vesper']]=('hana','vesper')
     poses:Arquivo|None=Field(default=None,description='Arquivo de movimento COCO18 normalizado para @mocap.')
-    fonte: Arquivo = Field(description='@1 a @6, arquivo midia/ ou gerados/, ou 3D nativo @aneis, @mundo, @voo, @vale, @mocap para dados de pose, @duelo para combate em 9 s, @acao para corpo inteiro em 8 s, personagem animado @apresentador ou @anime com campo anime.')
+    fonte: Arquivo = Field(description='@1 a @6, arquivo midia/ ou gerados/, ou 3D nativo @aneis, @mundo, @voo, @vale, @tracos para desenho vetorial em camadas, @mocap para dados de pose, @duelo para combate em 9 s, @acao para corpo inteiro em 8 s, personagem animado @apresentador ou @anime com campo anime.')
     duracao: float = Field(ge=.1, le=180, description='Segundos exibidos incluindo sobreposições.')
     inicio: float = Field(default=0, ge=0, le=86400, description='Entrada no clipe em segundos, antes do ajuste de velocidade.')
     velocidade: float = Field(default=1, ge=.25, le=4)
@@ -236,6 +288,8 @@ class Cena(Dados):
     volume_efeito: Ganho = .65
 
     def arquivo(self):
+        if (self.fonte=='@tracos') != bool(self.tracos):
+            raise ValueError('Combine @tracos com uma ficha tracos.')
         if (self.fonte=='@desenho') != bool(self.desenho):raise ValueError('Combine @desenho com uma ficha desenho.')
         if self.desenho:self.desenho.conferir()
         if self.direcao_acao and self.fonte not in ('@duelo','@mocap'):
@@ -263,7 +317,7 @@ class Cena(Dados):
             if any(b-a<.20-1e-8 for a,b in zip(pontos,pontos[1:])):
                 raise ValueError('Separe as cinco batidas de ação por 0,2 s ou mais entre 0 e 8 segundos.')
         if self.anime and self.fonte!='@anime':raise ValueError('Use a fonte @anime com a ficha anime.')
-        if self.fonte in ('@desenho','@aneis','@mundo','@voo','@vale','@acao','@duelo','@mocap','@apresentador','@anime'):
+        if self.fonte in ('@tracos','@desenho','@aneis','@mundo','@voo','@vale','@acao','@duelo','@mocap','@apresentador','@anime'):
             return None
         return recurso(self.fonte)
 
@@ -365,8 +419,13 @@ def salvar(filme, anterior=None, contexto_producao=None):
     extra=contexto_producao if contexto_producao is not None else (contexto(anterior) if anterior else {})
     if anterior and extra.get('arquivo_voz')!=filme.voz:
         extra={k:v for k,v in extra.items() if k not in ('arquivo_voz','voz','interpretacao')}
-    with registro(chave).open('x',encoding='utf-8') as fp:
-        json.dump(dict(anterior=anterior,filme=filme.model_dump(),contexto=extra),fp,ensure_ascii=False,indent=2)
+    dados=dict(anterior=anterior,filme=filme.model_dump(),contexto=extra)
+    compacto=any(c.tracos for c in filme.cenas)
+    corpo=json.dumps(dados,ensure_ascii=False,**({'separators':(',',':')} if compacto else {'indent':2})).encode('utf-8')
+    if len(corpo)>1024**2:
+        raise ValueError('O projeto excede 1 MiB. Exporte planos menores e monte os clipes.')
+    with registro(chave).open('xb') as fp:
+        fp.write(corpo)
     return dict(projeto=chave,anterior=anterior,**filme.resumo())
 
 

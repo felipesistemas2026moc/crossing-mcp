@@ -1,7 +1,8 @@
-# Crossing MCP 0.1.0-beta.11
+# Crossing MCP 0.1.0-beta.12
 
 [Install on Windows or Linux](https://github.com/felipesistemas2026moc/crossing-mcp#install) · [Português](https://github.com/felipesistemas2026moc/crossing-mcp/blob/main/README.pt-BR.md)
 
+- Draw [editable 2D shots](GUIDE.en.md#draw-a-shot-in-2d) with `animar_tracos`. The planner now prioritizes drawing for anime fights and keeps explicit 3D requests on the 3D path.
 - Render a [ten-second action study](ponte/PERFORMANCE.md#ten-second-action-study) with `sequencia="emboscada"`. Pass its `filmagem` object to `filmar_3d` to try a hand seal, a kunai stance, evasion, a block, a counter and recovery. The new `smear` control works on any take and resets at cuts.
 - Combine 3D performances and reuse character profiles across shots. The action library now covers 20 actions and eight responses. Schedule seven kinds of effects with a separate energy budget for each actor.
 - Choose automatic camera coverage, orbit the set or cut from an impact to the reaction. The forest responds to wind and contact. Enable stereo ambience and action cues with `som_ambiente=true`.

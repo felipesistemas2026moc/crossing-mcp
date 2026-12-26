@@ -2,7 +2,7 @@
 
 [Direct a 3D performance](ponte/PERFORMANCE.md) · [Edit in Blender](ponte/RIG.md) · [Neural redraw](ponte/REDRAW.md)
 
-**0.1.0-beta.11** · [Get started](README.en.md) · [Example projects](exemplos/planos.json) · [Release](https://github.com/felipesistemas2026moc/crossing-mcp/releases/tag/v0.1.0-beta.11)
+**0.1.0-beta.12** · [Get started](README.en.md) · [Example projects](exemplos/planos.json) · [Release](https://github.com/felipesistemas2026moc/crossing-mcp/releases/tag/v0.1.0-beta.12)
 
 ## Production checks
 
@@ -10,6 +10,7 @@ Ask the connected agent to run `avaliar_trabalho` with the actual files, duratio
 
 | Request | Explicit type | What to check |
 | --- | --- | --- |
+| Drawn action | `anime` | Supply 2D paths or aligned drawings. Check eyes and foot contact. |
 | A 3D fight | `atuacao_3d` | Review the actors in a fixed camera before changing lenses. |
 | Several calibrated views | `multivista` | Supply matching actor identities, times and projection matrices. |
 | Blender rig | `rig_3d` | Blender must be installed. |
@@ -142,3 +143,32 @@ Hana • Prism is a dialogue-free eight-second rooftop sequence. The camera foll
 ```
 
 The five time marks are the launch, takeoff, first strike, landing and second strike. Keep them in order with at least 0.2 seconds between events, including the start and end. Set `inverter_acao` to `true` to reverse the screen direction. For a two-second slow-motion replay, set `inicio` to 4, `velocidade` to 0.5 and `duracao` to 2. Reposition your sound cues after retiming. This source has one built-in choreography. Use your own sprites in `@anime` for different characters.
+
+## Draw a shot in 2D
+
+Use `avaliar_trabalho` with `tipo="anime"` for a drawn fight. Call `animar_tracos` to create an editable `@tracos` shot from line work supplied by the connected agent or artist. This example opens and holds an eyelid. Try it with `previa` at 0, 0.125 and 0.25 seconds.
+
+```json
+{
+  "nome": "Blink",
+  "duracao": 0.5,
+  "fps": 24,
+  "tracos": {
+    "fundo": "#E8B89C",
+    "camadas": [{
+      "nome": "Lid",
+      "tinta": "#201520",
+      "espessura": 6,
+      "preenchimento": "#FFF9EF",
+      "poses": [
+        {"segundo": 0, "caminho": [[0.2,0.5],[0.35,0.52,0.65,0.52,0.8,0.5]]},
+        {"segundo": 0.25, "ate_proxima": "segurar", "caminho": [[0.2,0.5],[0.35,0.18,0.65,0.26,0.8,0.5]]}
+      ]
+    }]
+  }
+}
+```
+
+Draw back to front. Start each path at a normalized `[x,y]`, with the origin at the top left. Add a straight segment with another point or a cubic curve with `[control1x,control1y,control2x,control2y,x,y]`. A fill closes the path. The stroke width scales from a 720 px short side. Use `"tinta":null` for a flat shadow. Each layer appears at its first pose and disappears at its optional `fim` in seconds.
+
+Use matching segments for smooth or linear motion (`suave` or `linear`). Set `ate_proxima` to `segurar` on the previous drawing to replace it on a cut, change the silhouette or hold a contact. Stagger hair and cloth behind the body. Check foot placement relative to the ground, hips and face proportions in motion. Review the art yourself. The renderer follows supplied paths and timing. It does not infer anatomy or extract new angles from a collage. Keep each shot under 24,000 control points and each saved project within 1 MiB. Export shots separately for longer edits.

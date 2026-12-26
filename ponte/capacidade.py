@@ -23,7 +23,7 @@ GUIA={
  'desempenho':('medir_servidor → tarefa → modelos_ia','Meça novamente depois de mudar hardware. Compare o mesmo tipo de amostra e confira o cache de cada exportação.'),
  'consulta_ia':('modelos_ia → consultar_ia → tarefa','Para ler uma prévia use modelo com visão. Os pareceres são dados de edição, sem autorização para executar ações.'),
  'montagem':('planejar → previa → editar → revisar → exportar','Use imagens e clipes disponíveis. Comece com prévia e preserve a resolução combinada.'),
- 'anime':('exemplo_anime → dirigir_ator → previa → exportar','Para luta corporal use coreografar_3d ou capturar_3d, avaliar_atores_3d e filmar_3d. Aprove o movimento com a câmera fixa antes de dirigir cortes, rostos e efeitos. Para espadas use preparar_duelo e criar_duelo. Revise com revisar_fluidez e experimente mixar_som. Para correr, saltar e golpear, use criar_filme com @acao, 8 segundos a 60 fps. Para diálogos use @anime, poses e chaves. Para outros desenhos use suas folhas de sprites em camadas. Escolha câmera, cadência, figurino, expressões e a voz que deve acompanhar cada boca.'),
+ 'anime':('animar_tracos → previa → revisar_continuidade → exportar → tarefa → revisar_fluidez','Desenhe em 2D. Planeje poses de antecipação, ação, contato e recuperação. Use uma ficha de proporções e vistas do rosto, redesenhe mudanças de ângulo e confira mãos, roupa e silhueta. Na corrida confira pé de apoio em relação ao chão, passagem da perna, fase aérea, altura do quadril e inclinação do tronco. Separe traço, sombra, cabelo, roupa e efeitos. Para diálogo use @anime com dirigir_ator. O cliente fornece os desenhos e os tempos. Revise visualmente antes de exportar.'),
  'animacao_3d':('planejar → previa → exportar','Cenas nativas de espaço com @mundo, @aneis e @voo. Montanhas e lago em @vale. Animação 2D com voz em @apresentador. Para anime autoral use exemplo_anime ou criar_filme com @anime. Para outros assuntos, fotos com camadas ou vídeo neural.'),
  'video_ia':('gerar_clipe_ia → tarefa → criar_filme → revisar → exportar','Wan 2.2 produz planos de 1 a 5 s, 24 fps, cerca de 720p. Use uma referência constante. 4K na montagem é ampliação.'),
  'filme_narrado':('produzir → tarefa → previa → editar','Forneça fotos e roteiro em português. Escolha voz, interpretação e perfil. A duração segue a locução.'),
@@ -110,6 +110,9 @@ def ambiente():
 
 def tipos(texto):
     t=unicodedata.normalize('NFKD',texto.casefold()).encode('ascii','ignore').decode()
+    # "Sem modelagem 3D" and "no 3D" specify the desired medium, not a 3D job.
+    t=re.sub(r'\bno\s+3d\b','2d',t) if re.search(r'\b(fight|drawn|animation|battle|draw|choreograph)\b',t) else t
+    t=re.sub(r'\b(?:sem|nao|without|not|avoid|evite|nada de)\s+(?:(?:usar|utilizar|use|quero|o|a|de|do|essa|essas|tecnologias?|modelagem|modelos?|bonecos?|animacao|render|using|any|models?|modeling)\s+){0,5}(?:3d|tridimensional|blender)\b','2d',t)
     regras=[
      ('ideia',r'\b(ideia|automatico|autonomo|produza|produzir|crie|criar)\b.*(video|filme|documentario)|video.*(ideia|automatico|autonomo)'),
      ('arte',r'artistica|visual.*cena|continuidade visual'),('preferencias',r'preferencia|aprovacao|aprender'),
@@ -134,7 +137,11 @@ def tipos(texto):
     rig=bool(re.search(r'\brig(?:ging)?\b|exportar_rig_3d|esqueleto editavel',t))
     multi=bool(re.search(r'multivista|multi.?view|capturar_3d|triangula|captura (?:corporal )?3d',t))
     atuar=bool(re.search(r'coreograf|choreograph|filmar_3d|avaliar_atores_3d|\bluta\w*\b|combate|\bfight\w*\b|personage\w* (?:em )?3d|atores? (?:em )?3d|3d (?:character|actor)',t))
-    if re.search(r'\b2d\b|sprite|duelo de espadas',t) and not re.search(r'3d|coreograf',t):atuar=False
+    desenho=bool(re.search(r'\b(?:anime|2d|sakuga)\b|sprite|desenho (?:animado|em movimento)|tracos? (?:de |em )?anime|duelo de espadas|hand[ -]?drawn|cel animation|animar_tracos',t))
+    if desenho and not re.search(r'\b3d\b|tridimensional|_3d\b|\bblender\b',t) and not multi and not rig:
+        atuar=False
+        if 'anime' not in nomes:nomes.append('anime')
+        if 'ideia' in nomes and 'ideia' not in t:nomes.remove('ideia')
     mosaic=bool(re.search(r'\bmosaic\b|estilo[_ ]onnx',t))
     redraw=bool(re.search(r'redesenh|redraw|quadro a quadro.*comfyui',t))
     if rig or multi or atuar:
@@ -171,6 +178,8 @@ def avaliar(pedido='',tipo='automatico',duracao=10,resolucao='fullhd',fps=24,arq
         duracao,resolucao,fps=p.resumo()['duracao'],p.resolucao,p.fps
         fontes += [c.fonte for c in p.cenas]+[a for a in (p.trilha,p.voz,p.ambiente) if a]
     alvos=tipos(pedido) if tipo=='automatico' else [tipo]
+    if projeto and tipo=='automatico' and any(c.fonte=='@tracos' for c in p.cenas) and not pedido.strip():
+        alvos=['anime']
     if tipo=='automatico' and re.search(r'\b(feminina|helena|narradora)\b',pedido,re.I) and 'narracao' not in alvos:
         alvos.append('narracao')
     if env is None:
@@ -189,7 +198,7 @@ def avaliar(pedido='',tipo='automatico',duracao=10,resolucao='fullhd',fps=24,arq
     invalidos=[]
     ext=[]
     for nome in fontes:
-        if nome in ('@aneis','@mundo','@voo','@vale','@acao','@duelo','@mocap','@desenho','@apresentador','@anime'):continue
+        if nome in ('@tracos','@aneis','@mundo','@voo','@vale','@acao','@duelo','@mocap','@desenho','@apresentador','@anime'):continue
         try:ext.append(f.recurso(nome,f.FOTOS+f.VIDEOS+f.AUDIOS+('.srt','.zip','.json')).suffix.lower())
         except ValueError:invalidos.append(nome[:220])
     from planejamento import orientar,consolidar
@@ -201,7 +210,11 @@ def avaliar(pedido='',tipo='automatico',duracao=10,resolucao='fullhd',fps=24,arq
         perfil,parametros=orientar(chave,alvos,env,ext,bloqueios,cond,pedido,carga,resolucao,fps)
         if chave=='anime':
             dica+=' Para PNG isolado use animar_imagem com DWPose ou juntas COCO18. Para uma grade de desenhos, informe colunas, linhas e ritmo. Use montar_dialogo para falas individuais e revisar_continuidade para comparar capítulos.'
-            if any(e in f.FOTOS for e in ext):fluxo='recursos_acao → animar_imagem → previa → revisar_continuidade → exportar'
+            if any(e in f.FOTOS for e in ext):
+                fluxo='animar_tracos ou animar_imagem → previa → revisar_continuidade → exportar → tarefa → revisar_fluidez'
+                dica+=' Mosaicos com ângulos, fundos ou cortes diferentes servem de referência. Use como grade apenas desenhos registrados, com poses alinhadas e transparência.'
+            if projeto and any(c.fonte=='@tracos' for c in p.cenas):
+                fluxo='previa → revisar_continuidade → exportar → tarefa → revisar_fluidez'
         if chave=='mixagem':
             fluxo='importar_midia → mixar_som → ouvir_trecho'
             if not set(ext).intersection(f.VIDEOS) and not {'montagem','video_ia','atuacao_3d','multivista','redesenho','estilo_onnx','anime'}.intersection(alvos):
