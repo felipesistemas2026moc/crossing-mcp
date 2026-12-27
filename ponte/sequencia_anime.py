@@ -210,6 +210,8 @@ def _sprint(actor,extra,row,tags,start,n,seed):
         keys.append(_pose(k,i,(.46,.34),(x-.055+.116*f,.50+.035*b),1.38,
                      dict(contato=(u,v+dy),cabeca=(.293,.16)),pontos=mesh,giro=2.6*a,curva='linear'))
         cam.append(_cam(k,x,.418+.01*b,1.45))
+    from montagem_anime import acompanhar_corrida
+    acompanhar_corrida(keys,cam,1)
     return _stage(row,tags,n,start,seed,[_layer(actor.name,s,keys,espelhar=parts[1]=='esquerda')],
             cam,[_fx('tracos_rapidos',0,n,.1,intensidade=.71),_fx('vento_cortante',0,n,.09,actor.name,intensidade=.88)])
 

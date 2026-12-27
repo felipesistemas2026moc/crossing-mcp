@@ -4,9 +4,9 @@
 
 [Direct a 3D performance](ponte/PERFORMANCE.md) · [Edit in Blender](ponte/RIG.md) · [Neural redraw](ponte/REDRAW.md)
 
-**0.3.0-beta.14** · [Get started](README.en.md) · [Example projects](exemplos/planos.json) · [Release](https://github.com/felipesistemas2026moc/crossing-mcp/releases/tag/v0.3.0-beta.14)
+**0.3.0-beta.15** · [Get started](README.en.md) · [Example projects](exemplos/planos.json) · [Release](https://github.com/felipesistemas2026moc/crossing-mcp/releases/tag/v0.3.0-beta.15)
 
-## Timing and camera in 0.3.0-beta.141
+## Timing and camera in 0.3.0-beta.11
 
 Read `plano.fps` and `plano.quadros` before rendering. Each take includes `decupagem` with zero-based, absolute `inicio` and exclusive `fim_exclusivo`. A matched `licao` gives the name of the editorial example, its goal and the reference duration in frames. Compare this target with the actual allocation in `quadros`. The director matches neighboring phases by role, blends the reference timing with the planned cuts within each phrase, and preserves its frame budget. The examples cover establishing a gaze, closing distance, and following an attack through a defensive response. Other combinations can use the regular timing model. These authored lessons are separate from neural training.
 
@@ -22,7 +22,7 @@ Inspect `plano.enquadramentos` and `plano.tomadas`. Each take reports `cortes_in
 
 The optional private `direcao/ritmo-neural-v1.json` predicts relative duration and activity from neighboring action labels. Use `ritmo_neural.treinar` offline on authorized numerical shot studies. Validate by video before installing a candidate. Inspect `ritmo_neural` in each take to see where learned scores were used. The director preserves the total frame budget and protects contacts and hard cuts. Missing drawings still require new art.
 
-## Automatic direction in 0.3.0-beta.140
+## Automatic direction in 0.3.0-beta.10
 
 Call `produzir_autonomo` with `validar_apenas=true` before a render. Include the location, both names, the attacks, and any requested close-ups or reactions. The default cuts between single characters, inserts and contact shots. Ask for a "continuous two shot" to retain the joint staging. Inspect `plano.tomadas` for `fase`, `enquadramento`, `individual`, `direcao_neural` and `selecao_neural`. Missing learned scores mean deterministic planning. Check `avisos` for limited pose coverage. A moving camera cannot reconstruct a missing view.
 

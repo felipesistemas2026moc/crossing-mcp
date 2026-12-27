@@ -1130,6 +1130,9 @@ def _shot(beat, start, frames, actors, row, tags, aspect, rng, index, powers=Non
         contacts.append(dict(camada=hero,ancora='contato',inicio=hit/FPS,fim=(hit+2)/FPS,
                              outra=other,oposta='contato',tolerancia=.008))
     camera,kind=_lente(beat,parts,frames,hit,aspect,sign,cam,physical,dash,framing)
+    if kind=='acompanhamento lateral' and len(layers)==1 and not physical:
+        camera[-1]['segundo']=layers[0]['poses'][-1]['segundo']
+        montagem.acompanhar_corrida(layers[0]['poses'],camera,sign)
     if beat.eco and (beat.leitura!='encontro' or frames>=24) and framing!='inteiro' and hit>=8:
         # Show the counter first. When the attacker re-enters, the arm is
         # still extended. This avoids repeating the entire launch after a cut.

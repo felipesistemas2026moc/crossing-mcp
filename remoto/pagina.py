@@ -28,11 +28,11 @@ button:focus-visible{outline:3px solid #fff}code{overflow-wrap:anywhere;color:#7
 
 def consentir(codigo,destino,csrf,repetir=False):
     numero=' '.join(codigo[i:i+3] for i in (0,3,6))
-    aviso='<p><b>Aguardando sua aprovação no Windows.</b> Depois, tente concluir novamente.</p>' if repetir else ''
+    aviso='<p><b>Aguardando a aprovação do administrador.</b> Depois, tente concluir novamente.</p>' if repetir else ''
     return pagina('Autorizar a conexão',
         'O aplicativo em <b>'+escape(destino)+'</b> poderá criar, consultar e exportar arquivos na biblioteca dele por 30 dias. O proprietário pode estender o vínculo até revogação. Seus outros projetos ficam separados.',
         '<section><em>Código de conexão</em><strong>'+escape(numero)+'</strong><em>O pedido vale por 10 minutos.</em></section>'+
-        '<p>Abra <b>Crossing - Conexoes</b> no computador autorizado. Escolha <b>1</b>, digite os nove números, confira o destino e confirme com <b>S</b>. Só então volte aqui e conclua.</p>'+
+        '<p>Abra <b>Conexões de IA</b> no servidor Linux ou pelo atalho administrativo autorizado. Escolha <b>1</b>, digite os nove números, confira o destino e confirme com <b>S</b>. Só então volte aqui e conclua.</p>'+
         '<p>Se você não iniciou este pedido, cancele. Não compartilhe o código pelo chat.</p>'+aviso+
         '<form method="post" action="/consentir"><input type="hidden" name="csrf" value="'+escape(csrf)+'"><button name="acao" value="aceitar">Concluir conexão</button>'+
         '<button name="acao" value="negar">Cancelar</button></form>')

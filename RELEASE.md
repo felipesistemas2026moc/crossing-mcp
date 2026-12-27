@@ -1,4 +1,10 @@
-# Crossing MCP 0.3.0-beta.14
+# Crossing MCP 0.3.0-beta.15
+
+## Changes in beta.15
+
+- Keep solo lateral sprints framed while the camera follows the actor. Retain vertical motion, cel timing and lead room. This does not infer a complete cycle from one drawing.
+- Run the MCP and connection approval directly on Linux. Windows is optional. The local Windows client retries transient file contention when saving progress.
+- Test both runners with native temporary paths and exercise the isolated Git fixture on both systems.
 
 ## Changes since beta.1
 

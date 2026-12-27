@@ -9,6 +9,28 @@ from roteiro2d import Plano
 ABERTOS=('corpo inteiro','plano aberto','plano geral','full body','wide shot')
 FPS=24
 
+def acompanhar_corrida(poses, camera, sentido):
+    """Match a solo runner's world travel to the lens, leaving lead room.
+
+    Only for a continuous lateral shot. Vertical acting and cel timing remain
+    independent. Paired drawings never freeze the background.
+    """
+    if (sentido not in (-1,1) or len(camera)<2 or len(poses)<2
+            or any(c.get('corte') for c in camera)):
+        raise ValueError('CORRIDA: escolha um plano lateral contínuo.')
+    z=camera[0]['zoom']
+    start=poses[0]['segundo']
+    duration=poses[-1]['segundo']-start
+    if duration<=0 or z<=1.05:
+        raise ValueError('CORRIDA: reserve duração e margem para acompanhar o corredor.')
+    span=min(.5-.52/z,.23)
+    def path(k):
+        return .5+sentido*span*(2*(k['segundo']-start)/duration-1)
+    for key in camera:
+        key.update(centro=(path(key),key['centro'][1]),zoom=z,giro=0.,continuidade=True)
+    for pose in poses:
+        pose.update(centro=(path(pose)-sentido*.043/z,pose['centro'][1]),curva='linear')
+
 def abertura(p,frames):
     """Reserve a self-contained establishing shot, never a blanket wide lens."""
     intro=r'\b(?:abra|abrir|comece|inicie|comecar|iniciar|abertura|inicio) (?:a cena )?(?:com |em |de )?(?:um |os dois em )?(?:plano aberto|plano geral|corpo inteiro)\b'

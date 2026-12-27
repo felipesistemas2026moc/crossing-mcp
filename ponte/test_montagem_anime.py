@@ -14,6 +14,24 @@ import montagem_anime as m
 import test_cortes_auto as fixtures
 
 class Montagem(unittest.TestCase):
+    def test_lateral_com_camera_continua(self):
+        for side in (-1,1):
+            poses=[dict(segundo=i/24,centro=(.3,.6+.01*(i%3)),celula=i//2+1)
+                   for i in (0,2,4,6,8,10,12)]
+            keys=[dict(segundo=i/24,centro=(.5,.5),zoom=1.65) for i in (0,5,12)]
+            before=[(p['centro'][1],p['celula']) for p in poses]
+            m.acompanhar_corrida(poses,keys,side)
+            def xs(seq):
+                return np.interp(np.arange(13)/24,[p['segundo'] for p in seq],
+                                 [p['centro'][0] for p in seq])
+            np.testing.assert_allclose(.5+1.65*(xs(poses)-xs(keys)),.5-side*.043)
+            self.assertTrue(np.all(np.diff(xs(keys))*side>0))
+            self.assertTrue(all(k['continuidade'] for k in keys))
+            self.assertEqual(before,[(p['centro'][1],p['celula']) for p in poses])
+            keys[1]['corte']=True
+            with self.assertRaisesRegex(ValueError,'CORRIDA'):
+                m.acompanhar_corrida(poses,keys,side)
+
     def setUp(self):
         f=fixtures.Cortes()
         f.setUp()

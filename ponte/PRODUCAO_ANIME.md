@@ -2,6 +2,8 @@
 
 ## Automatic direction
 
+For a lateral tracking shot, keep a small amount of space in front of the runner. The director matches horizontal camera travel to the actor while preserving vertical movement. Animate the legs and arms independently and keep the environment moving even when a drawing is held for two frames. Check the supporting foot against the moving ground. Keep starts, stops, frontal approaches and two-person contact shots separate. A single articulated pose still requires a warning and does not establish a full stride cycle.
+
 Start with `consultar_atlas` and check the cast, background and techniques in the **current connection**. Each installation provides its own art. Registering a transparent actor, a full-frame close-up and a technique effect serves three different purposes. A full-frame insert already has a background. Do not overlay its energy again.
 
 Use `produzir_autonomo` with `motor="anime"`, a prompt, duration in seconds, aspect ratio and seed. Inspect the planned shots and any held drawings. Pass the returned task ID to `tarefa` and review the resulting MP4. A job can finish with review warnings. A missing required drawing calls for additional material.
