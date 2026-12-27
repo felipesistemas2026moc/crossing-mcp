@@ -16,6 +16,8 @@ class Teste(unittest.TestCase):
         temp=tempfile.TemporaryDirectory(prefix='crossing-image-')
         self.addCleanup(temp.cleanup)
         self.root=Path(temp.name).resolve()
+        (self.root/'one').mkdir()
+        (self.root/'two').mkdir()
         self.enterContext(patch.object(f,'HOME',self.root/'one'))
         self.enterContext(patch.object(g,'_base',return_value=self.root))
         for name in ('sd-cli','sd-cli.exe','dream8.safetensors','taesd.safetensors'):

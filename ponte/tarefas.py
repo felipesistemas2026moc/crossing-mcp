@@ -22,7 +22,16 @@ def gravar(arq,doc):
     try:
         with aux.open('x',encoding='utf-8') as fp:
             json.dump(doc,fp,ensure_ascii=False,allow_nan=False)
-        os.replace(aux,arq)
+        # Windows can temporarily deny replacement while a client polls status.
+        # Keep the previous complete file readable until the atomic swap succeeds.
+        for attempt in range(6):
+            try:
+                os.replace(aux,arq)
+                break
+            except PermissionError as exc:
+                if getattr(exc,'winerror',None) not in (5,32,33) or attempt==5:
+                    raise
+                time.sleep(.01 * 2**attempt)
     finally:
         aux.unlink(missing_ok=True)
 

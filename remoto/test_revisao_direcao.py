@@ -196,7 +196,7 @@ async def test(root):
 if __name__=="__main__":
     with tempfile.TemporaryDirectory() as tmp:
         try:
-            asyncio.run(test(Path(tmp)))
+            asyncio.run(test(Path(tmp).resolve(strict=True)))
         finally:
             if "test_analise_tomada" in sys.modules:
                 sys.modules["test_analise_tomada"].TestShot.doClassCleanups()

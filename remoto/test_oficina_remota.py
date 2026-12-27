@@ -7,8 +7,30 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from contextlib import contextmanager
+from unittest.mock import patch
+import shutil
 
 import httpx
+
+
+@contextmanager
+def test_git():
+    """Run the Linux service integration test with native Git for Windows."""
+    if os.name != 'nt':
+        yield
+        return
+    executable = shutil.which('git.exe')
+    assert executable, 'Git for Windows required'
+    original = subprocess.run
+    def run(cmd, *args, **kwargs):
+        if isinstance(cmd, (tuple, list)) and cmd[0] == '/usr/bin/git':
+            cmd = [executable, *cmd[1:]]
+            kwargs['env'] = dict(kwargs['env'], SystemRoot=os.environ['SystemRoot'],
+                                 PATH=str(Path(executable).parent))
+        return original(cmd, *args, **kwargs)
+    with patch.object(subprocess, 'run', run):
+        yield
 
 
 async def test(root):
@@ -182,5 +204,5 @@ async def test(root):
 
 
 if __name__=="__main__":
-    with tempfile.TemporaryDirectory() as tmp:
-        asyncio.run(test(Path(tmp)))
+    with tempfile.TemporaryDirectory() as tmp, test_git():
+        asyncio.run(test(Path(tmp).resolve(strict=True)))

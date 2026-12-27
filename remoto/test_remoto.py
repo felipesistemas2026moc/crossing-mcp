@@ -276,7 +276,7 @@ async def multiplos(cl,c):
 
 async def isolado():
     with tempfile.TemporaryDirectory(prefix='crossing-remoto-') as tmp:
-        pasta=Path(tmp)
+        pasta=Path(tmp).resolve(strict=True)
         os.environ.update(TRAVESSIA_MCP_HOME=str(pasta/'Filmes'),TRAVESSIA_HOME=str(pasta/'Studio'),
                           TRAVESSIA_MODELS=str(pasta/'modelos'))
         sys.path.insert(0,str(Path(__file__).resolve().parent))

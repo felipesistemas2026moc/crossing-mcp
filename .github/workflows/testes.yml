@@ -31,6 +31,10 @@ jobs:
         shell: pwsh
         run: |
           $python = if ($IsWindows) { '.venv/Scripts/python.exe' } else { '.venv/bin/python' }
+          # Avoid shortened Windows profile names and long cache paths in fixtures.
+          $env:TEMP = $env:RUNNER_TEMP
+          $env:TMP = $env:RUNNER_TEMP
+          $env:TMPDIR = $env:RUNNER_TEMP
           $env:TRAVESSIA_MCP_HOME = Join-Path $env:RUNNER_TEMP 'filmes-ci'
           $env:TRAVESSIA_HOME = Join-Path $env:RUNNER_TEMP 'studio-ci'
           $env:PYTHONUTF8 = '1'
