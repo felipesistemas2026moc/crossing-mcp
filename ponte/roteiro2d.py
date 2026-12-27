@@ -16,7 +16,7 @@ UV=tuple[U,U]
 Par=Annotated[int,Field(ge=1,le=16)]
 Tipo=Literal['anime','supernova','buraco_negro','estrela','orbita','voo_luz','planeta']
 Tecnica=Literal['particulas','choque','deslocamento','raio','fogo','agua','ilusao','corvos','rastro','poeira','olho','sinal','penas','folhas','riscos','arco_eletrico','brilho','fagulhas','vortice','chama_negra','cone_fogo','lua_vermelha','luz_indireta',
-                'condensacao','nucleo','vento_cortante','projecao','sopro_clone','passo_agua','tracos_rapidos']
+                'condensacao','nucleo','vento_cortante','projecao','sopro_clone','passo_agua','tracos_rapidos','campo_infinito']
 
 class Pose(Base):
     segundo:Tempo
@@ -83,6 +83,8 @@ class Camada(Base):
 
 class Efeito(Base):
     tipo:Tecnica
+    fase_campo:Literal['olhar','selo','abertura','reacao','fluxo','imersao']|None=None
+    curva_campo:list[UV]|None=Field(default=None,min_length=2,max_length=64)
     inicio:Tempo
     fim:Tempo
     origem:Ponto=(.5,.5)
@@ -94,6 +96,11 @@ class Efeito(Base):
 
     @model_validator(mode='after')
     def alvos(self):
+        if self.tipo=='campo_infinito':
+            if not self.fase_campo or not self.curva_campo:
+                raise ValueError('CAMPO: indique a fase e as curvas de luz e movimento.')
+        elif self.fase_campo or self.curva_campo:
+            raise ValueError('CAMPO: parâmetros reservados ao campo infinito.')
         if (self.ancora or self.seguir_destino) and not self.seguir:
             raise ValueError('PLANO_ANCORA: informe a camada de origem em seguir.')
         if bool(self.seguir_destino)!=bool(self.ancora_destino) or (self.seguir_destino and self.destino is not None):

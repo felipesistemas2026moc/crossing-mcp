@@ -251,6 +251,9 @@ def encenar(p,chosen,cast,extra,seconds,fmt,seed):
     guard=m.encontrar(extra,other.name,'guarda_multi')
     _require(face and seal and guard,'confira expressão, selo e guarda antes da montagem.')
     hands=hero.sheet(_find(hero,extra,'multiangulo:palma')[0])
+    import correcoes
+    run=correcoes.buscar(extra,'impulso',hero.name,other.name,row['nome'])
+    arc=correcoes.buscar(extra,'arco',hero.name,other.name,row['nome'])
     aspect=d._RATIOS[fmt]
     plans,info,sounds=[],[],[]
     slots=iter(tempos(round(seconds*FPS)))
@@ -299,7 +302,7 @@ def encenar(p,chosen,cast,extra,seconds,fmt,seed):
          vistas=views,interpretacao=dict(palma_vazia=True,inicio_carga=onset,luz_integrada=bool(ready)))
     t,n,r=take()
     sound('ar',.21,.24)
-    pl=_assist(hero,extra,row,tags,t,n,r)
+    pl=correcoes.plano(arc,'clone',n,r,hero.name) if arc else _assist(hero,extra,row,tags,t,n,r)
     emit(pl,hero,'clone','duas mãos convergem','Mostrar o assistente só no encontro com a técnica.',POWER)
     t,n,r=take()
     wind=ga.candidatos(extra,hero.name,'rasenshuriken')
@@ -311,11 +314,12 @@ def encenar(p,chosen,cast,extra,seconds,fmt,seed):
     sound('poder',.33,.55)
     emit(pl,hero,'vento','detalhe das lâminas','Ler as lâminas num plano inclinado mantendo o núcleo na palma.','vento_cortante',vistas=views)
     t,n,r=take()
-    pl=_sprint(hero,extra,row,tags,t,n,r)
+    pl=correcoes.corrida(run,n,r,hero.name,row,tags,t) if run else _sprint(hero,extra,row,tags,t,n,r)
     sound('ar',.1,.35)
     emit(pl,hero,'arrancada','perfil acima do joelho','Contrapor os braços. Manter a mão armada atrás do rosto.','vento_cortante')
     t,n,r=take()
-    pl=palma(hero,hands,row,tags,aspect,t,n,r,'soltar')
+    if run:info[-1]['correcao']=correcoes.registro(run,'arrancada')
+    pl=correcoes.plano(arc,'lancamento',n,r,hero.name) if arc else palma(hero,hands,row,tags,aspect,t,n,r,'soltar')
     sound('ar',.46,.72)
     emit(pl,hero,'lancamento','escorço do braço','Concluir a extensão antes de liberar o projétil. Deixar a mão sair do brilho.',
          'projecao',interpretacao=dict(extensao=round(.42*(n-1)),soltura=math.ceil(.46*n)))
@@ -327,8 +331,26 @@ def encenar(p,chosen,cast,extra,seconds,fmt,seed):
               [_fx('luz_indireta',0,n,.49,origem=(.22,.52),cor='#51CFFF',intensidade=.95)])
     sound('ar',.4,.36)
     emit(pl,other,'defesa','guarda de perfil','Responder no contracampo pela direção do olhar e reflexo da luz.')
+    if arc:
+        plans[-1]=correcoes.plano(arc,'defesa',n,r,other.name)
+        info[-1].update(enquadramento='guarda e onda na água',efeito='impacto na água')
+        sounds.append(dict(tipo='impacto',x=.66,segundo=(t+round(.65*n))/FPS))
+        for j in (4,7,8):
+            info[j]['correcao']=correcoes.registro(arc,info[j]['fase'])
+        # Preserve the original clock. Insert the drawing at the first contact
+        # and shorten the walk by exactly that duration.
+        duration=round(plans[0]['duracao']*FPS)
+        prefix=round(.26*duration)
+        plans[0],cues=_steps(hero,extra,row,tags,aspect,prefix,duration-prefix,seed)
+        sounds=[c for c in sounds if c['segundo']>=duration/FPS]+cues
+        sounds.append(dict(tipo='passo',segundo=round(prefix*.3)/FPS,x=.52))
+        info[0]['inicio']=prefix/FPS
+        plans.insert(0,correcoes.plano(arc,'passo',prefix,seed,hero.name))
+        info.insert(0,dict(acao='passo',fase='passo',inicio=0,ator=hero.name,close=True,
+                           enquadramento='entrada da sola na água',correcao=correcoes.registro(arc,'passo')))
+    warnings=[] if run else ['Arrancada de perfil com uma pose articulada. Sem ciclo completo de corrida.']
+    warnings.append('Profundidade por camadas 2D.' if arc else 'A defesa encerra a sequência antes do impacto.')
     return dict(planos=plans,direcao=info,elenco=chosen,cenario=row['nome'],evento_fps=FPS,
                 resumo=' → '.join(k['fase'] for k in info)+'. '+row['nome']+'.',
-                avisos=['Arrancada de perfil com uma pose articulada. Sem ciclo completo de corrida.',
-                        'Profundidade por camadas 2D. A defesa encerra a sequência antes do impacto.'],
+                avisos=warnings,
                 eventos=sorted(sounds,key=lambda k:k['segundo']))

@@ -46,6 +46,9 @@ def candidato(texto: str) -> bool:
     p = _norm(texto)
     if re.search(r'\b(?:hana|vesper)\b', p):
         return False
+    import expansao
+    if expansao.pedido(p):
+        return True
     import gestos_anime
     if gestos_anime.pedido(p) and re.search(r'\b(?:anime|tecnica|jutsu|poder|chakra|rasengan|chidori|amaterasu|katon|rinnegan|susanoo)\b',p):
         return True
@@ -1254,6 +1257,10 @@ def planejar(texto: str, segundos: float, formato: str, semente: int, perfil: st
     extras = []
     names, cast = _catalog(extras)
     import gestos_anime
+    import expansao
+    if expansao.pedido(p) and not (
+            gestos_anime.pedido(p) and segundos<=5 and not re.search(_VERSUS+'|'+_FIGHT,p)):
+        return expansao.encenar(p,names,cast,extras,segundos,formato,semente,perfil)
     if gestos_anime.pedido(p) and not re.search(_VERSUS+'|'+_FIGHT,p):
         return gestos_anime.solo(p,extras,round(segundos*FPS),semente)
     chosen, generic = _choose(p,names,cast)

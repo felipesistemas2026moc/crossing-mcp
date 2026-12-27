@@ -85,7 +85,12 @@ class Testes(unittest.TestCase):
     def test_efeitos(self):
         for tipo in p.catalogo_cenas()['efeitos']:
             with self.subTest(tipo=tipo):
-                e=Efeito(tipo=tipo,inicio=0,fim=1,origem=(.24,.4),destino=(.8,.51))
+                extra={}
+                if tipo=='campo_infinito':
+                    with self.assertRaisesRegex(ValueError,'CAMPO'):
+                        Efeito(tipo=tipo,inicio=0,fim=1)
+                    extra=dict(fase_campo='abertura',curva_campo=[(.2,.3),(.85,.45)])
+                e=Efeito(tipo=tipo,inicio=0,fim=1,origem=(.24,.4),destino=(.8,.51),**extra)
                 a=np.zeros((180,320,3),np.uint8)
                 a[:,:80]=(115,117,135)
                 b=p.efeitos_tela(a,[e],.45,84)

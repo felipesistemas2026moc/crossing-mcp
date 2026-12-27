@@ -1,4 +1,12 @@
-# Crossing MCP 0.3.0-beta.15
+# Crossing MCP 0.3.0-beta.16
+
+## Changes in beta.16
+
+- Compare direct renders, manual edits and independent replays. Reuse compatible private sheets, cel timing and fitted camera paths. Keep intermediate drawings and human review separate.
+
+- Support an actor-bound domain expansion in solo shots and duels, including eye, gesture, light wave, reaction, depth trails and a final field.
+- Train a small timing model locally from reviewed frame ranges. Inspect lighting and temporal variation on held-out windows before installing a study.
+- Use private art and a matching approved study. Missing assets stop planning. [Setup](ponte/DOMAIN.md).
 
 ## Changes in beta.15
 

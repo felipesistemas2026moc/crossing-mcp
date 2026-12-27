@@ -419,6 +419,9 @@ class Palco:
             d=maps[e.seguir_destino].ponto(e.ancora_destino)
         nome=e.tipo
         q=self.rand[j]
+        if nome=='campo_infinito':
+            import expansao
+            return expansao.compor(img,e,o,u,q)
         import energia_cel
         if nome in energia_cel.TIPOS:
             fase=self.p.ambiente_anime.fase if getattr(self.p,'ambiente_anime',None) else 0.

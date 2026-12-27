@@ -602,6 +602,8 @@ def produzir_autonomo(prompt:str,segundos:int=6,formato:Literal['16:9','9:16','1
                       coreografia:Literal['livre','corporal','aereo','espada','poderes']='livre')->dict:
     """Produza 1 a 120 s por chamada. Consulte plano.tomadas com validar_apenas e acompanhe com tarefa.
     Para uma luta descreva elenco, local e ações ou peça dois personagens. Motor anime usa o acervo privado.
+    Expansão de domínio em 16:9 usa gesto e estudo privados aprovados. 4 a 7 s solo, 7 a 24 s em duelo.
+    Confira estudo_tecnica nas tomadas. A rede controla luz e movimento, sem desenhar novas poses.
     Para coreografia aquática em 16:9, 15 a 20 s, descreva passos na água, câmera subindo,
     Rasengan, clone, Rasenshuriken, corrida lateral, lançamento e defesa. Requer poses marcadas.
     O gesto da palma também funciona em duelos com Rasengan quando houver desenhos e tempo.

@@ -28,6 +28,8 @@ def _arquivos(p):
 def preparar(texto,segundos,formato,semente,interno=False,coreografia='livre'):
     import diretor_auto
     data=diretor_auto.planejar(texto,segundos,formato,semente,perfil=coreografia)
+    import exemplo_direcao
+    exemplo_direcao.aplicar(data,f.HOME)
     planos=[Plano.model_validate(p) for p in data['planos']]
     au.exige(planos and len(planos)==len(data['direcao']),'Direção incompleta.')
     proof=Camadas(48*1024**2)
@@ -52,6 +54,12 @@ def preparar(texto,segundos,formato,semente,interno=False,coreografia='livre'):
         takes[-1].update(licao=d.get('licao'),decupagem=licoes_anime.cortes(takes[-1],clock))
         if d.get('interpretacao'):
             takes[-1]['interpretacao']=d['interpretacao']
+        if d.get('estudo_tecnica'):
+            takes[-1]['estudo_tecnica']=d['estudo_tecnica']
+        if d.get('correcao'):
+            takes[-1]['correcao']=d['correcao']
+        if d.get('exemplo_direcao'):
+            takes[-1]['exemplo_direcao']=d['exemplo_direcao']
         clock+=n
     au.exige(clock==segundos*FPS,'Cronograma de anime incompleto.')
     actions=[d['acao'] for d in data['direcao']]
