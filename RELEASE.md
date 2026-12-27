@@ -1,4 +1,10 @@
-# Crossing MCP 0.3.0-beta.16
+# Crossing MCP 0.3.0-beta.17
+
+## Changes in beta.17
+
+- Rebuild reviewed animation sequences from private drawings and intermediate sheets. The director checks the script, cast order, setting, framing, duration and choreography before reuse.
+- Fit a camera path for each take while preserving impact framing and sound timing. Track original drawings, accepted interpolations, held poses and rejected candidates separately.
+- [Operator guide](ponte/DOMAIN.md#reviewed-animation-sequences). No private media or weights are included.
 
 ## Changes in beta.16
 
