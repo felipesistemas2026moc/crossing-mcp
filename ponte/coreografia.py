@@ -227,6 +227,10 @@ class Movimento:
         self.arena=Arena(w,h,c.semente,f.recurso(c.fundo_duelo,f.FOTOS) if c.fundo_duelo else None)
 
         self.arena.integral=c.fundo_integral
+        self.vida=None
+        if getattr(c,'ambiente_anime',None):
+            from vida_anime import Ambiente
+            self.vida=Ambiente(c.ambiente_anime,w,h,c.semente)
 
     def quadro(self,t):
         w,h=self.w,self.h
@@ -250,6 +254,10 @@ class Movimento:
         if passe=='esqueleto':
             return foto.compor(esqueleto(pts,w,h),None,config,0,0,g,False)
         img=foto.criar_fundo(self.arena,t,((w*.5*(1-z)-dx)/(.68*h*z),h*.68*z,h*.89*z+dy,g,inclinacao),0,config)
+        if self.vida and passe in ('final','fundo'):
+            surface=np.array(img)
+            self.vida.fundo(surface,t)
+            img=Image.fromarray(surface)
         for i,ator in enumerate(pts):
             nome=('hana','vesper')[i] if self.c.elenco is None else self.c.elenco[i]
             if not self.escala[i] or passe not in ('final','atores','mascara',nome):continue
@@ -286,4 +294,8 @@ class Movimento:
             else:
                 desenho.desenhar(img,p,t,vento,sat(self.c.intensidade*.6))
             if espelho:img=img.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
-        return foto.compor(np.asarray(img),np.zeros((h,w,3),np.uint8),config,0.,0.,g,False)
+        rgb=np.asarray(img)
+        if self.vida and passe=='final':
+            rgb=rgb.copy()
+            self.vida.frente(rgb,t)
+        return foto.compor(rgb,np.zeros((h,w,3),np.uint8),config,0.,0.,g,False)

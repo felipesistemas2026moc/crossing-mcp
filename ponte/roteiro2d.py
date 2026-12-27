@@ -15,7 +15,8 @@ Ponto=tuple[Coord,Coord]
 UV=tuple[U,U]
 Par=Annotated[int,Field(ge=1,le=16)]
 Tipo=Literal['anime','supernova','buraco_negro','estrela','orbita','voo_luz','planeta']
-Tecnica=Literal['particulas','choque','deslocamento','raio','fogo','agua','ilusao','corvos','rastro','poeira','olho','sinal','penas','folhas','riscos','arco_eletrico','brilho','fagulhas','vortice','chama_negra','cone_fogo','lua_vermelha']
+Tecnica=Literal['particulas','choque','deslocamento','raio','fogo','agua','ilusao','corvos','rastro','poeira','olho','sinal','penas','folhas','riscos','arco_eletrico','brilho','fagulhas','vortice','chama_negra','cone_fogo','lua_vermelha','luz_indireta',
+                'condensacao','nucleo','vento_cortante','projecao','sopro_clone','passo_agua','tracos_rapidos']
 
 class Pose(Base):
     segundo:Tempo
@@ -25,6 +26,7 @@ class Pose(Base):
     ancoras:dict[Nome,UV]=Field(default_factory=dict,max_length=36,description='Marcos nomeados UV por pose, após a deformação. Ex. mao, olho, pe.')
     giro:float=Field(default=0,ge=-1080,le=1080)
     celula:int=Field(default=1,ge=1,le=256,description='Grade em ordem de leitura, começa em 1.')
+    inverter_vista:bool=Field(default=False,description='Corrige uma célula desenhada no sentido contrário ao da sequência.')
     pontos:list[UV]=Field(default_factory=list,max_length=80,description='Mesmos marcos em cada pose. UV dentro da célula. Morph por deformação de malha.')
     arco:Ponto=Field(default=(0,0),description='Desvio no meio do trajeto até a próxima pose, em frações de tela.')
     curva:Literal['linear','suave','antecipar','frear','segurar']='suave'
@@ -41,6 +43,8 @@ class Instancia(Base):
 
 class Camada(Base):
     nome:Nome
+    funcao_gesto:str|None=Field(default=None,pattern=r'^(olhos|boca|pupilas|sobrancelhas|(polegar|indicador|medio|anelar|minimo)[1-3])$',
+        description='Função reutilizável no ator pai. Ex. olhos, indicador1 na base, indicador2 no meio e indicador3 na ponta.')
     imagem:Imagem
     grade:tuple[Par,Par]=(1,1)
     poses:list[Pose]=Field(min_length=1,max_length=600)
@@ -110,6 +114,7 @@ class Nave(Base):
     zoom:float=Field(default=1,ge=1,le=6)
     giro:float=Field(default=0,ge=-90,le=90)
     corte:bool=False
+    continuidade:bool=False
 
 class Alvo(Base):
     segundo:Tempo
@@ -134,8 +139,59 @@ class Contato(Base):
     tolerancia:U=Field(default=.01,description='Erro tolerado em fração da altura. Sem alvo, mede a deriva desde o primeiro quadro.')
     exigir:bool=True
 
+class ChoqueAmbiente(Base):
+    segundo:Tempo
+    ponto:UV
+    intensidade:float=Field(default=.8,gt=0,le=2)
+    tipo:Literal['agua','poeira','luz']='agua'
+
+class VidaAnime(Base):
+    """Movimentos do espaço cênico em coordenadas normalizadas, antes da câmera."""
+    terreno:Literal['livre','terra','agua','cachoeira']=Field(default='livre',
+        description='Livre mantém o corte central. Outros modos preservam a base da paisagem e projetam os pés no solo ou na água.')
+    profundidade:U=Field(default=0,description='Compensação horizontal do fundo distante em tomadas sem o piso visível.')
+    chuva:U=0
+    vento:float=Field(default=0,ge=-1,le=1)
+    folhas:U=0
+    reflexo:U=0
+    linha_agua:U=.77
+    vegetacao_ate:U=0
+    luz:U=0
+    fase:float=Field(default=0,ge=0,le=3600,description='Tempo decorrido no mesmo cenário antes deste plano.')
+    impactos:list[ChoqueAmbiente]=Field(default_factory=list,max_length=32)
+    @model_validator(mode='after')
+    def validar(self):
+        if self.reflexo and self.linha_agua>=1:
+            raise ValueError('AMBIENTE_AGUA: escolha uma linha de água visível.')
+        if not (self.chuva or self.folhas or self.reflexo or self.luz or self.impactos or self.vento*self.vegetacao_ate or self.terreno!='livre'):
+            raise ValueError('AMBIENTE_VAZIO: indique uma reação ou uma região a animar.')
+        return self
+
+class DirecaoTecnica(Base):
+    """Um efeito dirigido por uma junta, com tempos em frações da duração do plano."""
+    ator:Nome
+    ancora:Nome='mao'
+    emissor:Nome|None=None
+    ponta_de:Literal['polegar','indicador','medio','anelar','minimo']|None=Field(default=None,
+        description='Use a última falange deste dedo como emissor e declare a ancora correspondente.')
+    estilo:Literal['expansao','descarga','vortice']='expansao'
+    ativacao:float=Field(default=.38,ge=.18,le=.68)
+    intensidade:float=Field(default=1,gt=0,le=2)
+    cor:str|None=Field(default=None,pattern='^#[a-fA-F0-9]{6}$')
+    ambiente:bool=True
+    cortes:bool=False
+    olhar:Nome='olho'
+    adversario:Nome|None=None
+    rosto:dict[Literal['olhos','boca','sobrancelhas','pupilas'],Nome]=Field(default_factory=dict)
+    dedos:dict[Literal['polegar','indicador','medio','anelar','minimo'],list[Nome]]=Field(
+        default_factory=dict,description='De uma a três falanges em ordem, da base à ponta.')
+    flexao:dict[Literal['polegar','indicador','medio','anelar','minimo'],
+                Annotated[float,Field(ge=-145,le=145)]]=Field(default_factory=dict)
+
 class Plano(Base):
     tipo:Tipo
+    direcao:DirecaoTecnica|None=None
+    ambiente_anime:VidaAnime|None=None
     duracao:float=Field(gt=.09,le=180)
     fundo:Imagem|None=Field(default=None,description='Obrigatório em anime sem camada de plano completo.')
     textura:Imagem|None=Field(default=None,description='Mapa de superfície equiretangular para orbita ou estrela.')
@@ -156,6 +212,11 @@ class Plano(Base):
 
     @model_validator(mode='after')
     def validar(self):
+        if self.ambiente_anime:
+            if self.tipo!='anime' or any(i.segundo>=self.duracao for i in self.ambiente_anime.impactos):
+                raise ValueError('AMBIENTE_PLANO: use anime e impactos dentro do plano.')
+            if not self.fundo and (self.ambiente_anime.terreno!='livre' or self.ambiente_anime.reflexo or self.ambiente_anime.vento*self.ambiente_anime.vegetacao_ate):
+                raise ValueError('AMBIENTE_FUNDO: água e vegetação exigem fundo separado dos atores.')
         if self.planeta is not None and self.tipo!='planeta':
             raise ValueError('PLANO_PLANETA: trajetória planetária exige tipo planeta.')
         if self.tipo=='planeta' and self.fundo:
@@ -188,6 +249,9 @@ class Plano(Base):
                 raise ValueError('PLANO_DESTINO: informe a trajetória do efeito.')
         from articulacao2d import validar_grafo
         validar_grafo(self)
+        if self.direcao:
+            from direcao_tecnica import validar
+            validar(self)
         if sum(e.quantidade for e in self.efeitos)>40000:
             raise ValueError('PLANO_PARTICULAS: divida os emissores em planos.')
         return self

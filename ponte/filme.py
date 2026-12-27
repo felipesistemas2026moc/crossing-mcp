@@ -284,10 +284,11 @@ class Lutador(Dados):
         return self
 
 
-from roteiro2d import Plano,Efeito
+from roteiro2d import Plano,Efeito,VidaAnime
 
 class Cena(Dados):
     plano:Plano|None=None
+    ambiente_anime:VidaAnime|None=None
     fundo_integral:bool=False
     variar_duelo:bool=False
     efeitos_acao:list[Efeito]=Field(default_factory=list,max_length=40)
@@ -333,6 +334,9 @@ class Cena(Dados):
     volume_efeito: Ganho = .65
 
     def arquivo(self):
+        if self.ambiente_anime and (self.fonte!='@mocap' or not self.fundo_duelo or
+                any(e.segundo>=self.inicio+self.duracao*self.velocidade for e in self.ambiente_anime.impactos)):
+            raise ValueError('AMBIENTE_CENA: use @mocap com fundo e eventos dentro do trecho ou configure no plano de anime.')
         if (self.fonte=='@plano')!=bool(self.plano):raise ValueError('PLANO_FICHA: combine @plano com plano.')
         if self.plano and self.inicio+self.duracao*self.velocidade>self.plano.duracao+.00001:
             raise ValueError('PLANO_TEMPO: trecho fora da animação.')

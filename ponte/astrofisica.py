@@ -203,7 +203,7 @@ class Universo:
             nu=clip((rr-.117)*45)*clip((.65-rr)*4)*(.22/np.maximum(.115,rr))**2
             linha=.14+.48*clip(.56+.28*f+.27*g)**2+.15*np.sin(rr*340+3*f+rot*2+3*t)**2
             return nu*linha*(1.15-.77*a/rr)
-        til=.245
+        til=.245+(.116*np.sin(t*.37) if getattr(self,'camera_orbital',False) else 0.)
         arco=disco(x*.86,(r-.149)*5.5)*np.exp(-((r-.175)*14)**2)
         core=clip((r-.122)*300)
         br=disco(x,y/til)*clip((r-.118)*110)+arco*clip(-y*12)

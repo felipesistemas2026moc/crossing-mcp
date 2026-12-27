@@ -40,7 +40,7 @@ def campos(a,b):
     def reduzir(x):return cv.resize(cv.cvtColor(x,cv.COLOR_BGR2GRAY),size,interpolation=cv.INTER_AREA)
     x,y=reduzir(a),reduzir(b)
     erro=cv.absdiff(x,y)
-    if erro.mean()<.55:return None,'pausa'
+    if erro.mean()<.55:return None,'pausa' if cv.absdiff(a,b).mean()<2 else 'corte'
     if erro.mean()>44 or (erro>55).mean()>.33:return None,'corte'
     def estimar(i,j):
         return cv.calcOpticalFlowFarneback(i,j,None,.5,4,17,3,5,1.2,0)
@@ -51,10 +51,78 @@ def campos(a,b):
         return (np.sum((a+teste)**2,axis=2)<1.6+.02*np.sum(a**2,axis=2)).astype(np.float32)
     va,vb=valido(ida,volta),valido(volta,ida)
     if min(va.mean(),vb.mean())<.54:return None,'oclusao'
+    # Two views can have identical palettes. Check correspondence after motion,
+    # ignoring padded pixels. Reject a large unsupported change of background.
+    def residual(src,dst,flow,mask):
+        aligned=cv.remap(dst,grade+flow,None,cv.INTER_LINEAR,borderMode=cv.BORDER_REPLICATE)
+        error=cv.absdiff(src,aligned)
+        return cv.mean((error>24).astype(np.uint8),mask.astype(np.uint8))[0]
+    if erro.mean()>10 and max(residual(x,y,ida,va),residual(y,x,volta,vb))>.32:
+        return None,'corte'
     def ampliar(fluxo):
         fluxo*=np.float32([w/size[0],h/size[1]])
         return cv.resize(fluxo,(w,h))
     return (ampliar(ida),ampliar(volta),cv.resize(va,(w,h)),cv.resize(vb,(w,h))),'fluxo'
+
+
+def tensao_local(fluxo,validos,ativos):
+    """Measure directional distortion on changing edges, ignoring rigid motion and uniform zoom."""
+    h,w=ativos.shape
+    f=cv.resize(fluxo,(w,h),interpolation=cv.INTER_LINEAR)
+    f*=np.float32([w/fluxo.shape[1],h/fluxo.shape[0]])
+    f=cv.GaussianBlur(f,(7,7),1.4)
+    dx=cv.Sobel(f,cv.CV_32F,1,0,ksize=3,scale=.125)
+    dy=cv.Sobel(f,cv.CV_32F,0,1,ksize=3,scale=.125)
+    # Singular values are (p + q) / 2 and abs(p - q) / 2. Flag folds too.
+    p=cv.magnitude(2+dx[:,:,0]+dy[:,:,1],dx[:,:,1]-dy[:,:,0])
+    q=cv.magnitude(dx[:,:,0]-dy[:,:,1],dx[:,:,1]+dy[:,:,0])
+    valid=cv.resize(validos,(w,h))>=.5
+    total=max(1,int(np.count_nonzero(ativos)))
+    return (np.count_nonzero(ativos & ((q>.26*p) | (p<1e-5)))/total,
+            np.count_nonzero(ativos & ~valid)/total)
+
+
+def risco_distorcao(a,b,dados):
+    h,w=a.shape[:2]
+    scale=min(1.,384/max(h,w))
+    size=max(2,round(w*scale)),max(2,round(h*scale))
+    def reduz(im):
+        return cv.cvtColor(cv.resize(im,size,interpolation=cv.INTER_AREA),cv.COLOR_BGR2GRAY)
+    x,y=reduz(a),reduz(b)
+    def arestas(m):
+        return cv.morphologyEx(m,cv.MORPH_GRADIENT,np.ones((3,3),np.uint8))
+    ativos=(cv.absdiff(x,y)>14) & (cv.max(arestas(x),arestas(y))>24)
+    ativos[:3,:]=ativos[-3:,:]=False
+    ativos[:,:3]=ativos[:,-3:]=False
+    if np.count_nonzero(ativos)<max(40,ativos.size*.002):return (0.,0.)
+    ida,volta,va,vb=dados[-4:]
+    r=tensao_local(ida,va,ativos)
+    s=tensao_local(volta,vb,ativos)
+    return tuple(round((i+j)/2,4) for i,j in zip(r,s))
+
+
+def proteger_intervalo(a,b,dados,motivo):
+    """Ignore ambiguous stretches, but preserve pans and well supported rotations."""
+    if dados is None or motivo!='fluxo':return dados,motivo
+    distorcao,incerteza=risco_distorcao(a,b,dados)
+    # A noisy boundary alone is common at a moving silhouette. Require both signs.
+    if distorcao>=.26 and incerteza>=.30:return None,'distorcao'
+    return dados,motivo
+
+
+def fundo_estavel(a,b):
+    """Only lock neighborhoods that stay alike in all three channels."""
+    diff=cv.absdiff(a,b)
+    delta=cv.max(cv.max(diff[:,:,0],diff[:,:,1]),diff[:,:,2])
+    raio=max(2,min(10,round(min(a.shape[:2])/100)))
+    extent=cv.dilate(delta,cv.getStructuringElement(cv.MORPH_RECT,(2*raio+1,)*2))
+    return cv.compare(extent,4,cv.CMP_LE)
+
+
+def ancorar(frame,origem,mascara):
+    # Never mutate an input, even when a backend returns a view.
+    if frame is origem or mascara is None:return frame
+    return cv.copyTo(origem,mascara,frame.copy())
 
 
 def sintetizar(a,b,dados,u,desfoque,grade):
@@ -108,13 +176,14 @@ def executar(op,progress,cancel):
             rede=rife3d.carregar()
             if rede.meio and abs(destino-2*fps)>.001:
                 raise ValueError('Este modelo só admite duplicar a cadência.')
-        inferencias=0
+        inferencias=ancorados=0
         protecao=set()
         for segundo in op['preservar']:
             i=math.floor(segundo*fps)
             protecao.update((i-1,i))
         grade=np.stack(np.meshgrid(np.arange(w,dtype=np.float32),np.arange(h,dtype=np.float32)),axis=-1)
-        counts=dict(pausa=0,corte=0,protegido=0,oclusao=0,fluxo=0)
+        counts=dict(pausa=0,corte=0,protegido=0,oclusao=0,fluxo=0,distorcao=0)
+        revisoes=[]
         with tempfile.TemporaryDirectory(prefix='crossing-acao-') as tmp:
             arq=Path(tmp)/'final.mp4'
             if min(shutil.disk_usage(tmp).free,shutil.disk_usage(f.HOME).free)<max(96*1024**2,w*h*alvo*.22):
@@ -137,8 +206,13 @@ def executar(op,progress,cancel):
                         if ms>0 and abs((ms-t0)*fps/1000-i-1)>.24:
                             raise ValueError('Cadência variável detectada. Converta o clipe para taxa constante antes de interpolar.')
                         dados,motivo=(None,'protegido') if i in protecao else (entremeios.motion(a,b) if treinado else campos(a,b))
+                        if destino>fps+.01 or op['desfoque']:
+                            dados,motivo=proteger_intervalo(a,b,dados,motivo)
+                            if motivo in ('oclusao','distorcao') and len(revisoes)<64:
+                                revisoes.append(dict(apos_quadro=i,segundo=round((i+.5)/fps,5),motivo=motivo))
                         counts[motivo]+=1
                     else:b,dados=a,None
+                    mascara=None
                     while k<alvo and k*fps/destino<i+1-1e-7:
                         if cancel():raise InterruptedError()
                         u=max(0.,k*fps/destino-i)
@@ -149,6 +223,11 @@ def executar(op,progress,cancel):
                                 inferencias+=1
                         else:
                             frame=sintetizar(a,b,dados,u,op['desfoque'],grade)
+                        if dados is not None and frame is not a and op.get('fixar_fundo',True):
+                            if mascara is None:
+                                mascara=fundo_estavel(a,b)
+                                ancorados+=int(cv.countNonZero(mascara)>0)
+                            frame=ancorar(frame,a,mascara)
                         proc.stdin.write(np.ascontiguousarray(frame).data)
                         k+=1
                     a=b
@@ -160,13 +239,15 @@ def executar(op,progress,cancel):
                 proc.wait()
                 if not proc.stdin.closed:proc.stdin.close()
             if treinado and not inferencias:
-                raise ValueError('ENTREMEIO_SEM_PARES: só há pausas, cortes ou oclusões. Nenhuma saída publicada.')
+                raise ValueError('ENTREMEIO_SEM_PARES: faltam pares seguros. Insira poses intermediárias antes de tentar novamente. Nenhuma saída publicada.')
             checar=midia.sondar(arq)
             if abs(checar['duracao']-alvo/destino)>.055 or checar['audio']!=info['audio']:
                 raise ValueError('Verifique o tempo da imagem e do áudio no clipe.')
             if cancel():raise InterruptedError()
             fonte=midia.publicar(arq,f.pasta('gerados')/('fluido-'+f.uid()+'.mp4'))
             return dict(fonte=fonte,quadros=alvo,fps=destino,fps_origem=fps,pares=counts,motor=op.get('motor','fluxo'),modelo=op.get('modelo'),inferencias=inferencias,
-                        duracao=alvo/destino,com_audio=checar['audio'],
-                        aviso='Nos cortes, pausas, oclusões extensas e trechos protegidos, mantém o quadro de origem.')
+                        duracao=alvo/destino,com_audio=checar['audio'],pares_com_fundo_fixo=ancorados,
+                        revisar_poses=revisoes,
+                        aviso='Nos cortes, pausas, oclusões, riscos de distorção e trechos protegidos, mantém o quadro de origem. Revise até 64 intervalos indicados e adicione poses onde faltar movimento. O quadro de origem é contado a partir de zero.'
+                            + (' Nenhum quadro foi interpolado.' if not counts['fluxo'] else ''))
     finally:gravacao.release()

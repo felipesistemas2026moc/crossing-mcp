@@ -145,11 +145,29 @@ def _source(path):
     with obj:return np.asarray(ImageOps.exif_transpose(obj).convert('RGBA'))
 
 
+def _selection(grade, selecionar, cw, ch, escala):
+    nx,ny=grade
+    if selecionar is None:
+        return range(1,nx*ny+1),nx,ny
+    check(isinstance(selecionar,list) and 0<len(selecionar)<=nx*ny and
+          all(type(i) is int and 1<=i<=nx*ny for i in selecionar) and
+          len(set(selecionar))==len(selecionar),
+          'SELECAO: indique células únicas a partir de 1, em ordem de uso.')
+    n=len(selecionar)
+    sizes=[(x,n//x) for x in range(1,17) if n%x==0 and n//x<=16 and
+           max(x*cw,n//x*ch)*escala<=8192]
+    check(sizes,'SELECAO: divida em lotes que formem retângulos de até 16 x 16.')
+    ox,oy=min(sizes,key=lambda pair:(abs(pair[0]*cw-pair[1]*ch),-pair[0]))
+    return selecionar,ox,oy
+
+
 def registrar_atlas(imagem:f.Arquivo,nome:str,grade:tuple[int,int],
                     fundo:Literal['alfa','claro','preto','escuro','inteiro']='alfa',margem:int=0,
                     escala:Literal[1,2,3,4]=1,categoria:Literal['ator','efeito','ambiente','plano']='ator',
-                    etiquetas:list[str]|None=None,origem:str='',licenca:str='',validar_apenas:bool=True)->dict:
+                    etiquetas:list[str]|None=None,origem:str='',licenca:str='',validar_apenas:bool=True,
+                    selecionar:list[int]|None=None)->dict:
     """Registre poses ou VFX de um mosaico autorizado PNG/WebP/JPEG. Grade [colunas,linhas].
+    Selecione e reordene células com selecionar=[1,3,2] (a partir de 1 em ordem de leitura) para separar ações ou variantes.
     Margem interna por borda em pixels. Claro remove papel, preto extrai luz, escuro estima o fundo cinza, inteiro mantém cenas com fundo.
     Escala 2–4 exige Real-ESRGAN local. Após validar, repita com validar_apenas=false e acompanhe tarefa."""
     check(len(nome.strip()) in range(1,101) and len(origem)<=240 and len(licenca)<=120 and
@@ -159,12 +177,14 @@ def registrar_atlas(imagem:f.Arquivo,nome:str,grade:tuple[int,int],
     im=_source(path)
     h,w=im.shape[:2]
     cw,ch=_dim(w,h,grade,margem,escala)
+    ids,ox,oy=_selection(grade,selecionar,cw,ch,escala)
     if escala>1:model()
     cfg=dict(nome=nome.strip(),imagem=imagem,grade=grade,margem=margem,fundo=fundo,escala=escala,
              categoria=categoria,etiquetas=etiquetas or [],origem=origem,licenca=licenca,
              original_sha256=hashlib.sha256(path.read_bytes()).hexdigest())
+    if selecionar is not None:cfg['selecionar']=selecionar
     if validar_apenas:
-        return dict(validar_apenas=True,celulas=grade[0]*grade[1],tamanho_celula=[cw*escala,ch*escala],
+        return dict(validar_apenas=True,celulas=len(ids),grade_saida=[ox,oy],tamanho_celula=[cw*escala,ch*escala],
                     motor='Real-ESRGAN AnimeVideo-v3' if escala>1 else 'original',**cfg)
     return tarefas.iniciar('atlas',cfg)
 
@@ -177,14 +197,15 @@ def executar(op,progress,cancel):
     s=op['escala']
     m=op['margem']
     cw,ch=_dim(w,h,(nx,ny),m,s)
+    ids,ox,oy=_selection((nx,ny),op.get('selecionar'),cw,ch,s)
     cv.setNumThreads(2)
     net=session() if s>1 else None
-    canvas=np.zeros((ch*s*ny,cw*s*nx,4),np.uint8)
+    canvas=np.zeros((ch*s*oy,cw*s*ox,4),np.uint8)
     hashes=set()
     bounds=[]
-    for i in range(nx*ny):
+    for i,idx in enumerate(ids):
         if cancel():raise InterruptedError()
-        row,col=divmod(i,nx)
+        row,col=divmod(idx-1,nx)
         x=round(col*w/nx)+m
         y=round(row*h/ny)+m
         raw=src[y:y+ch,x:x+cw]
@@ -194,14 +215,15 @@ def executar(op,progress,cancel):
             cell=np.dstack((rgb,cv.resize(cell[:,:,3],(cw*s,ch*s),interpolation=cv.INTER_LINEAR)))
         a=cell[:,:,3]
         check((a>40).sum()>=12 and (op['fundo']=='inteiro' or (a<20).mean()>=.012),
-              f'ALFA: célula {i+1} vazia ou sem transparência. Confira margem, fundo e grade.')
+              f'ALFA: célula {idx} vazia ou sem transparência. Confira margem, fundo e grade.')
         cell=cell.copy()
         cell[a==0,:3]=0
         x0,y0,dx,dy=cv.boundingRect(np.uint8(a>45))
         bounds.append([round(j,5) for j in (x0/(cw*s),y0/(ch*s),dx/(cw*s),dy/(ch*s))])
+        row,col=divmod(i,ox)
         canvas[row*ch*s:(row+1)*ch*s,col*cw*s:(col+1)*cw*s]=cell
         hashes.add(hashlib.sha256(cell.tobytes()).digest())
-        progress(.93*(i+1)/(nx*ny),f'Célula {i+1}/{nx*ny}')
+        progress(.93*(i+1)/(len(ids)),f'Célula {i+1}/{len(ids)}')
     if cancel():raise InterruptedError()
     ident=f.uid()
     png=f.pasta('gerados')/('atlas-'+ident+'.png')
@@ -211,8 +233,9 @@ def executar(op,progress,cancel):
         check(png.stat().st_size<=64*1024**2,'TAMANHO: PNG acima de 64 MiB.')
         if cancel():raise InterruptedError()
         item=dict(**op,atlas=ident,fonte=output,sha256=hashlib.sha256(png.read_bytes()).hexdigest(),
-                  celulas=nx*ny,distintas=len(hashes),limites_uv=bounds,
+                  celulas=len(ids),distintas=len(hashes),limites_uv=bounds,
                   motor='Real-ESRGAN AnimeVideo-v3' if net is not None else 'original')
+        if op.get('selecionar'):item.update(grade_origem=op['grade'],grade=[ox,oy])
         tarefas.gravar(f.registro(ident,'atlas'),item)
     except BaseException:
         png.unlink(missing_ok=True)
@@ -220,7 +243,7 @@ def executar(op,progress,cancel):
     return item
 
 
-def consultar_atlas(busca:str='',atlas:f.Id|None=None)->dict:
+def consultar_atlas(busca:str='',atlas:f.Id|None=None,inicio:int=0)->dict:
     """Consulte a biblioteca privada. Use fonte como imagem e grade em criar_sequencia. Células numeradas desde 1."""
     if atlas:
         meta=f.registro(atlas,'atlas')
@@ -229,16 +252,21 @@ def consultar_atlas(busca:str='',atlas:f.Id|None=None)->dict:
         check(item['atlas']==atlas and hashlib.sha256(f.recurso(item['fonte'],('.png',)).read_bytes()).hexdigest()==item['sha256'],
               'ALTERADO: confira o arquivo da biblioteca.')
         return item
+    check(inicio>=0,'INICIO: use um índice não negativo.')
     found=[]
-    for p in sorted(f.pasta('atlas').glob('*.json'),key=lambda k:k.stat().st_mtime,reverse=True):
+    skip=inicio
+    for p in sorted(f.pasta('atlas').glob('*.json'),key=lambda k:(k.stat().st_mtime_ns,k.name),reverse=True):
         if p.resolve()!=p or not re.fullmatch('[a-f0-9]{16}',p.stem) or p.stat().st_size>256*1024:continue
         item=json.loads(p.read_bytes())
         if busca.casefold() in ' '.join([item['nome'],item['categoria'],*item['etiquetas']]).casefold():
+            if skip:
+                skip-=1
+                continue
             found.append({k:item[k] for k in ('atlas','nome','categoria','etiquetas','grade','fonte','distintas','motor')})
-        if len(found)>=100:break
+        if len(found)>100:break
     try:
         import importlib.util
         ready=bool(importlib.util.find_spec('onnxruntime') and model())
     except (ValueError,OSError):ready=False
-    return dict(itens=found,animevideo_v3_configurado=ready,
+    return dict(itens=found[:100],proximo=inicio+100 if len(found)>100 else None,animevideo_v3_configurado=ready,
         uso='Em criar_sequencia use imagem=fonte, mesma grade e papel da categoria. Um plano completo vem primeiro. Cada conexão tem biblioteca própria.')

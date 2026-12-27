@@ -132,26 +132,43 @@ def executar(op,progress,cancel):
         raise
     return resumo
 
-def consultar_movimentos(estudo:f.Id|None=None,busca:str='',quadro:int|None=None,ator:int=1,grupo:Literal['corpo','pes','rosto','mao_esquerda','mao_direita']='corpo')->dict:
-    """Procure estudos privados ou consulte pontos [x,y,confiança] de um quadro a partir de zero. Ator começa em 1. Confiança zero indica ponto ausente."""
+def consultar_movimentos(estudo:f.Id|None=None,busca:str='',quadro:int|None=None,ator:int=1,grupo:Literal['corpo','pes','rosto','mao_esquerda','mao_direita']='corpo',
+                         modo:Literal['estudos','trechos','catalogo','ritmo','universo']='estudos',
+                         inicio:int=0,quantidade:int=12)->dict:
+    """Procure por ação, título, personagem ou lote. modo=trechos localiza ações no MP4 e sugere janelas. catalogo inclui fontes ainda sem vídeo. ritmo detalha um trecho pelo código. universo pesquisa capítulos visuais por tema. Use o prefixo planos: na busca de universo para detalhes por capítulo. Só use registros validados para transferência. Em estudo, quadro começa em zero e ator em 1. Confiança zero indica ponto ausente."""
     pasta=f.pasta('estudos')
     if estudo is None:
         if quadro is not None:raise ValueError('Informe o estudo.')
+        import referencias
+        if modo=='estudos' and ':' in busca:
+            prefixo,_,termo=busca.partition(':')
+            if prefixo in ('catalogo','trechos','ritmo','universo'):
+                modo,busca=prefixo,termo.strip()
+        if modo!='estudos':
+            return referencias.consultar(f.HOME,modo,busca,inicio,quantidade)
+        if inicio<0 or not 1<=quantidade<=32 or len(busca)>160:
+            raise ValueError('Consulta inválida. Use início a partir de zero e 1 a 32 itens.')
+        aliases,fichas=referencias.cadastro(f.HOME)
         itens=[]
-        for a in sorted(pasta.glob('*.json'),key=lambda p:p.stat().st_mtime,reverse=True):
+        for a in sorted(pasta.glob('*.json'),key=lambda p:(p.stat().st_mtime_ns,p.name),reverse=True):
             if a.resolve()!=a or a.stat().st_size>1024**2:continue
             try:r=json.loads(a.read_bytes())
             except (ValueError,OSError):continue
-            if busca.casefold() in ' '.join(r[k] for k in ('acao','camera','direcao','efeitos','origem')).casefold():
-                itens.append({k:r[k] for k in ('estudo','acao','atores','guia','pontos','quadros','camera','efeitos')})
-            if len(itens)>=80:break
-        return dict(estudos=itens)
+            if not isinstance(r,dict) or not all(k in r for k in ('acao','camera','direcao','efeitos','origem','estudo','atores','guia','pontos','quadros')):continue
+            rotulo=' '.join(str(r[k]) for k in ('acao','camera','direcao','efeitos','origem'))
+            if busca.casefold() in rotulo.casefold() or referencias.combina(busca,rotulo+' '+aliases.get(a.stem,'')):
+                itens.append(dict({k:r[k] for k in ('estudo','acao','atores','guia','pontos','quadros','camera','efeitos')},
+                                  **fichas.get(a.stem,{})))
+        prox=inicio+quantidade
+        return dict(estudos=itens[inicio:prox],total=len(itens),proximo=prox if prox<len(itens) else None)
     import re
     if not re.fullmatch('[a-f0-9]{16}',estudo):raise ValueError('Estudo inválido.')
     a=pasta/(estudo+'.json')
     if not a.is_file() or a.resolve()!=a:raise ValueError('Estudo ausente nesta biblioteca.')
     r=json.loads(a.read_bytes())
-    if quadro is None:return r
+    if quadro is None:
+        import referencias
+        return referencias.revisar(f.HOME,r)
     lo,hi=GRUPOS[grupo]
     if not (0<=quadro<r['quadros'] and 1<=ator<=r['atores'] and hi<=r['pontos']):
         raise ValueError('ESTUDO_INTERVALO: ator, quadro ou grupo indisponível.')
@@ -186,6 +203,16 @@ def transferir_estudo(estudo:f.Id,personagens:list[f.Lutador],fundo:f.Arquivo,tr
         raise ValueError('ESTUDO_RITMO: use fator 0,25 a 4, taxa até 60 e pelo menos 0,1 s.')
     if any(coreografia.preparar(p*np.array([w,h,1])) is None for frame in dados for p in frame):
         raise ValueError('ESTUDO_OCULTO: há troncos ocultos. Recorte a ação antes de transferir.')
+    arq=_guia_recortada(dados,taxa*velocidade,w,h,apoio_continuo)
+    try:
+        r=animar_poses(arq,nome=nome,fundo=fundo,personagens=personagens,formato=formato,resolucao=resolucao,
+                       fps=fps,efeitos_acao=efeitos_acao)
+    except Exception:
+        f.recurso(arq,('.json',)).unlink(missing_ok=True)
+        raise
+    return dict(**r,estudo=estudo,trecho=trecho,elenco=[p.nome for p in personagens],substituicoes=[])
+
+def _guia_recortada(dados,taxa,w,h,apoio_continuo):
     # Margem evita cortar a cabeça ou os pés ao mudar as proporções do personagem.
     dados[...,:2]=np.where(dados[...,2:3]>0,.5+.81*(dados[...,:2]-.5),0)
     if apoio_continuo:
@@ -194,11 +221,4 @@ def transferir_estudo(estudo:f.Id,personagens:list[f.Lutador],fundo:f.Arquivo,tr
                 raise ValueError('ESTUDO_APOIO: faltam tornozelos visíveis.')
             nivel=ator[:,[10,13],1].max(axis=1)
             ator[:,:,1]=np.where(ator[:,:,2]>.0,ator[:,:,1]+(.845-nivel)[:,None],0)
-    arq=coreografia.gravar(dados,taxa*velocidade,w,h)['fonte']
-    try:
-        r=animar_poses(arq,nome=nome,fundo=fundo,personagens=personagens,formato=formato,resolucao=resolucao,
-                       fps=fps,efeitos_acao=efeitos_acao)
-    except Exception:
-        f.recurso(arq,('.json',)).unlink(missing_ok=True)
-        raise
-    return dict(**r,estudo=estudo,trecho=trecho,elenco=[p.nome for p in personagens],substituicoes=[])
+    return coreografia.gravar(dados,taxa,w,h)['fonte']

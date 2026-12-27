@@ -1,7 +1,9 @@
 <p align="center"><img src="desktop/web/brand.svg" width="68" alt=""></p>
 <h1 align="center">Crossing MCP</h1>
 <p align="center"><b>Do roteiro ao vídeo, com a IA que você escolher.</b><br>
-0.3.0-beta.1 · Windows e Linux · Português do Brasil · <a href="README.en.md">English</a></p>
+0.3.0-beta.14 · Windows e Linux · Português do Brasil · <a href="README.en.md">English</a></p>
+
+[**Novidades da beta.14**](ponte/PRODUCAO_ANIME.md#automatic-direction) · Planeje tomadas por texto, anime gestos revisados e reutilize trechos prontos. Use suas próprias artes. As bibliotecas privadas e os pesos ficam fora do pacote.
 
 [Curadoria e áudio](ponte/CURADORIA.md) · [Articulações e contatos](ponte/ARTICULACAO.md) · [Treino e interpolação](ponte/ENTREMEIOS.md) · [Descida orbital](ponte/PLANETA.md)
 
@@ -27,6 +29,20 @@ Para anime em 2D, use [animar_tracos](ponte/ANIMACAO.md) com poses desenhadas pe
 
 Use `animar_imagem` com um PNG de corpo inteiro ou uma prancha de poses. Confira [exemplos e limites](ponte/PRANCHAS.md#português). Para animar por rede neural consulte `recomendar_fluxo` com a imagem antes de pedir `estilizar_video`. Para [dublagem por ator](ponte/DIALOGO.md), use `montar_dialogo`. Compare episódios com `revisar_continuidade`.
 
+## Crossing AI Studio para Android
+
+A edição privada 0.2.0 (código 2) atualiza a 0.1.0 sem desinstalar. Desinstalar remove a credencial e os vídeos internos. O código está em `android/studio`, a compilação em `tools/studio_android.py` e a fila autenticada em `remoto/studio`. Preserve a chave de assinatura própria em `android/signing`. Mantenha o APK com os quatro exemplos privados fora da distribuição pública.
+
+**Editar no celular** funciona sem conta, internet ou PC. Faz cortes, montagem de fotos, sobreposição, título, cor, fades e MP4 H.264 HD a 24 fps. O áudio AAC é preservado na velocidade normal. As demais velocidades produzem uma cópia sem som. Use **Projetos → Salvar MP4** para manter uma cópia fora do app.
+
+**Preparar para IA** recorta o vídeo no telefone, conserva as fotos separadas e abre o compartilhamento do Android por ação do usuário. Confira os anexos no destino. É possível copiar o pedido e salvar o trecho à parte. Os links de leitura das cópias expiram em uma hora. Nos projetos concluídos ou recusados do servidor, **Reaproveitar arquivos** recupera os originais e o pedido por até sete dias.
+
+No celular principal use **Conectado → Aparelhos → Permitir solicitação**. Durante dez minutos, abra **Conectar → Solicitar acesso** no segundo aparelho. No principal, atualize a lista, confira o identificador inteiro, aprove e volte ao segundo para concluir. A aprovação fecha a janela. Apenas o principal gerencia as conexões. Para recuperação, o operador pode gerar um convite de uso único com `fila.py pair` e, após conferir o aparelho em `fila.py list`, designar o titular com `fila.py primary ID`. Rode os comandos na conta do serviço e revogue aparelhos perdidos com `fila.py revoke ID`. Não compartilhe chaves, senhas ou credenciais dentro do APK.
+
+A tarefa **Crossing - Diretor Android** precisa da sessão Windows para Codex e Híbrido. Codex edita material existente, sem troca neural de personagens. Muse e Híbrido exigem a chave de API da Meta no Linux (opção 4 do atalho **Crossing - Conectar Android**) e confirmação de custo por pedido. O login pessoal no Muse é separado.
+
+Em 27/12/2026 o emulador Android 15 recebeu a atualização sobre a 0.1.0. Sem Wi-Fi e dados móveis, exportou o exemplo de sete segundos com 168 quadros e passou em testes com um trecho de dez segundos com trilha AAC, seis fotos, saída vertical e quadrada. O serviço passou nos oito testes de `remoto/studio/test_studio.py`. A integração paga foi simulada. A aprovação entre dois aparelhos físicos ainda precisa de validação.
+
 ## Escolha onde executar
 
 Instale na sua máquina Windows ou Linux. O download inclui código, receitas e imagens de apoio ao editor. Os vídeos prontos e os pesos dos modelos ficam fora do pacote. Para conectar uma IA que roda em outro lugar, use o [guia de instalação no seu servidor](remoto/README.md). A instalação é independente e o acesso remoto é opcional.
@@ -35,7 +51,7 @@ Instale na sua máquina Windows ou Linux. O download inclui código, receitas e 
 
 ## Instale
 
-Use Python 3.12 de 64 bits com venv e pip. [Baixe o código da versão](https://github.com/felipesistemas2026moc/crossing-mcp/archive/refs/tags/v0.3.0-beta.1.zip), extraia em uma pasta gravável e abra o terminal nela. O perfil básico atende ao exemplo 3D sem baixar pesos de IA.
+Use Python 3.12 de 64 bits com venv e pip. [Baixe o código da versão](https://github.com/felipesistemas2026moc/crossing-mcp/archive/refs/tags/v0.3.0-beta.14.zip), extraia em uma pasta gravável e abra o terminal nela. O perfil básico atende ao exemplo 3D sem baixar pesos de IA.
 
 **Windows · PowerShell**
 

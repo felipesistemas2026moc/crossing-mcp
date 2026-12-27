@@ -4,7 +4,73 @@
 
 [Direct a 3D performance](ponte/PERFORMANCE.md) · [Edit in Blender](ponte/RIG.md) · [Neural redraw](ponte/REDRAW.md)
 
-**0.3.0-beta.1** · [Get started](README.en.md) · [Example projects](exemplos/planos.json) · [Release](https://github.com/felipesistemas2026moc/crossing-mcp/releases/tag/v0.3.0-beta.1)
+**0.3.0-beta.14** · [Get started](README.en.md) · [Example projects](exemplos/planos.json) · [Release](https://github.com/felipesistemas2026moc/crossing-mcp/releases/tag/v0.3.0-beta.14)
+
+## Timing and camera in 0.3.0-beta.141
+
+Read `plano.fps` and `plano.quadros` before rendering. Each take includes `decupagem` with zero-based, absolute `inicio` and exclusive `fim_exclusivo`. A matched `licao` gives the name of the editorial example, its goal and the reference duration in frames. Compare this target with the actual allocation in `quadros`. The director matches neighboring phases by role, blends the reference timing with the planned cuts within each phrase, and preserves its frame budget. The examples cover establishing a gaze, closing distance, and following an attack through a defensive response. Other combinations can use the regular timing model. These authored lessons are separate from neural training.
+
+Start with `produzir_autonomo` and `validar_apenas=true`. For a fight, describe the cast, location and action. Ask for "three angles" to require a reviewed guard sequence. Allow time for the preparation and recovery. If the director reports `DIRECAO_VISTAS`, check the available drawings and duration. Use a separate wide shot if full-body coverage matters.
+
+Register reviewed transparent actor drawings in a single row with `categoria="ator"` and the tag `ator:Name`. Group only the same gesture, costume and identity.
+
+* A guard uses three drawings with `multiangulo:guarda`, `vista:1:frente:neutro`, `vista:2:tres_quartos:direita` and `vista:3:perfil:esquerda`. Set each direction to match the art. The director can mirror a view to preserve screen direction. Check asymmetrical costume details.
+* A hand seal uses two drawings with `multiangulo:selo`, `vista:1:frente:neutro`, `vista:2:detalhe:neutro` and a contact point in each cell, such as `mao:1:0.50:0.58` and `mao:2:0.47:0.39`. Measure from the upper left in fractions of the cell.
+* For a directed lunge, register three full-body drawings in order of preparation, extension and thrust. Tag with `multiangulo:investida`, `pico:3`, one `mao` point per cell and the same primary `tecnica:Name` as the matching effect. Check continuity of the leading hand across the reverse shot.
+
+Inspect `plano.enquadramentos` and `plano.tomadas`. Each take reports `cortes_internos`, `vistas`, and an exposure sheet per actor under `desenhos`. Read `exposicoes` in frames from zero within the take at 24 fps. One cel may be held during a camera move. `sustentada` flags intentional holds with a moving lens. A long run of one drawing during an action needs visual review. Adding secondary motion to the scenery never increments the source drawing count. After rendering, inspect `resultado.planos[].cadencia` for accepted inbetweens and protected transitions. Check silhouettes at the cut and the point of contact.
+
+The optional private `direcao/ritmo-neural-v1.json` predicts relative duration and activity from neighboring action labels. Use `ritmo_neural.treinar` offline on authorized numerical shot studies. Validate by video before installing a candidate. Inspect `ritmo_neural` in each take to see where learned scores were used. The director preserves the total frame budget and protects contacts and hard cuts. Missing drawings still require new art.
+
+## Automatic direction in 0.3.0-beta.140
+
+Call `produzir_autonomo` with `validar_apenas=true` before a render. Include the location, both names, the attacks, and any requested close-ups or reactions. The default cuts between single characters, inserts and contact shots. Ask for a "continuous two shot" to retain the joint staging. Inspect `plano.tomadas` for `fase`, `enquadramento`, `individual`, `direcao_neural` and `selecao_neural`. Missing learned scores mean deterministic planning. Check `avisos` for limited pose coverage. A moving camera cannot reconstruct a missing view.
+
+Use `registrar_atlas` with `categoria="plano"`, `fundo="inteiro"`, `ator:Name` and `inserto:expressao` for six faces in one row (neutral, focus, anger, pain, surprise, outcry). Use `inserto:olho` for five eye views (neutral, technique, surprise, narrowed, profile). Review the identity, sequence and framing first. Keep the gaze and head size consistent. Under `ambiente_anime`, choose `terreno` from `livre`, `terra`, `agua` and `cachoeira`. Place the sole at `apoio` in cell coordinates and specify `chao`. The reported impact error measures projected anchor distance from the authored floor. Check cropped frames and occlusions visually.
+
+The optional numerical models read account-local files under `direcao/`. Offline operators can use `rede_plano.treinar` on authorised shot measurements and `selecao_neural.treinar` on silhouette descriptors with reviewed labels. Hold out entire videos or characters. Review candidate metrics before installing `rede-plano-v1.json` or `selecao-pose-v1.json`. These models guide timing, tracking and drawing selection. They do not generate new artwork. Keep weights, labels and reference media private.
+
+Fight coverage normally isolates the feet for takeoff and follows the upper body during the exchange. A kick may still enter the frame. Request "wide shot" for full figures or "hide feet" to skip the foot insert. A short ground reaction can appear inside a contact take. Inspect `detalhe_ambiente.quadro` for its zero-based start and `quadros` for its duration. In the render report, `apoios_no_quadro` counts sampled support anchors inside the camera view. It cannot detect every visible limb.
+
+Use `perfil_crossing(modo="rapido")` and refresh `tools/list` to show the compact tool set. Restore the full set with `modo="completo"`. The selection does not grant permissions. Each connection uses its own private media.
+
+1. Use `buscar_acervo` to find approved scenery and references. Use `estado="todos"` to include material awaiting review. Follow `proximo` as the next `inicio` in both asset and atlas searches.
+2. Register action sheets with `registrar_atlas`. A 4 by 4 source can supply a walk with `grade=[4,4]` and `selecionar=[1,2,3,4,5,6,7,8]`. Indices start at one and follow reading order. Pass an ordered subset for each action, outfit or view. Tag an actor with `ator:Name`, direction and action. Keep close-ups out of full-body cycles. A sheet on light paper uses `fundo="claro"`. Check the returned output grid before repeating with `validar_apenas=false`.
+   For a casting gesture, `pico:4` selects the fourth output cell at release. Set `mao:4:0.22:0.35` for its hand using local cell coordinates from the top left, before mirroring. Register moving effects separately under `categoria="efeito"` with tags such as `tecnica:lunar ring` and `ator:Lia`. Add `ancora:foco` to bind a body aura instead of a hand effect. The director requires a matching actor and at least two distinct effect images. Mixed layouts need separate passes. Flag unusable sheets with `nao_revisado`.
+3. Run `atualizar_acervo(validar_apenas=true)` to inspect eligible motion studies and reviewed artwork. Repeat with `false` to register accepted records. This step does not train model weights. Insufficient joint evidence leaves a study out of retargeting.
+4. Call `produzir_autonomo` with explicit settings. Use the same prompt, duration, aspect ratio and seed throughout the review.
+
+```json
+{
+  "prompt": "Two characters fight in a forest with melee combat, powers and a final twist.",
+  "segundos": 15,
+  "formato": "16:9",
+  "motor": "anime",
+  "coreografia": "livre",
+  "qualidade": "previa",
+  "semente": 42,
+  "validar_apenas": true
+}
+```
+
+5. Check the cast, location and shots in the response. Available choreography options are `livre`, `corporal`, `aereo`, `espada` and `poderes`. Explicit walking approaches need a cycle for each actor. Request missing artwork if the plan is blocked. Set `validar_apenas=false` and use `tarefa` to follow the preview. Change quality to `producao` for final output.
+6. Inspect the returned shot warnings, the timing of each impact and the original MP4. The renderer protects cuts and uses DIS or RIFE where supported. Visual checks estimate movement, palette, geometry and contact. They cannot certify identity or anatomical accuracy. On the same plan, `refazer=[2]` recomputes shot two and dependencies. `reutilizar=false` bypasses the private render cache.
+
+## Direct short shots and deliver one MP4
+
+Call `avaliar_trabalho`, then `motores_autonomos` to check the current host. In `produzir_autonomo` start with `validar_apenas=true`. Inspect `plano.acoes` and `plano.tomadas`. Each render window has a one-based number, start time, duration, profile and link to the previous window. A hard cut resets composition. A continuation carries the scene clock or the previous neural image. One action can span several windows.
+
+Use `|` for an intended cut. Within a Wan shot use `→` for successive actions in the same composition. A sentence such as “A runner accelerates, then jumps” can also split automatically. Include the cast, setting and lighting again after each intentional cut. A guide clip defines its own edits and requires one reference per actor in initial left-to-right order. Supply consecutive drawings in chronological order for a sheet.
+
+```json
+{"prompt":"Supernova | Planeta com satélite em órbita","segundos":15,"validar_apenas":true}
+```
+
+The scheduler budgets 1–3 seconds for combat, 2–4 for running, 3–5 for powers, 4–7 for dialogue and 5–7 for landscapes. Short scripts can compress the lower end. Neural windows are capped at 5 seconds. The dialogue profile controls timing only. For a supplied recording use `audio_continuo` with a library audio file at least as long as the film. This replaces the entire soundtrack. By default the guide audio or the rendered audio is retained. A silent generator provides no sound effects or speech.
+
+Submit the same request with validation off. Poll `tarefa`. The final report lists attempts and reused windows. `refazer=[2]` forces a fresh second window. A changed Wan anchor also invalidates dependent windows. Explicit cuts stay independent. Procedural re-renders keep the original seed to preserve continuity. Cache entries are private per library, expire after 24 hours and are pruned on access, with a 256 MiB ceiling. Set `reutilizar=false` to skip reading and writing the cache. An ephemeral Studio job loses its cache on exit.
+
+Allow 1–120 seconds, up to 32 pipe-separated scenes and 64 render windows per request. A native duel or sheet supports up to 30 seconds. Use `criar_serie` and `exportar_serie` for longer projects. Inspect faces, poses, contact and camera transitions. The automatic review checks motion, integrity and extreme visual jumps. It cannot certify the identity of a character.
 
 ## Train and use a private inbetween model
 

@@ -527,9 +527,28 @@ class Rede:
         net.ws=weights
         return net
 
-    def quadro(self,a,b,data,t):
+    def quadro(self,a,b,data,t,perfil='classico'):
         if t<=0:return a
         if t>=1:return b
+        _assert(perfil in ('classico','traco'),'PERFIL: escolha classico ou traco.')
+        if perfil=='classico':
+            return self._pass(a,b,data,t,False)
+        # Reverse the very same displacement fields. A tie between two
+        # visibility estimates must not always choose the later drawing.
+        A,B,g,ab,ba,qa,qb=data
+        forward=self._pass(a,b,data,t,True)
+        backward=self._pass(b,a,(B,A,g,ba,ab,qb,qa),1-t,True)
+        both=cv.addWeighted(forward,.5,backward,.5,0)
+        # Bound any local ink correction, particularly where the two
+        # predictions disagree. Never sharpen the source endpoints.
+        lap=cv.subtract(both,cv.GaussianBlur(both,(3,3),.82),dtype=cv.CV_32F)
+        contrast=cv.absdiff(both,cv.blur(both,(3,3))).max(axis=2).astype('f')
+        uncertainty=cv.absdiff(forward,backward).max(axis=2).astype('f')
+        gain=.86*4*t*(1-t)*np.clip(contrast/10,0,1)*(1-np.clip((uncertainty-8)/48,0,.9))
+        out=both+np.clip(lap*gain[...,None],-18,18)
+        return np.clip(np.rint(out),0,255).astype('uint8')
+
+    def _pass(self,a,b,data,t,symmetric):
         x,_,_,left,right=_pair(data,t)
         sh,sw=x.shape[:2]
         h,w=a.shape[:2]
@@ -563,7 +582,10 @@ class Rede:
         vote=cv.GaussianBlur(qa-qb,(7,7),1.6)
         # Hysteresis around equal scores avoids unstable speckles at half-time.
         vote=np.sign(vote)*np.maximum(0,np.abs(vote)-.12)
-        use_a=cv.resize(vote,(w,h))>2*t-1
+        preference=cv.resize(vote,(w,h))-(2*t-1)
+        if symmetric:
+            risk*=np.clip(3*np.abs(preference),0,1)[...,None]
+        use_a=preference>0
         preferred=np.where(use_a[...,None],aa,bb)
         image+=risk*(preferred.astype('f')-image)
         return np.clip(np.rint(image),0,255).astype('uint8')
@@ -580,9 +602,12 @@ def _art(file):
         return cv.cvtColor(np.asarray(img.convert('RGB')),cv.COLOR_RGB2BGR)
 
 
-def _measure(net,a,b,truth,t,data,other=None):
+def _measure(net,a,b,truth,t,data,other=None,*,perfil='classico',ink=None):
     def mae(im):return round(float(cv.absdiff(im,truth).mean()),4)
-    pred=net.quadro(a,b,data,t)
+    pred=net.quadro(a,b,data,t,perfil)
+    if ink is not None:
+        import qualidade_entremeios as quality
+        ink.update(quality.avaliar(*(cv.cvtColor(x,cv.COLOR_BGR2RGB) for x in (pred,truth,a,b)),t=t))
     metrics=dict(mae_rede=mae(pred),mae_repetir=mae(a),
                  mae_dissolucao=mae(cv.addWeighted(a,1-t,b,t,0)))
     if other:metrics['mae_anterior']=mae(other.quadro(a,b,data,t))
@@ -603,7 +628,15 @@ def _drawing_sequence(imagens,grade,margem):
             'GRADE: 2 a 64 desenhos individuais ou uma prancha com até 64 células, margem de 0 a 64 px.')
     size=None
     for name in imagens:
-        sheet=_art(name)
+        # A mosaic can span several UHD frames. Decode with the atlas limits and
+        # convert individual cells only. Keep the stricter single-frame path.
+        atlas_mode=cols*rows>1
+        if atlas_mode:
+            import atlas
+            sheet=atlas._source(f.recurso(name,f.FOTOS))
+            _assert(sheet[:,:,3].min()==255,'ALFA: componha a prancha sobre um fundo opaco.')
+        else:
+            sheet=_art(name)
         h,w=sheet.shape[:2]
         ch,cw=h//rows-2*margem,w//cols-2*margem
         _assert(min(cw,ch)>=48,'GRADE: célula útil menor que 48 px.')
@@ -613,14 +646,18 @@ def _drawing_sequence(imagens,grade,margem):
             y,x=divmod(i,cols)
             y=round(y*h/rows)+margem
             x=round(x*w/cols)+margem
-            yield np.ascontiguousarray(_small(sheet[y:y+ch,x:x+cw],512))
+            tile=_small(sheet[y:y+ch,x:x+cw],512)
+            yield cv.cvtColor(tile,cv.COLOR_RGBA2BGR) if atlas_mode else np.ascontiguousarray(tile)
 
 
 def diagnosticar_entremeios(imagens:list[f.Arquivo],modelo:f.Id|None=None,grade:tuple[int,int]=(1,1),
-                            margem:int=0,proteger:list[int]|None=None)->dict:
+                            margem:int=0,proteger:list[int]|None=None,
+                            perfil:Literal['classico','traco']='classico')->dict:
     """Analise 2–64 desenhos opacos ou uma prancha [colunas, linhas], na ordem de leitura.
     proteger=[4] exclui o par 4→5 e os trios que o cruzam. Com um modelo, oculta o desenho
-    central de cada trio contínuo e compara a previsão com repetir o anterior. Sem treino ou gravação."""
+    central de cada trio e compara a previsão com repetição e dissolução. traco usa inferência
+    nos dois sentidos. F1 de contornos maior é melhor. Confira alertas antes de interpolar.
+    Sem treino ou gravação."""
     count=len(imagens)*grade[0]*grade[1]
     _assert(len(proteger or [])<=63 and all(1<=i<count for i in proteger or []),
             'PROTECAO: numere os pares de 1 até a quantidade de desenhos menos 1.')
@@ -648,12 +685,21 @@ def diagnosticar_entremeios(imagens:list[f.Arquivo],modelo:f.Id|None=None,grade:
             else:
                 data,state=motion(a,img)
                 if data is not None:
-                    score=_measure(net,a,img,truth,.5,data)
+                    ink={}
+                    score=_measure(net,a,img,truth,.5,data,perfil=perfil,ink=ink)
+                    test['traco']=ink
                     scores.append(score)
                     test.update(score)
             references.append(dict(**test,estado=state))
         previous=(previous+[img])[-2:]
-    return dict(desenhos=count,modelo=modelo,pares=pairs,contagem=reasons,
+    lines=[row['traco'] for row in references if 'traco' in row]
+    summary={}
+    if lines:
+        for who in ('rede','repetir','dissolucao'):
+            summary[who]={k:round(sum(row[who][k] for row in lines)/len(lines),5)
+                          for k in ('f1_contornos','linhas_fantasmas','contornos_ausentes','erro_nitidez')}
+    return dict(desenhos=count,modelo=modelo,perfil=perfil,pares=pairs,contagem=reasons,
+                qualidade_traco=summary,
                 avaliacao=_statistics(scores),trios=references,
                 escala='Lado maior de até 512 px, erro absoluto por canal de 0 a 255. Menor é melhor.',
                 uso='Proteja cortes e impactos. Para oclusão envie outra pose. Fluxo indica suporte para teste. '

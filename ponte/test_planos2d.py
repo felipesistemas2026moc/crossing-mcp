@@ -18,6 +18,26 @@ def anime():
           dict(segundo=1.8,centro=[.7,.5],pontos=[[.75,.4],[.5,.8]])])])
 
 class Testes(unittest.TestCase):
+    def test_divisorias_do_mosaico(self):
+        sheet=np.zeros((200,400,4),'uint8')
+        sheet[0:3,2:195]=255
+        sheet[0:105,0:3]=255
+        sheet[10:165,200:202]=255
+        sheet[45:56,15:180]=255
+        sheet[170:195,220:365]=255
+        sheet[0:3,201:398]=[255,10,5,255]
+        expected=sheet.copy()
+        expected[0:3,2:195]=0
+        expected[0:105,0:3]=0
+        expected[10:165,200:202]=0
+        p.limpar_divisorias(sheet,(2,1))
+        from types import SimpleNamespace
+        layer=SimpleNamespace(imagem='gerados/atlas-teste.png',papel='ator',grade=(2,1))
+        with patch.object(p,'carregar_faixa',return_value=sheet.copy()):
+            rendered=p.Faixa(layer).img
+        np.testing.assert_array_equal(rendered,expected)
+        np.testing.assert_array_equal(sheet,expected)
+
     @classmethod
     def setUpClass(cls):
         folder=f.pasta('midia')

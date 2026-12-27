@@ -110,6 +110,12 @@ class Estado:
             scale=max(W*(.552 if painel else 1)/w,H/h)
             cx={-1:.25,0:.5,1:.75}[painel]*W
             m=np.float32([[scale,0,cx-w*scale*.5],[0,scale,(H-h*scale)*(.245 if painel else .5)]])
+            if not painel and 'alvo_inserto' in self.anchors:
+                # The point of interest can be a fingertip, eye or the space
+                # between two hands. Only pan within real image bounds.
+                u,v=self.anchors['alvo_inserto']
+                m[0,2]=np.clip(cx-w*scale*u,W-w*scale,0)
+                m[1,2]=np.clip(H*.5-h*scale*v,H-h*scale,0)
             if c.espelhar:
                 m[0,0]*=-1
                 m[0,2]+=scale*(w-1)
@@ -117,7 +123,7 @@ class Estado:
             self.heranca=m[:,:2]/scale
             return
         local=cv.getRotationMatrix2D((0,0),float(ang),1.)[:,:2]
-        if c.espelhar:local[:,0]*=-1
+        if c.espelhar != self.desenho.inverter_vista:local[:,0]*=-1
         if pai is None:
             self.centro=centro*self.tela
         else:

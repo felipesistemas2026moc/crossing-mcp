@@ -66,6 +66,8 @@ def iniciar(tipo,opcoes):
     doc=dict(tarefa=chave,tipo=tipo,estado='fila',progresso=0,mensagem='Aguardando o motor.')
     if 'projeto' in opcoes:
         doc.update(projeto=opcoes['projeto'])
+    if tipo=='render':
+        doc['rascunho']=bool(opcoes.get('rascunho'))
     dados=arq.with_suffix('.pedido')
     gravar(dados,opcoes)
     gravar(arq,doc)
@@ -251,6 +253,10 @@ def exportar(plano,opts,progress,cancel):
     if novo!=plano:
         projeto=filme.salvar(novo,projeto)['projeto']
     plano=novo.model_copy(deep=True)
+    if opts.get('assinatura_rascunho'):
+        amostra=plano.model_copy(update={'resolucao':'rascunho'})
+        if montagem.verificar_previa(amostra,cancel)['assinatura']!=opts['assinatura_rascunho']:
+            raise ValueError('ANIME_REVISAO: a prévia mudou. Refaça e audite o rascunho.')
     if opts.get('rascunho'):plano.resolucao='rascunho'
     hw=capacidade.hardware()
     carga=capacidade.espaco(hw,plano.resumo()['duracao'],plano.resolucao,plano.fps)
@@ -296,6 +302,12 @@ def executar(tipo,opts,progress,cancel):
         raise ValueError('Pouca memória livre no servidor. Aguarde e reavalie o trabalho.')
     if min(hw['disco_livre_mib'],hw['temporario_livre_mib'])<32:
         raise OSError('Pouco espaço livre para processar a tarefa.')
+    if tipo=='autonomo':
+        import autonomia
+        return autonomia.produzir(opts,progress,cancel)
+    if tipo=='imagem':
+        import imagem_prompt
+        return imagem_prompt.executar(opts,progress,cancel)
     if tipo in ('multivista','rig3d','filmagem3d'):
         import encenacao3d
         return encenacao3d.executar(tipo,opts,progress,cancel)

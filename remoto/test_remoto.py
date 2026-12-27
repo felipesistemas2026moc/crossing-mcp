@@ -15,7 +15,7 @@ import httpx
 RETORNO='https://agent.meta.ai/api/hatch/oauth/callback'
 
 
-async def verificar(s,cliente,aprovar,revogar,local=True,estender=None):
+async def verificar(s,cliente,aprovar,revogar,local=True,estender=None,ativar_teste=None):
     total=0
     async def pedir(metodo,url,status,**kwargs):
         nonlocal total
@@ -92,14 +92,29 @@ async def verificar(s,cliente,aprovar,revogar,local=True,estender=None):
     assert {'animar_tracos','animar_imagem','revisar_continuidade','recomendar_fluxo','montar_dialogo'}<=lista
     assert {'coreografar_3d','capturar_3d','avaliar_atores_3d','filmar_3d','redesenhar_video','exportar_rig_3d'}<=lista
     assert 'preparar_video_ia' not in lista
+    if ativar_teste:
+        assert not s.oficina.TOOLS & lista
     async def ferramenta(nome,**args):
         r=await rpc('tools/call',dict(name=nome,arguments=args))
         return r.get('structuredContent') or json.loads(r['content'][0]['text'])
+    if local:
+        assert (await ferramenta('perfil_crossing',modo='rapido'))['modo']=='rapido'
+        curto={t['name'] for t in (await rpc('tools/list'))['tools']}
+        assert {'produzir_autonomo','atualizar_acervo','tarefa','perfil_crossing'}<=curto and len(curto)<=12
+        assert (await ferramenta('atualizar_acervo',validar_apenas=True))['validar_apenas']
+        assert (await ferramenta('perfil_crossing',modo='completo'))['modo']=='completo'
+        assert {t['name'] for t in (await rpc('tools/list'))['tools']}==lista
     diag=await ferramenta('diagnosticar')
     assert diag['direcao']=='cliente'
     info=await ferramenta('recursos_acao')
     print('MCP',diag['versao'],len(lista),'captura',info['captura']['disponivel'],'blender',info['previsao']['blender'])
     if local:
+        assert {'motores_autonomos','produzir_autonomo'}<=lista
+        plano=(await ferramenta('produzir_autonomo',prompt='Supernova | Planeta com satélite em órbita',
+                                segundos=15,validar_apenas=True,refazer=[2]))['plano']
+        assert [x['ligacao'] for x in plano['tomadas']]==['inicio','continua','corte','continua']
+        assert sum(x['segundos'] for x in plano['tomadas'])==15
+        assert (await ferramenta('motores_autonomos'))['limite_tomada']==7
         plano=await ferramenta('avaliar_trabalho',pedido='Coreografar luta de anime sem modelagem 3D')
         assert plano['execucao']['ferramentas_sugeridas'][0]=='animar_tracos'
         assert 'filmar_3d' not in plano['execucao']['ferramentas_sugeridas']
@@ -118,6 +133,7 @@ async def verificar(s,cliente,aprovar,revogar,local=True,estender=None):
         assert (await ferramenta('consultar_entremeios'))['modelos']==[]
         a=await ferramenta('catalogo_cenas')
         assert 'supernova' in a['planos']
+        assert 'dirigir_tecnica' in lista and 'expansao' in a['direcao_tecnica']['estilos']
         valid=await ferramenta('criar_sequencia',planos=[dict(tipo='supernova',duracao=7)],validar_apenas=True)
         assert 'projeto' not in valid
         neg=(await pedir('POST','/mcp',[200],headers=headers,json=dict(jsonrpc='2.0',id=2,method='tools/call',
@@ -152,6 +168,12 @@ async def verificar(s,cliente,aprovar,revogar,local=True,estender=None):
         assert base64.b64decode(r['dados_base64'])==dados[2:16]
         r=await pedir('GET',r['caminho'],[206],headers={**headers,'Range':'bytes=2-15'})
         assert r.content==dados[2:16]
+    if ativar_teste:
+        ativar_teste()
+        catalogo=(await rpc('tools/list'))['tools']
+        assert s.oficina.MAIL<={item['name'] for item in catalogo[:3]}
+        recibo=await ferramenta('responder_proposta',proposta_id='TEST-1',mensagem='Primeiro parecer')
+        assert recibo['estado']=='gravada'
     await pedir('POST','/mcp',[403],headers={**headers,'Origin':'https://example.invalid'},json={})
     renov=dict(client_id=client_id,grant_type='refresh_token',refresh_token=tokens['refresh_token'],resource=s.RECURSO)
     if estender:estender()
@@ -160,6 +182,10 @@ async def verificar(s,cliente,aprovar,revogar,local=True,estender=None):
     await pedir('POST','/mcp',[401],headers=headers,json={})
     headers=cab(nova)
     await ferramenta('diagnosticar')
+    if ativar_teste:
+        lida=await ferramenta('ler_conversa',proposta_id='TEST-1')
+        assert lida['ultimo']==recibo['id'] and lida['mensagens'][0]['mensagem']=='Primeiro parecer'
+        print('MCP OAuth: resposta e leitura com credencial renovada OK')
     if local:
         await pedir('POST','/token',[400],data=renov)
     else:
@@ -206,6 +232,15 @@ async def multiplos(cl,c):
         r=await cl.post('/v1/tools/'+nome,json=args,headers=cab)
         if r.status_code!=200:raise RuntimeError((nome,r.status_code,r.text[:110]))
         return r.json()['resultado']
+    for cab,esperados in ((hx,0),(hy,0),(hx,1)):
+        job=await fazer(cab,'produzir_autonomo',prompt='Estrela',segundos=1,semente=577)
+        for _ in range(10):
+            out=await fazer(cab,'tarefa',tarefa=job['tarefa'],esperar=5)
+            if out['estado'] in ('erro','cancelada','concluida'):break
+        assert out['estado']=='concluida',out.get('mensagem')
+        assert out['resultado']['reutilizadas']==esperados
+        assert out['resultado']['video_final']['quadros']==24
+    print('REST autonomous rendering and per-library resume OK')
     par=[]
     bloqueada=await cl.post('/v1/tools/criar_sequencia',headers=hx,json=dict(planos=[dict(tipo='orbita',duracao=7,exigencias=['wormhole'])]))
     assert bloqueada.status_code==422 and 'PLANO_INDISPONIVEL' in bloqueada.text
@@ -246,6 +281,7 @@ async def isolado():
                           TRAVESSIA_MODELS=str(pasta/'modelos'))
         sys.path.insert(0,str(Path(__file__).resolve().parent))
         import servico as s
+        s.oficina.ACL=pasta/'editor.id'
         c=s.Cofre(pasta/'contas')
         app=s.criar(c)
         async with app.app.app.router.lifespan_context(app.app.app):
@@ -261,7 +297,17 @@ async def isolado():
                     with c.abrir() as db:
                         fim=db.execute("SELECT ate FROM itens WHERE tipo='acesso'").fetchone()[0]
                         assert agora()<fim<=agora()+DURACAO_ACESSO
-                await verificar(s,cl,c.aprovar,c.revogar,estender=manter)
+                def ativar_teste():
+                    import curadoria
+                    with c.abrir() as db:
+                        family,=db.execute("SELECT familia FROM itens WHERE tipo='acesso'").fetchone()
+                    s.oficina.ACL.write_text(hashlib.sha256(family.encode('ascii')).hexdigest())
+                    old=s.BIBLIOTECA.selecionar(family)
+                    try:
+                        curadoria.publicar([],dict(revisao=1,conversa=dict(id='TEST-1')))
+                    finally:
+                        s.BIBLIOTECA.restaurar(old)
+                await verificar(s,cl,c.aprovar,c.revogar,estender=manter,ativar_teste=ativar_teste)
                 assert c.status()==0
                 await verificar(s,cl,c.aprovar,None,False)
                 await multiplos(cl,c)

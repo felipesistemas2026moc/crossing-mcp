@@ -85,10 +85,14 @@ def caixa_de_arte(inicio:int=0,quantidade:int=20)->dict:
 
 def buscar_acervo(busca:str='',estado:Literal['aprovado','referencia','refazer','duplicado','sem_revisao','todos']='aprovado',
                   inicio:int=0,quantidade:int=24,categoria:USO|None=None)->dict:
-    """Procure originais e pareceres privados, inclusive além dos 200 itens do inventário. Início em zero."""
+    """Procure arte, pareceres e nomes originais no acervo privado. Use estado=todos para incluir referências e nomes com extensão para pesquisa exata."""
     require(0<=inicio and 1<=quantidade<=60 and len(busca)<=160,'PAGINA: use de 1 a 60 itens.')
     reg=index()
     result=[]
+    query=busca.strip().casefold()
+    exact=query.endswith(tuple(f.FOTOS))
+    tokens=[terms(word) for word in query.split()]
+    tokens=[t for t in tokens if t]
     for path in files():
         name='midia/'+path.name
         row=reg.get(name)
@@ -97,8 +101,13 @@ def buscar_acervo(busca:str='',estado:Literal['aprovado','referencia','refazer',
         obj=row or dict(imagem=name,estado='sem_revisao',nome=path.stem,etiquetas=[])
         if estado!='todos' and obj['estado']!=estado:continue
         if categoria and obj.get('categoria')!=categoria:continue
-        keys=terms(' '.join([obj['nome'],name,obj.get('categoria',''),*obj['etiquetas']]))
-        if any(not terms(k).intersection(keys) for k in busca.split() if terms(k)):continue
+        if query:
+            aliases=[p.rsplit('/',1)[-1] for p in obj.get('fontes_drive',[])]
+            if exact:
+                if query not in {x.casefold() for x in [*aliases,path.name,name]}:continue
+            else:
+                keys=terms(' '.join([obj['nome'],name,obj.get('categoria',''),*obj['etiquetas'],*aliases]))
+                if any(t.isdisjoint(keys) for t in tokens):continue
         result.append(obj)
     selected=[]
     for row in result[inicio:inicio+quantidade]:
@@ -214,6 +223,9 @@ def publicar(reviews,brief=None):
             require(doc['imagem']==row['imagem'],'ENTREGA: arquivo diferente.')
             row={**{k:doc[k] for k in ('nome','grade','categoria','fundo','etiquetas','margem','origem','licenca')},**row}
         row.update(bytes=path.stat().st_size,modificado_ns=path.stat().st_mtime_ns)
+        anterior=catalog.get(row['imagem'],{})
+        if anterior.get('sha256')==row['sha256'] and 'avaliacoes' in anterior:
+            row.setdefault('avaliacoes',anterior['avaliacoes'])
         catalog[row['imagem']]=row
     folder=f.pasta('direcao')
     require(len(json.dumps(catalog).encode())<16*1024**2,'TAMANHO: divida o catálogo.')
@@ -221,3 +233,61 @@ def publicar(reviews,brief=None):
     if reviews:tarefas.gravar(folder/'selecao.json',catalog)
     if brief is not None:tarefas.gravar(folder/'pauta.json',brief)
     return len(catalog)
+
+
+def registrar_aprovacao(entrega,aspectos,ressalvas,*,confirmada=False,fps=None,cortes=()):
+    """Operação local após avaliação do responsável. Não registrar como ferramenta remota."""
+    require(confirmada is True and isinstance(aspectos,str) and 0<len(aspectos.strip())<=360
+            and isinstance(ressalvas,str) and len(ressalvas)<=500,'APROVACAO: informe o escopo aprovado.')
+    doc=ficha_entrega(entrega)
+    n=doc['grade'][0]*doc['grade'][1]
+    require(fps is None or (type(fps) is int and 1<=fps<=120 and len(doc['marcas'])==n),
+            'CADENCIA: marque todas as células antes de informar FPS.')
+    require(all(type(i) is int and 1<=i<n for i in cortes),'CORTE: use o número da célula antes do corte.')
+    revisao=dict(entrega=entrega,imagem=doc['imagem'],sha256=doc['sha256'],estado='aprovado',
+                 parecer=aspectos.strip(),ressalvas=ressalvas.strip(),fps=fps,
+                 proteger_apos=sorted(set(cortes)),marcas=doc['marcas'])
+    for key,old in index().items():
+        if old.get('sha256')!=doc['sha256'] or old.get('estado')!='aprovado':continue
+        if key!=doc['imagem'] and digest(f.recurso(key,f.FOTOS))==doc['sha256']:
+            return dict(imagem=key,alterado=False)
+        if all(old.get(k)==v for k,v in revisao.items()):
+            return dict(imagem=key,alterado=False)
+    publicar([revisao])
+    return dict(imagem=doc['imagem'],alterado=True)
+
+
+def avaliar_montagem(video_sha256,aspectos,ressalvas,fps,planos,*,confirmada=False):
+    """Parecer privado por montagem. Uma entrada por vídeo e posição, sem reaprovar a prancha."""
+    require(confirmada is True and isinstance(video_sha256,str) and re.fullmatch('[0-9a-f]{64}',video_sha256)
+            and isinstance(aspectos,str) and 0<len(aspectos.strip())<=360
+            and isinstance(ressalvas,str) and len(ressalvas)<=500,
+            'MONTAGEM: confirme o vídeo e o escopo do parecer.')
+    require(type(fps) is int and 1<=fps<=120 and isinstance(planos,(list,tuple)) and 1<=len(planos)<=256,
+            'MONTAGEM: confira FPS e planos.')
+    catalog=index()
+    alterados={}
+    inicio=0
+    for plano in planos:
+        doc=ficha_entrega(plano['entrega'])
+        nome=doc['imagem']
+        row=catalog.get(nome,{})
+        require(row.get('estado')=='aprovado' and row.get('sha256')==doc['sha256']
+                and row.get('entrega')==plano['entrega'] and digest(f.recurso(nome,f.FOTOS))==doc['sha256'],
+                'MONTAGEM: confira a prancha e a aprovação anterior.')
+        n=doc['grade'][0]*doc['grade'][1]
+        duracoes=plano['quadros']
+        pontos=plano.get('rever_apos',[])
+        require(len(doc['marcas'])==n and len(duracoes)==n and all(type(i) is int and 1<=i<=600 for i in duracoes)
+                and all(type(i) is int and 1<=i<n for i in pontos),
+                'MONTAGEM: confira a duração das poses e os intervalos.')
+        chave=video_sha256+'@'+str(inicio)
+        ficha=dict(inicio=inicio,fps=fps,quadros=list(duracoes),rever_apos=sorted(set(pontos)),
+                   aprovado=aspectos.strip(),ressalvas=ressalvas.strip())
+        avaliacoes=row.setdefault('avaliacoes',{})
+        if avaliacoes.get(chave)!=ficha:
+            avaliacoes[chave]=ficha
+            alterados[nome]=row
+        inicio+=sum(duracoes)
+    if alterados:publicar(list(alterados.values()))
+    return dict(alteradas=len(alterados),quadros=inicio)

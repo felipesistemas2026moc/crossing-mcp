@@ -109,6 +109,19 @@ class Training(unittest.TestCase):
         self.assertEqual(e.motion(a,a)[1],'pausa')
         self.assertEqual(e.motion(a,255-a)[1],'corte')
 
+    def test_wide_atlas(self):
+        name='midia/wide.png'
+        im=np.full((112,4920,4),(50,90,140,255),np.uint8)
+        file=f.pasta("midia")/"wide.png"
+        file.write_bytes(cv.imencode(".png",im)[1].tobytes())
+        tiles=list(e._drawing_sequence([name],(4,1),0))
+        self.assertEqual(len(tiles),4)
+        np.testing.assert_array_equal(tiles[0][0,0],[50,90,140])
+        with self.assertRaisesRegex(ValueError,"IMAGEM"):e._art(name)
+        im[0,0,3]=0
+        file.write_bytes(cv.imencode(".png",im)[1].tobytes())
+        with self.assertRaisesRegex(ValueError,"ALFA"):next(e._drawing_sequence([name],(4,1),0))
+
     def test_cancel(self):
         before=set(f.pasta('entremeios').iterdir())
         with self.assertRaises(InterruptedError):e.executar(self.op,progress,lambda:True)

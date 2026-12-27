@@ -104,11 +104,12 @@ def estilizar_video(fluxo:str,texto:str='',negativo:str='',referencia:f.Arquivo|
 
 
 def finalizar_movimento(video:f.Arquivo,fps:Literal[24,25,30,48,50,60]=60,desfoque:f.Ponto|None=None,
-                        preservar:list[float]|None=None,motor:Literal['fluxo','rife','treinado']='fluxo',modelo:f.Id|None=None) -> dict:
-    """Converte um MP4 curto de cadência constante com fluxo, RIFE ONNX ou motor treinado. Para treinado informe modelo de consultar_entremeios e FPS maior que a origem. preservar contém segundos de cortes ou pausas intencionais."""
+                        preservar:list[float]|None=None,motor:Literal['fluxo','rife','treinado']='fluxo',modelo:f.Id|None=None,
+                        fixar_fundo:bool=True) -> dict:
+    """Converte MP4 com fluxo, RIFE ONNX ou motor treinado. Para treinado indique modelo de consultar_entremeios e FPS maior que a origem. Em preservar, indique cortes e impactos em segundos. fixar_fundo protege regiões imóveis. Para câmera em movimento contínuo pode desativar."""
     import acabamento_acao
     if desfoque is None:desfoque=0. if motor=='treinado' else .22
-    op=dict(video=video,fps=fps,modelo=modelo,desfoque=desfoque,preservar=preservar or [],motor=motor)
+    op=dict(video=video,fps=fps,modelo=modelo,desfoque=desfoque,preservar=preservar or [],motor=motor,fixar_fundo=fixar_fundo)
     acabamento_acao.conferir(op)
     return tarefas.iniciar('fluido',op)
 

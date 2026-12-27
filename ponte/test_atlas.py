@@ -58,6 +58,37 @@ class Sheets(unittest.TestCase):
         f.recurso(r['fonte']).write_bytes(b'wrong')
         with self.assertRaisesRegex(ValueError,'ALTERADO'):atlas.consultar_atlas(atlas=r['atlas'])
 
+    def test_selection(self):
+        op=self.options()
+        self.assertEqual(atlas.registrar_atlas(**op,selecionar=[2])['grade_saida'],[1,1])
+        r=self.run_sheet(**op,selecionar=[2])
+        self.assertEqual((r['grade_origem'], r['grade'],r['celulas']),([2,1],[1,1],1))
+        with Image.open(f.recurso(r['fonte'])) as im:
+            self.assertEqual(im.size,(118,78))
+            self.assertEqual(im.getpixel((55,22))[1],200)
+        r=self.run_sheet(**op,selecionar=[2,1])
+        with Image.open(f.recurso(r['fonte'])) as im:
+            self.assertEqual(im.getpixel((55,22))[1],200)
+
+    def test_selection_validation(self):
+        for indices in ([],[0],[-1],[1,1],[True],[3],[2,1,2]):
+            with self.assertRaisesRegex(ValueError,'SELECAO'):
+                atlas.registrar_atlas(**self.options(),selecionar=indices)
+
+    def test_catalog_pages(self):
+        import json
+        with tempfile.TemporaryDirectory() as folder:
+            for i in range(101):
+                key='%016x'%i
+                doc=dict(atlas=key,nome='repertorio',categoria='ator',etiquetas=[],
+                         grade=[1,1],fonte='unused',distintas=1,motor='original')
+                (Path(folder)/(key+'.json')).write_text(json.dumps(doc))
+            with patch.object(f,'pasta',return_value=Path(folder)):
+                first=atlas.consultar_atlas()
+                last=atlas.consultar_atlas(inicio=first['proximo'])
+                self.assertEqual(len({r['atlas'] for r in first['itens']+last['itens']}),101)
+                self.assertIsNone(last['proximo'])
+
     def test_isolation(self):
         with self.assertRaisesRegex(ValueError,'ATLAS_ID'):
             atlas.consultar_atlas(atlas='f'*16)

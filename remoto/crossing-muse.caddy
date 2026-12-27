@@ -8,7 +8,14 @@ crossing.example.org {
         Cache-Control "no-store"
         -Server
     }
-    @restrito not path /mcp /v1/tools/importar_midia
+    @restrito not path /mcp /v1/tools/importar_midia /studio/jobs/*/video /studio/jobs/*/photo*
+    request_body /studio/jobs/*/video {
+        max_size 100663296
+    }
+    request_body /studio/jobs/*/photo* {
+        max_size 16777216
+    }
+    reverse_proxy /studio/* unix//run/crossing-studio.sock
     request_body @restrito {
         max_size 65536
     }

@@ -78,6 +78,18 @@ class Estudio(unittest.TestCase):
         self.assertEqual(acabamento.campos(a,a)[1],'pausa')
         self.assertEqual(acabamento.campos(a,255-a)[1],'corte')
 
+    def test_intervalos_inseguros(self):
+        from unittest.mock import patch
+        op=dict(video='midia/teste.mp4',fps=48,desfoque=0,preservar=[.25],motor='rife')
+        with patch('rife3d.carregar') as carregar, patch.object(acabamento,'campos',return_value=((), 'fluxo')), \
+                patch.object(acabamento,'risco_distorcao',return_value=(.34,.42)):
+            r=acabamento.executar(op,lambda *_:None,lambda:False)
+            carregar.return_value.quadro.assert_not_called()
+        self.assertEqual((r['quadros'],r['inferencias'],r['pares']['distorcao']),(24,0,9))
+        self.assertEqual([p['apos_quadro'] for p in r['revisar_poses']],[0,1,2,3,4,7,8,9,10])
+        self.assertAlmostEqual(r['revisar_poses'][0]['segundo'],.5/24,places=5)
+        self.assertTrue(r['com_audio'])
+
     def test_fluidez(self):
         op=dict(video='midia/teste.mp4',fps=60,desfoque=.25,preservar=[.25])
         r=acabamento.executar(op,lambda *_:None,lambda:False)

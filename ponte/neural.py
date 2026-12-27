@@ -474,6 +474,10 @@ def diagnostico()->dict:
             perfil=rel['preparacao'].get(d['id'])
             if perfil and not d['disponivel']:
                 d['preparavel']=perfil['apto'] and perfil['vram_mib']>=d['vram_minima_mib']
+    # Descoberta leve. O teste dos imports e da GPU fica em diagnosticar_elenco_neural.
+    import neural_atores
+    rel["elenco_neural"] = [neural_atores._perfil(m, sondar=False)
+                             for m in neural_atores.AMBIENTES]
     return rel
 
 
@@ -756,8 +760,11 @@ def _baixar(http,saidas,prefixo,arquivo,cancel):
 
 
 def executar(op:dict,progress,cancel)->dict:
-    """Executa uma única receita aprovada no ComfyUI do mesmo computador."""
+    """Executa uma única receita aprovada ou uma transferência temporal de elenco."""
     _parar(cancel)
+    if isinstance(op, dict) and set(op) == {"elenco_neural"}:
+        import neural_atores
+        return neural_atores.executar(op["elenco_neural"],progress,cancel)
     catalogo=_catalogo()
     d,origens=_pedido(op,catalogo)
     if op['fluxo'] in DIRETOS and os.environ.get('CROSSING_ATIVAR_LOCAL') in ('1','pacotes'):

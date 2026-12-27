@@ -9,7 +9,12 @@ import numpy as np
 def _path():
     name=os.getenv('CROSSING_RIFE_ONNX','')
     digest=os.getenv('CROSSING_RIFE_SHA256','').lower()
-    p=Path(name)
+    if not name and not digest:
+        # Optional operator-installed export. Never search the user's media directory.
+        p=Path(__file__).resolve().parents[1]/'modelos'/'rife49.onnx'
+        digest='76e4cef9ab42fa7dd4e8f6e4aba47462051e3faa969e4bca6479784fbab0ac6f'
+    else:
+        p=Path(name)
     if (not p.is_absolute() or p.suffix.lower()!='.onnx' or p.resolve()!=p or not p.is_file()
             or not 0<p.stat().st_size<=1024**3 or len(digest)!=64 or any(c not in '0123456789abcdef' for c in digest)):
         raise ValueError('Configure CROSSING_RIFE_ONNX com caminho absoluto de confiança e CROSSING_RIFE_SHA256.')
@@ -44,7 +49,9 @@ class Modelo:
         out=session.get_outputs()
         if (len(self.inputs) not in (2,3) or len(out)!=1 or
             any(x.type!='tensor(float)' for x in [*self.inputs,*out]) or
-            any(len(x.shape)!=4 or x.shape[1]!=3 for x in [*self.inputs[:2],*out])):
+            any(len(x.shape)!=4 or x.shape[1]!=3 for x in self.inputs[:2]) or
+            len(out[0].shape)!=4 or
+            any(isinstance(n,int) and n!=expected for n,expected in zip(out[0].shape,(1,3)))):
             raise ValueError('RIFE requer dois tensores RGB NCHW, tempo opcional e uma saída RGB float32.')
         self.meio=len(self.inputs)==2
 
@@ -67,6 +74,6 @@ class Modelo:
         elif abs(u-.5)>1e-4:
             raise ValueError('Este modelo RIFE sem entrada de tempo requer o dobro dos fps de origem.')
         out=self.session.run(None,inputs)[0]
-        if out.shape!=(1,3,H,W) or not np.isfinite(out).all():
+        if out.shape!=(1,3,H,W) or out.dtype!=np.float32 or not np.isfinite(out).all():
             raise ValueError('Saída do modelo RIFE incompatível com o vídeo.')
         return np.clip(np.rint(out[0,::-1,:h,:w].transpose(1,2,0)*255),0,255).astype(np.uint8)

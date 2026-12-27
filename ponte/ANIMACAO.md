@@ -16,6 +16,12 @@ Para uma tomada nova, use `interpolar_desenhos` com desenhos opacos já composto
 
 ## Direção por planos e biblioteca privada
 
+Para o operador local, após `entregar_prancha` e a confirmação do responsável, use `curadoria.registrar_aprovacao(entrega, aspectos, ressalvas, confirmada=True, fps=30, cortes=[4])`. O exemplo protege a passagem da quarta célula para a quinta. Informe FPS apenas com todas as células marcadas. Consulte o escopo e os tempos em `buscar_acervo`. A aprovação não inicia treino e não concede poder de aprovar ao agente remoto.
+
+Após aprovação, registre no acervo da conexão os aspectos aceitos, a origem, a autorização e as restrições. Marque poses, duração e cortes. Separe planos completos de atores transparentes. Uma sequência com intervalos irregulares serve para direção e avaliação, mas não como exemplo de passos iguais em `treinar_pranchas`. Use trechos com falhas para testes de regressão. Confira a qualidade em material independente antes de mudar o modelo de produção.
+
+No acabamento, `finalizar_movimento` preserva por padrão vizinhanças estáveis em todos os canais de cor. Para movimentos sutis de câmera, compare com `fixar_fundo=false`. A contagem `pares_com_fundo_fixo` mede os pares com alguma região protegida. Elementos que mudam de forma entre desenhos exigem corrigir o desenho ou separar atores e fundo na composição. Informe cortes e impactos em `preservar`. Com RIFE, o operador pode instalar a exportação ONNX 4.9 de `edgetools/rife` em `modelos/rife49.onnx`. O digest é verificado no carregamento. As variáveis de configuração explícitas têm prioridade e exigem caminho e digest juntos.
+
 Consulte `catalogo_cenas` e `avaliar_trabalho`. Para um cenário específico e ações livres, use `criar_sequencia` com `validar_apenas=true` e `exigencias` por plano. Se algo faltar, informe a limitação e pare. Repita com `validar_apenas=false` para salvar. Confira a prévia, revise e exporte. Veja [exemplos em JSON](../GUIDE.en.md#directed-animation-and-motion-studies).
 
 - Em anime, forneça o fundo completo e cada camada PNG por `importar_midia`. Defina `grade`, `poses`, ações distintas e os mesmos marcos UV em cada pose para deformação. Use novos desenhos nos cortes, nas oclusões e nas mudanças de ângulo. A câmera fica parada quando omitida. Há ventos, atrasos, arcos e efeitos por tempo. `repetir_acao` libera ciclos deliberados.

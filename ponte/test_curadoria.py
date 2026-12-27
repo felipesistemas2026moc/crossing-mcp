@@ -33,6 +33,12 @@ class Studio(unittest.TestCase):
                        etiquetas=['floresta'],origem='studio',licenca='private')
         self.review=dict(**self.data,sha256=c.digest(self.path),estado='aprovado',parecer='OK')
 
+    def test_nome_original_deduplicado(self):
+        c.publicar([dict(self.review,fontes_drive=['Coleção/pose-de-voo.png','Outra/pose-de-salto.png'])])
+        for q in ('voo','salto','POSE-DE-VOO.PNG','pose-de-salto.png','seq.png'):
+            self.assertEqual(c.buscar_acervo(q)['total'],1)
+        self.assertEqual(c.buscar_acervo('pose-de-corrida.png')['total'],0)
+
     def test_inspect(self):
         report=c.inspecionar_prancha('midia/seq.png',(2,1))
         self.assertEqual(report['distintas'],2)
@@ -44,6 +50,37 @@ class Studio(unittest.TestCase):
         out=atlas.matte(gray,'escuro')
         self.assertEqual(out[0,0,3],0)
         self.assertGreater(out[36,36,3],210)
+
+    def test_approved_scope_and_replay(self):
+        key=c.entregar_prancha(**self.data,marcas=[c.Marca(celula=i,pose='Passo') for i in (1,2)])['entrega']
+        args=(key,'Ritmo','Corrigir fundo')
+        self.assertRaises(ValueError,c.registrar_aprovacao,*args)
+        self.assertRaises(ValueError,c.registrar_aprovacao,*args,confirmada=True,cortes=[2])
+        for first in (True,False):
+            result=c.registrar_aprovacao(*args,confirmada=True,fps=30,cortes=[1])
+            self.assertEqual(result['alterado'],first)
+        row,=c.buscar_acervo('corrida')['itens']
+        self.assertEqual((row['fps'],row['proteger_apos'],row['ressalvas']),(30,[1],'Corrigir fundo'))
+        self.path.write_bytes(b'changed')
+        self.assertRaises(ValueError,c.registrar_aprovacao,*args,confirmada=True)
+
+    def test_parecer_por_montagem(self):
+        key=c.entregar_prancha(**self.data,marcas=[c.Marca(celula=i,pose='Passo') for i in (1,2)])['entrega']
+        plano=dict(entrega=key,quadros=[6,4],rever_apos=[1,1])
+        args=('b'*64,'Roteiro','Rever as mãos',60,[plano])
+        self.assertRaises(ValueError,c.avaliar_montagem,*args,confirmada=True)
+        c.registrar_aprovacao(key,'Ritmo','Rever fundo',confirmada=True,fps=30)
+        self.assertRaises(ValueError,c.avaliar_montagem,*args)
+        self.assertRaises(ValueError,c.avaliar_montagem,*args[:-1],[plano,dict(plano,rever_apos=[2])],confirmada=True)
+        self.assertNotIn('avaliacoes',c.buscar_acervo()['itens'][0])
+        for n in (1,0):
+            self.assertEqual(c.avaliar_montagem(*args,confirmada=True),dict(alteradas=n,quadros=10))
+        c.registrar_aprovacao(key,'Ritmo e poses','Rever fundo',confirmada=True,fps=30)
+        row,=c.buscar_acervo()['itens']
+        self.assertEqual((row['fps'],row['ressalvas']),(30,'Rever fundo'))
+        versao,=row['avaliacoes'].values()
+        self.assertEqual((versao['fps'],versao['quadros'],versao['rever_apos']),(60,[6,4],[1]))
+        self.assertEqual(versao['aprovado'],'Roteiro')
 
     def test_roundtrip(self):
         r=c.entregar_prancha(**self.data,marcas=[c.Marca(celula=1,pose='push',ancoras={'foot':(.3,.8)})])

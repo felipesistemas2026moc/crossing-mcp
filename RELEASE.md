@@ -1,4 +1,15 @@
-# Crossing MCP 0.3.0-beta.1
+# Crossing MCP 0.3.0-beta.14
+
+## Changes since beta.1
+
+- Use `produzir_autonomo` for prompt-driven production and `tarefa` for progress. Review camera, palette and movement warnings before approving the export.
+- Build multi-shot timelines with individual coverage, holds, reaction shots, anchored energy, hand inserts, water contact and a countershot. A directed water sequence needs a compatible cast, environment and reviewed gestures.
+- Reuse completed takes and test timing, interpolation and continuity with local fixtures. A reviewed drawing can be held across multiple output frames.
+- Isolate libraries by connection. The public source contains no private cast, media, weights, service credentials or preconfigured access to a renderer.
+
+Read the [animation guide](ponte/PRODUCAO_ANIME.md#automatic-direction) and [worker requirements](ponte/NEURAL_ELENCO.md) before rendering.
+
+## Other capabilities
 
 [Art review and sound](ponte/CURADORIA.md) · [2D rigs and contacts](ponte/ARTICULACAO.md) · [Inbetween tests](ponte/ENTREMEIOS.md) · [Orbital descent](ponte/PLANETA.md)
 
