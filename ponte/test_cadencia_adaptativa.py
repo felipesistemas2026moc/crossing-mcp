@@ -39,7 +39,7 @@ class Cadencia(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(prefix='crossing-cadencia-test-')
         self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
+        self.root = Path(tmp.name).resolve(strict=True)
         self.out = self.root/'converted.mp4'
 
     def write(self, frames, rate=16):

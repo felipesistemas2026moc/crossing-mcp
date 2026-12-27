@@ -78,13 +78,16 @@ class Sheets(unittest.TestCase):
     def test_catalog_pages(self):
         import json
         with tempfile.TemporaryDirectory() as folder:
+            # Match filme.pasta even when Windows supplies TEMP as an 8.3 alias.
+            root=Path(folder).resolve(strict=True)
             for i in range(101):
                 key='%016x'%i
                 doc=dict(atlas=key,nome='repertorio',categoria='ator',etiquetas=[],
                          grade=[1,1],fonte='unused',distintas=1,motor='original')
-                (Path(folder)/(key+'.json')).write_text(json.dumps(doc))
-            with patch.object(f,'pasta',return_value=Path(folder)):
+                (root/(key+'.json')).write_text(json.dumps(doc))
+            with patch.object(f,'pasta',return_value=root):
                 first=atlas.consultar_atlas()
+                self.assertEqual((len(first['itens']),first['proximo']),(100,100))
                 last=atlas.consultar_atlas(inicio=first['proximo'])
                 self.assertEqual(len({r['atlas'] for r in first['itens']+last['itens']}),101)
                 self.assertIsNone(last['proximo'])

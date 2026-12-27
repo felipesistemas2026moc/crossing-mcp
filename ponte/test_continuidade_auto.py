@@ -27,7 +27,7 @@ class TestContinuidade(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(prefix='crossing-test-continuity-')
         self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
+        self.root = Path(tmp.name).resolve(strict=True)
         self.video = self.root/'wan.mp4'
         self.anchor = self.root/'ancora.png'
         self.ctrl = self.root/'controle'

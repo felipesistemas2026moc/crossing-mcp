@@ -67,7 +67,7 @@ class TestDirecao(unittest.TestCase):
     def setUp(self):
         temp=tempfile.TemporaryDirectory(prefix='crossing-atuacao-')
         self.addCleanup(temp.cleanup)
-        change=patch.object(f,'HOME',Path(temp.name))
+        change=patch.object(f,'HOME',Path(temp.name).resolve(strict=True))
         change.start()
         self.addCleanup(change.stop)
         fixture()

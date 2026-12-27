@@ -19,7 +19,7 @@ class CenasAutonomas(unittest.TestCase):
     def setUp(self):
         tmp=tempfile.TemporaryDirectory(prefix='crossing-teste-cenas-')
         self.addCleanup(tmp.cleanup)
-        self.base=Path(tmp.name)
+        self.base=Path(tmp.name).resolve(strict=True)
         env=patch.dict(os.environ,TRAVESSIA_MCP_HOME=tmp.name)
         env.start()
         self.addCleanup(env.stop)
