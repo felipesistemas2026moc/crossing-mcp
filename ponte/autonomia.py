@@ -327,7 +327,7 @@ def _review(path,cancel,neural=False):
     try:
         fps=v.get(cv.CAP_PROP_FPS)
         old=None
-        diffs=[];edges=[]
+        diffs=[];edges=[];details=[]
         runs=still=0
         while v.grab():
             if cancel():raise InterruptedError()
@@ -337,6 +337,7 @@ def _review(path,cancel,neural=False):
             if neural:
                 gray=cv.cvtColor(mini,cv.COLOR_BGR2GRAY)
                 edges.append(float(np.count_nonzero(cv.Canny(cv.GaussianBlur(gray,(3,3),.8),50,110))/gray.size))
+                details.append(float(np.abs(cv.Laplacian(gray,cv.CV_32F)).mean()))
             if old is not None:
                 d=cv.absdiff(mini,old)
                 change=float(d.mean())
@@ -347,9 +348,18 @@ def _review(path,cancel,neural=False):
         exige(fps>0 and len(diffs)>1,'O motor não entregou vídeo legível.')
         motion=float(np.mean(np.array(diffs)>=.55))
         blank=bool(edges and np.median(edges)<.002)
+        # A reference can dissolve into moving colour fields. Check one
+        # continuous take at a time. Do not flag a brief smear on impact.
+        streak=longest=0
+        if edges and edges[0]>=.02 and details[0]>=5:
+            for edge,detail in zip(edges[1:],details[1:]):
+                streak=streak+1 if edge<.28*edges[0] and detail<.35*details[0] else 0
+                longest=max(streak,longest)
+        detail_loss=longest>=max(4,math.ceil(.30*fps),math.ceil(.25*len(edges)))
         return dict(quadros=len(diffs)+1,fps=round(fps,3),variacao=round(motion,4),pausa_s=round(runs/fps,3),
                     exposicoes_similares_pct=round((1-motion)*100,2),repeticoes_quase_exatas_pct=round(100*sum(d<.09 for d in diffs)/len(diffs),2),
-                    sem_contornos=blank,revisar=bool(blank or motion<.20 or runs/fps>1.15))
+                    sem_contornos=blank,perda_detalhe=detail_loss,baixa_definicao_quadros=longest,
+                    revisar=bool(blank or detail_loss or motion<.20 or runs/fps>1.15))
     finally:v.release()
 
 def _divisao(count,limit=80):
@@ -482,6 +492,8 @@ def _render(s,folder,elenco,guia,identity,plan,w,h,q,key,notify,cancel):
 def _verificar(src,s,anterior,cancel):
     import emendas
     check=_review(src,cancel,s.motor in tomadas.GERACAO or s.motor in tomadas.GUIA)
+    if check.get('perda_detalhe'):
+        return check,'Perda persistente de contornos e detalhes'
     if check['revisar']:
         return check,'Sem contornos reconhecíveis' if check['sem_contornos'] else 'Pouco movimento'
     if s.motor in tomadas.GUIA:expected=s.inferencia

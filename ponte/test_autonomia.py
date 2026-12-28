@@ -104,6 +104,24 @@ class Director(unittest.TestCase):
                 self.assertEqual(review['sem_contornos'],blank)
                 with self.assertRaises(InterruptedError):a._review(path,lambda:True)
 
+    def test_noise_is_not_acting(self):
+        with tempfile.TemporaryDirectory() as td:
+            for smear in (2,8):
+                path=Path(td)/f'{smear}.avi'
+                v=cv.VideoWriter(str(path),cv.VideoWriter_fourcc(*'MJPG'),16,(160,90))
+                try:
+                    for i in range(17):
+                        frame=np.full((90,160,3),40+(i%2)*25,np.uint8)
+                        if not 4<=i<4+smear:
+                            frame[:,i%8::8]=225
+                        v.write(frame)
+                finally:v.release()
+                got=a._review(path,lambda:False,True)
+                self.assertEqual(got['variacao'],1)
+                self.assertFalse(got['sem_contornos'])
+                self.assertEqual(got['perda_detalhe'],smear==8)
+                self.assertEqual(got['revisar'],smear==8)
+
     def test_retry_never_publish_invalid(self):
         op=dict(prompt='ondas em movimento',segundos=4,formato='16:9')
         with patch.object(a,'capacidades',return_value=dict(READY,imagem=False)), \
