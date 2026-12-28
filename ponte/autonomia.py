@@ -1,4 +1,4 @@
-"""Local director for Studio and MCP. No network, generated code or implicit change of renderer."""
+"""Studio and MCP director. Only operator-configured renderers can receive media."""
 from __future__ import annotations
 import hashlib
 import json
@@ -80,7 +80,7 @@ def capacidades(sondar=False):
                 gpu=gpu,pranchas=presente(f.BASE/'modelos/rife49.onnx'),
                 imagem=presente(SD.parent/'dream8.safetensors') and presente(SD.parent/'taesd.safetensors') and os.access(SD,os.X_OK))
 
-def planejar(prompt,video,fotos,segundos,*,recursos=None,motor='auto',qualidade='producao',formato='16:9',semente=42,interno=False,coreografia='livre'):
+def planejar(prompt,video,fotos,segundos,*,recursos=None,motor='auto',qualidade='producao',formato='16:9',semente=42,interno=False,coreografia='livre',consultar_fluxo=False):
     exige(formato in RATIOS and type(semente)==int and 0<=semente<=SEEDS,'Formato ou semente inválida.')
     exige(coreografia in ('livre','aereo','corporal','espada','poderes'),'Coreografia inválida.')
     if motor=='auto' and isinstance(prompt,str) and re.match(r'^\s*anime\s+neural\s*:',prompt,re.I):
@@ -88,12 +88,13 @@ def planejar(prompt,video,fotos,segundos,*,recursos=None,motor='auto',qualidade=
     if coreografia!='livre' and motor not in ('anime-neural',*tomadas.ANIME_I2V):
         exige(motor in ('auto','anime'),'Escolha o diretor de anime para usar coreografias.')
         motor='anime'
-    plan=_roteiro(prompt,video,fotos,segundos,recursos=recursos,motor=motor,qualidade=qualidade,formato=formato,semente=semente,interno=interno,coreografia=coreografia)
+    plan=_roteiro(prompt,video,fotos,segundos,recursos=recursos,motor=motor,qualidade=qualidade,formato=formato,semente=semente,interno=interno,coreografia=coreografia,consultar_fluxo=consultar_fluxo)
+    if plan.get('consultar_fluxo'):return plan
     if not video and plan['motor'] not in ('anime','anime-neural'):
         _descrever(plan,_programar(plan,None,segundos,0,lambda:False))
     return plan
 
-def _roteiro(prompt,video,fotos,segundos,*,recursos=None,motor='auto',qualidade='producao',formato='16:9',semente=42,interno=False,coreografia='livre'):
+def _roteiro(prompt,video,fotos,segundos,*,recursos=None,motor='auto',qualidade='producao',formato='16:9',semente=42,interno=False,coreografia='livre',consultar_fluxo=False):
     exige(isinstance(prompt,str) and 1<=len(prompt.strip())<=2500 and '\0' not in prompt,'Descreva a cena em até 2500 caracteres.')
     exige(type(segundos)==int and 1<=segundos<=120 and type(fotos)==int and 0<=fotos<=6 and type(video)==bool,'Use de 1 a 120 segundos e até seis fotos.')
     exige(motor in ('anime','anime-neural','auto',*tomadas.GERACAO,*tomadas.GUIA,'prancha') and qualidade in STEPS,'Motor ou qualidade inválidos.')
@@ -112,7 +113,8 @@ def _roteiro(prompt,video,fotos,segundos,*,recursos=None,motor='auto',qualidade=
     exige(1<=len(partes)<=min(32,segundos),'Separe até 32 planos com |, reservando ao menos um segundo para cada.')
     if motor in ('anime','anime-neural'):
         exige(not (video or fotos or group or len(partes)!=1),'Para anime use um pedido de luta com o elenco do acervo, sem anexos.')
-    if motor=='auto' and fotos==1 and not (video or group) and re.search(r'\b(?:anime|manga|animegen|anisora)\b',p):
+    estilo=re.sub(r'^(?:por favor )?anime (?=(?:a |o |uma |um |esta |essa |este |esse ))','',p)
+    if motor=='auto' and fotos==1 and not (video or group) and re.search(r'\b(?:anime|manga|animegen|anisora)\b',estilo):
         explicit=[x for x in tomadas.ANIME_I2V if re.search(r'\b'+x+r'\b',p)]
         exige(len(explicit)<=1,'Escolha um motor de anime por solicitação.')
         motor=explicit[0] if explicit else next((x for x in tomadas.ANIME_I2V if c.get(x)),'animegen')
@@ -175,6 +177,8 @@ def _roteiro(prompt,video,fotos,segundos,*,recursos=None,motor='auto',qualidade=
             if re.fullmatch(pat,t):return token
         return intencoes.espaco(s,segundos) or 'wan'
     tipos=[escolher(q) for q in partes]
+    if tipos==['wan'] and consultar_fluxo:
+        return dict(consultar_fluxo=True)
     if 'wan' in tipos:
         exige(c.get('wan') and (not fotos or c.get('wan_foto')),'O pedido exige geração neural Wan, indisponível neste servidor. Nenhum vídeo genérico será criado.')
         exige(not re.search(r'\b(?:mosaico|prancha)\b',p),'Indique as dimensões da prancha.')
@@ -218,6 +222,12 @@ def _span(cb,lo,hi):
     return lambda p,s:cb(lo+(hi-lo)*min(1,max(0,p)),s)
 
 def _size(w,h,q):
+    spec=os.getenv('CROSSING_NATIVE_'+q.upper())
+    if spec is not None:
+        from resolucao import dimensoes
+        x,y=dimensoes(spec)
+        if w==h:return y,y
+        return (x,y) if w>h else (y,x)
     side={'previa':256,'producao':448,'alta':704}[q]
     if w==h:return (side*3//4,)*2
     short=round(side*9/16/32)*32
@@ -372,6 +382,8 @@ def _poses(fotos,grade,pasta,seconds,w,h,cb,cancel,*,inicio_quadro=0,total_quadr
     return out
 
 def _review(path,cancel,neural=False):
+    from estabilidade import Estabilidade
+    estabilidade=Estabilidade()
     import cv2 as cv
     import numpy as np
     v=cv.VideoCapture(str(path))
@@ -387,6 +399,7 @@ def _review(path,cancel,neural=False):
             mini=cv.resize(im,(160,90),interpolation=cv.INTER_AREA)
             if neural:
                 gray=cv.cvtColor(mini,cv.COLOR_BGR2GRAY)
+                estabilidade.observar(gray,len(diffs)+(2 if old is not None else 1))
                 edges.append(float(np.count_nonzero(cv.Canny(cv.GaussianBlur(gray,(3,3),.8),50,110))/gray.size))
                 details.append(float(np.abs(cv.Laplacian(gray,cv.CV_32F)).mean()))
             if old is not None:
@@ -410,6 +423,7 @@ def _review(path,cancel,neural=False):
         return dict(quadros=len(diffs)+1,fps=round(fps,3),variacao=round(motion,4),pausa_s=round(runs/fps,3),
                     exposicoes_similares_pct=round((1-motion)*100,2),repeticoes_quase_exatas_pct=round(100*sum(d<.09 for d in diffs)/len(diffs),2),
                     sem_contornos=blank,perda_detalhe=detail_loss,baixa_definicao_quadros=longest,
+                    estabilidade=estabilidade.resumo() if neural else None,
                     revisar=bool(blank or detail_loss or motion<.20 or runs/fps>1.15))
     finally:v.release()
 
@@ -461,8 +475,12 @@ def _join(parts,dst,w,h,seconds,guia,inicio,cancel,*,audio=None,terminais=(),qua
         fit=f'scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1'
         # The extra Wan frame conditions the next window. Show it only once.
         usable=4*math.ceil(span*4) if not convertido and i in terminais else 0
+        if kind=='comfyui' and abs(info['duracao']-span)<.002+1/24:
+            # A 24 Hz 4n+1 endpoint belongs to the following window.
+            usable=frames
         trim=f'trim=end_frame={usable},' if usable else ''
         dur=frames/fps if convertido else usable/16 if usable else info['duracao']
+        if kind=='comfyui' and usable:dur=span
         filters.append(f'[{vi}:v]{trim}settb=AVTB,setpts={frames/fps/dur:.10f}*(PTS-STARTPTS),fps={fps},{fit},format=yuv420p,tpad=stop_mode=clone:stop_duration=0.2,trim=end_frame={frames},setpts=PTS-STARTPTS[v{i}]')
         if not manter:
             stream=f'[{ai}:a:0]aresample=48000,aformat=channel_layouts=stereo,apad' if info['audio'] else 'anullsrc=r=48000:cl=stereo'
@@ -512,6 +530,8 @@ def _modelo(kind,desenhar):
         if p.is_file():
             st=p.stat()
             versoes.append((p.name,st.st_size,st.st_mtime_ns))
+    if kind in (*tomadas.GERACAO,'scail-cpu'):
+        versoes.append(('native',*(os.getenv('CROSSING_NATIVE_'+q.upper()) for q in STEPS)))
     return versoes
 
 def _refazer(valores,n):
@@ -575,6 +595,9 @@ def _preflight_audio(nome,seconds):
     return path
 
 def produzir(op,progress,cancel):
+    if 'roteiro' in op:
+        from decupagem_ia import executar
+        return executar(op,progress,cancel)
     import midia
     import retomada_tomadas as cache
     prompt,seconds=op['prompt'],op['segundos']
@@ -592,6 +615,8 @@ def produzir(op,progress,cancel):
     exige(type(seed)==int and 0<=seed<=SEEDS and type(start) in (int,float) and 0<=start<=90 and (guia or not start),'Início ou semente inválidos.')
     exige(op['formato'] in RATIOS,'Formato inválido.')
     w,h=RATIOS[op['formato']]
+    if op.get('nativa'):
+        exige(op['nativa']==list(_size(w,h,q)),'A resolução nativa mudou. Valide o plano novamente.')
     progress(.01,'Conferindo mídia, duração e cortes')
     if cancel():raise InterruptedError()
     audio=_preflight_audio(op.get('audio_continuo'),seconds)
@@ -690,11 +715,12 @@ def produzir(op,progress,cancel):
 def produzir_autonomo(prompt:str,segundos:int=6,formato:Literal['16:9','9:16','1:1']='16:9',
                       fotos:list[f.Arquivo]|None=None,video:f.Arquivo|None=None,inicio:float=0,
                       qualidade:Literal['previa','producao','alta']='producao',semente:int=42,
-                      motor:Literal['auto','anime','anime-neural','animegen','anisora','wan','fastwan','scail-cpu','scail-2','multianimate','prancha']='auto',
+                      motor:Literal['auto','comfyui','anime','anime-neural','animegen','anisora','wan','fastwan','scail-cpu','scail-2','multianimate','prancha']='auto',
                       validar_apenas:bool=False,audio_continuo:f.Arquivo|None=None,
                       reutilizar:bool=True,refazer:list[int]|None=None,
                       coreografia:Literal['livre','corporal','aereo','espada','poderes']='livre')->dict:
     """Produza 1 a 120 s por chamada. Consulte plano.tomadas com validar_apenas e acompanhe com tarefa.
+    auto considera ComfyUI para texto ou uma foto. comfyui exige fluxo disponível. Para controles use produzir_roteiro.
     animegen ou anisora animam uma imagem ou usam o diretor do acervo quando não há foto.
     Para anime com uma imagem, auto prioriza AnimeGen e depois AniSora. O motor explícito é obrigatório na execução quando informado.
     fastwan gera a partir de texto ou uma imagem. anime-neural usa o diretor e uma âncora por corte.
@@ -722,13 +748,37 @@ def produzir_autonomo(prompt:str,segundos:int=6,formato:Literal['16:9','9:16','1
     audio_continuo substitui o som por uma faixa completa. refazer=[2] recalcula a tomada 2 e dependentes.
     reutilizar=false desliga leitura e gravação do cache privado. A validação pode pontuar poses e câmera, sem render."""
     import tarefas
+    from versao import conferir
+    conferir()
     op=dict(prompt=prompt,segundos=segundos,formato=formato,fotos=fotos or [],video=video,inicio=inicio,
             qualidade=qualidade,semente=semente,motor=motor,audio_continuo=audio_continuo,
             reutilizar=reutilizar,refazer=refazer,coreografia=coreografia)
     exige(formato in RATIOS and type(semente)==int and 0<=semente<=SEEDS,'Formato ou semente inválida.')
     exige(0<=inicio<=90 and (video or inicio==0),'Início inválido.')
-    plan=planejar(prompt,bool(video),len(fotos or []),segundos,motor=motor,qualidade=qualidade,formato=formato,semente=semente,coreografia=coreografia)
     for foto in fotos or []:f.recurso(foto,f.FOTOS)
+    params=dict(qualidade=qualidade,formato=formato,semente=semente,coreografia=coreografia)
+    args=(prompt,bool(video),len(fotos or []),segundos)
+    consultar=(motor=='auto' and not video and len(fotos or [])<=1 and not refazer
+               and coreografia=='livre' and isinstance(prompt,str) and not re.search(r'\||→|->',prompt))
+    caps=capacidades(True)
+    if motor=='comfyui':
+        exige(not video and coreografia=='livre','Para transferências ou poses use produzir_roteiro.')
+    plan=planejar(*args,motor='wan' if motor=='comfyui' else motor,recursos=caps,
+                  consultar_fluxo=consultar or motor=='comfyui',**params)
+    if plan.get('consultar_fluxo'):
+        from decupagem_ia import automatico,SemFluxo
+        try:
+            return automatico(op,validar_apenas)
+        except SemFluxo:
+            if motor=='comfyui' or not (caps.get('wan') or caps.get('fastwan')):raise
+            op['motor']=motor='wan' if caps.get('wan') else 'fastwan'
+            plan=planejar(*args,motor=motor,recursos=caps,**params)
+            plan['aviso_motor']='Sem fluxo ComfyUI pronto. Motor local selecionado: '+motor
+    elif motor=='comfyui':
+        raise Pedido('Para vários cortes envie produzir_roteiro.')
+    if plan['motor'] in (*tomadas.GERACAO,'scail-cpu','anime-neural'):
+        plan['nativa']=list(_size(*RATIOS[formato],qualidade))
+        op['nativa']=plan['nativa']
     if video:
         import midia
         path=f.recurso(video,('.mp4','.mov'))
@@ -745,7 +795,11 @@ def produzir_autonomo(prompt:str,segundos:int=6,formato:Literal['16:9','9:16','1
 
 def motores_autonomos()->dict:
     """Verifique geração local, interpolação e transferência. Não transfere mídia nem baixa modelos."""
-    return dict(**capacidades(True),perfis_segundos=tomadas.PERFIS,limite_tomada=7,limite_neural=5,limite_producao=120,
+    import neural
+    from versao import estado
+    report=neural.diagnostico()
+    return dict(**capacidades(True),versoes=estado(),comfyui=[d['id'] for d in report['fluxos'] if d['disponivel']],
+        roteiros='produzir_roteiro',perfis_segundos=tomadas.PERFIS,limite_tomada=7,limite_neural=5,limite_producao=120,
         geracao='animegen e anisora: anime com uma imagem ou elenco do acervo. fastwan: FastWan 2.2 5B com texto ou uma foto. anime-neural: acervo e direção por corte. wan: VACE.',
         coreografias=['livre','corporal','aereo','espada','poderes'],interpolacao='DIS e RIFE por intervalo em tomadas neurais de 15/16 fps. Corte e oclusão protegidos.',
         continuidade_wan='controle VACE experimental' if os.getenv('CROSSING_VACE_CONTEXTO')=='1' else 'imagem terminal filtrada com até cinco quadros',

@@ -34,9 +34,8 @@ from versao import VERSAO
 import inteligencia
 import interpretacao as fala
 
-RAPIDO=frozenset({'perfil_crossing','produzir_autonomo','motores_autonomos','tarefa','cancelar',
-                  'buscar_acervo','consultar_repertorio','atualizar_acervo','importar_midia',
-                  'gerar_imagem','auditar_anime','ler_material'})
+RAPIDO=frozenset({'perfil_crossing','produzir_autonomo','produzir_roteiro','recomendar_fluxo','motores_autonomos','tarefa','cancelar',
+                  'buscar_acervo','atualizar_acervo','importar_midia','gerar_imagem','ler_material'})
 class CrossingLocal(FastMCP):
     perfil='rapido' if os.environ.get('CROSSING_PERFIL')=='rapido' else 'completo'
     async def list_tools(self):
@@ -659,9 +658,12 @@ mcp.tool()(planos2d.dirigir_tecnica)
 def perfil_crossing(modo:Literal['consultar','rapido','completo']='consultar')->dict:
     """Reduza o catálogo desta sessão stdio. Atualize tools/list. completo restaura as ferramentas."""
     if modo!='consultar':mcp.perfil=modo
-    return dict(modo=mcp.perfil,atualizar_catalogo=modo!='consultar',escopo='Processo stdio. Permissões inalteradas.')
+    from versao import estado
+    return dict(modo=mcp.perfil,versoes=estado(),atualizar_catalogo=modo!='consultar',escopo='Processo stdio. Permissões inalteradas.')
 
 import curador_auto
+import decupagem_ia
+mcp.tool()(decupagem_ia.produzir_roteiro)
 mcp.tool()(curador_auto.atualizar_acervo)
 mcp.tool()(autonomia.produzir_autonomo)
 mcp.tool()(autonomia.motores_autonomos)

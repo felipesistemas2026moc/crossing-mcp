@@ -31,6 +31,8 @@ def esquema():
                     requer.setdefault(k,[[],{}])[0].append(v)
                 else:
                     requer[k]=['STRING',{}]
+    latent=info['Wan22ImageToVideoLatent']['input']
+    latent['optional']={'start_image':latent['required'].pop('start_image')}
     info['LoraLoaderModelOnly']={'input':{'required':{
         'lora_name':['COMBO',{'options':['aquarela.safetensors']}],
         'model':['MODEL',{}],'strength_model':['FLOAT',{}]}}}
@@ -91,10 +93,11 @@ class Neural(unittest.TestCase):
             self.assertEqual(json.loads(req.read()),{'delete':['facade-007']})
             return httpx.Response(200)
         if rota=='/history/facade-007':
-            prefixo=self.grafo['91']['inputs']['filename_prefix']
+            node='91' if '91' in self.grafo else '11'
+            prefixo=self.grafo[node]['inputs']['filename_prefix']
             item=dict(filename=self.saida or prefixo.split('/')[1]+'_00001_.mp4',
                       subfolder='Crossing',type='output')
-            return httpx.Response(200,json={'facade-007':{'outputs':{'91':{'images':[item]}}}})
+            return httpx.Response(200,json={'facade-007':{'outputs':{node:{'images':[item]}}}})
         if rota=='/view':
             return httpx.Response(200,content=b'not mp4' if self.invalido else self.mp4)
         self.fail('Rota inesperada '+rota)
@@ -123,7 +126,7 @@ class Neural(unittest.TestCase):
         for d in n._padroes().values():
             n._validar(d)
         resp=n.diagnostico()
-        self.assertEqual(len(resp['fluxos']),9)
+        self.assertEqual(len(resp['fluxos']),10)
         self.assertTrue(all(i['disponivel'] for i in resp['fluxos']))
         self.assertEqual(resp['gpus'][0]['livre_mib'],8192)
         self.info['UNETLoader']['input']['required']['unet_name'][0].remove(

@@ -42,3 +42,6 @@ jobs:
             & $python -I -B $_.FullName
             if ($LASTEXITCODE -ne 0) { throw $_.Name }
           }
+      - name: Verify the CPU reference render over MCP
+        if: runner.os == 'Linux'
+        run: .venv/bin/python -IB exemplos/benchmark.py --case cpu

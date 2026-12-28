@@ -69,6 +69,8 @@ def _lancar(*args,**kwargs):
 
 
 def iniciar(tipo,opcoes):
+    from versao import conferir
+    conferir()
     pasta('tarefas')
     chave=uid()
     arq=registro(chave,'tarefas')

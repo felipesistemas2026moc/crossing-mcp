@@ -99,6 +99,13 @@ def _foto_wan():
                 fps=24,quadros=49,vram_mib=8192)
 
 
+def _texto_wan():
+    d=_foto_wan()
+    d['entradas']={}
+    del d['grafo']['12'],d['grafo']['6']['inputs']['start_image']
+    return d
+
+
 def _wan(animar):
     """Wan-Animate usa poses já estimadas. VACE aceita um vídeo de controle."""
     peso = ('wan2.2_animate_14B_bf16.safetensors' if animar
@@ -192,7 +199,7 @@ def _camera(movimento):
 
 
 def _padroes():
-    return {'svd-xt':_svd(),'wan-foto-5b':_foto_wan(),
+    return {'svd-xt':_svd(),'wan-foto-5b':_foto_wan(),'wan-texto-5b':_texto_wan(),
             'wan-vace-1_3b':_wan(False),'wan-animate-14b':_wan(True),
             'tooncrafter-512':_tooncrafter(),'controlnet-pose':_controlnet(True),
             'controlnet-profundidade':_controlnet(False),
@@ -495,11 +502,14 @@ def _foto(arquivo):
 
 def _dimensoes(nome,fluxo,foto):
     w,h=fluxo['largura'],fluxo['altura']
+    if nome in ('wan-foto-5b','wan-texto-5b') and 'CROSSING_WAN_SIZE' in os.environ:
+        from resolucao import dimensoes
+        w,h=dimensoes(os.environ['CROSSING_WAN_SIZE'])
     if nome in DIRETOS and foto:
         if foto['formato']=='vertical':
             return h,w
         if foto['formato']=='quadrado':
-            lado=768 if nome=='svd-xt' else 640
+            lado=768 if nome=='svd-xt' else h if 'CROSSING_WAN_SIZE' in os.environ else 640
             return lado,lado
     return w,h
 
@@ -513,11 +523,16 @@ def recomendar(referencia:str|None=None,final:str|None=None,guia:str|None=None,
                pose:str|None=None,profundidade:str|None=None,texto:str='',
                movimento:float|None=None)->dict:
     """Orienta sem gerar, instalar, enviar fotos ou descartar entradas do pedido."""
+    return _recomendar(referencia,final,guia,pose,profundidade,texto,movimento)
+
+
+def _recomendar(referencia=None,final=None,guia=None,pose=None,profundidade=None,
+                texto='',movimento=None,*,inventario=None,anterior=None):
     _validar_movimento(movimento)
     _exigir(isinstance(texto,str) and len(texto)<=3000 and not
             re.search(r'[/\\\x00]|\.\.|(?:https?|file|data):',texto,re.I),'Descrição inválida.')
-    pedidos={}
-    foto=None
+    pedidos={'referencia':'imagem'} if anterior else {}
+    foto=anterior
     for campo,valor in zip(MIDIAS,(referencia,final,guia,pose,profundidade)):
         if valor is None:
             continue
@@ -533,7 +548,7 @@ def recomendar(referencia:str|None=None,final:str|None=None,guia:str|None=None,
         else:
             _exigir(arquivo.stat().st_size<=512*MIB,'Vídeo de controle acima de 512 MiB.')
             midia.sondar(arquivo)
-    rel=diagnostico()
+    rel=diagnostico() if inventario is None else inventario
     avisos=list(rel['avisos'])
     candidatos=[]
     for d in rel['fluxos']:
@@ -563,6 +578,8 @@ def recomendar(referencia:str|None=None,final:str|None=None,guia:str|None=None,
             prioridade=2
         if nome=='cameractrl-zoom' and re.search('aproxim|zoom',texto,re.I):
             prioridade=2
+        if nome=='wan-texto-5b':
+            prioridade=1
         estado=3 if d['disponivel'] else 2 if d.get('preparavel') else int(bool(d.get('instalado')))
         if estado==1:observacoes.append('Nós e pesos presentes. Pode testar com experimentar=true independentemente da estimativa de VRAM.')
         candidatos.append(((estado,not d['avisos'],prioridade,margem),
@@ -587,7 +604,7 @@ def recomendar(referencia:str|None=None,final:str|None=None,guia:str|None=None,
                 preparacao=rel.get('preparacao',{}),avisos=avisos)
 
 
-def _pedido(op,catalogo):
+def _pedido(op,catalogo,*,anterior=None):
     fluxos,loras,_=catalogo
     _exigir(isinstance(op,dict) and set(op)<=CAMPOS,'Opções de vídeo neural inválidas.')
     _exigir(type(op.get('experimentar',False)) is bool,'experimentar deve ser booleano.')
@@ -597,14 +614,17 @@ def _pedido(op,catalogo):
     origens={}
     for campo in MIDIAS:
         valor=op.get(campo)
+        if anterior and campo=='referencia':
+            _exigir(campo in d['entradas'] and valor is None,'O fluxo precisa aceitar a imagem anterior.')
+            continue
         if campo not in d['entradas']:
             _exigir(valor is None,'Este fluxo não aceita '+campo+'.')
             continue
         _exigir(isinstance(valor,str) and 0<len(valor)<=220,'Informe '+campo+' da biblioteca.')
         no=d['grafo'][d['entradas'][campo]]
         origens[campo]=f.recurso(valor,f.FOTOS if no['class_type']=='LoadImage' else f.VIDEOS)
-    if nome in DIRETOS:
-        w,h=_dimensoes(nome,d,_foto(origens['referencia']))
+    if nome in DIRETOS or nome=='wan-texto-5b':
+        w,h=_dimensoes(nome,d,anterior or (_foto(origens['referencia']) if origens else None))
         d.update(largura=w,altura=h)
         d['grafo']['3' if nome=='svd-xt' else '6']['inputs'].update(width=w,height=h)
     movimento=op.get('movimento')
@@ -779,7 +799,7 @@ def executar(op:dict,progress,cancel)->dict:
     return _executar(op,catalogo,d,origens,progress,cancel)
 
 
-def _executar(op,catalogo,d,origens,progress,cancel):
+def _executar(op,catalogo,d,origens,progress,cancel,*,destino=None):
     _parar(cancel)
     prefixo='crossing-'+f.uid()
     d['grafo'][d['saida']]['inputs']['filename_prefix']='Crossing/'+prefixo
@@ -808,7 +828,13 @@ def _executar(op,catalogo,d,origens,progress,cancel):
             _baixar(http,saidas,prefixo,arquivo,cancel)
             meta=_verificar(arquivo,d,pasta,cancel)
             _parar(cancel)
-            fonte=midia.publicar(arquivo,f.pasta('gerados')/('neural-'+f.uid()+'.mp4'))
+            if destino is None:
+                fonte=midia.publicar(arquivo,f.pasta('gerados')/('neural-'+f.uid()+'.mp4'))
+            else:
+                import shutil
+                with destino.open('xb') as out, arquivo.open('rb') as src:
+                    shutil.copyfileobj(src,out)
+                fonte=None
             resultado=dict(fonte=fonte,fluxo=op['fluxo'],modelo=d['modelo'],lora=op.get('lora'),
                            quadros=d['quadros'],fps=d['fps'],**meta)
             if 'movimento' in d:

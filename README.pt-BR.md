@@ -1,9 +1,13 @@
 <p align="center"><img src="desktop/web/brand.svg" width="68" alt=""></p>
 <h1 align="center">Crossing MCP</h1>
 <p align="center"><b>Do roteiro ao vídeo, com a IA que você escolher.</b><br>
-0.3.0-beta.21 · Servidor Linux · Cliente Windows opcional · <a href="README.en.md">English</a></p>
+0.3.0-beta.22 · Servidor Linux · Cliente Windows opcional · <a href="README.en.md">English</a></p>
 
-[**Novidades da beta.15**](ponte/PRODUCAO_ANIME.md#automatic-direction) · Acompanhe a corrida com o fundo em movimento, anime gestos revisados e reutilize trechos prontos. Use suas próprias artes. As bibliotecas privadas e os pesos ficam fora do pacote.
+[**Teste de quatro segundos**](exemplos/SHOT_GUIDE.md) · [Compartilhe os resultados](https://github.com/felipesistemas2026moc/crossing-mcp/discussions)
+
+No Linux, após a instalação básica, execute `.venv/bin/python -IB exemplos/benchmark.py`. O Crossing renderiza uma supernova e um buraco negro na CPU, monta o vídeo e imprime um relatório. O teste usa uma biblioteca temporária. Para testar os fluxos Wan com uma GPU configurada, acrescente `--case gpu --check` e retire `--check` para renderizar.
+
+Use `produzir_roteiro` para planejar por tomada, validar as referências e conferir a resolução antes de gerar. O guia em inglês inclui exemplos para ComfyUI e GPU via SSH. A qualidade visual e o desempenho em placas reais ainda precisam de validação.
 
 [Curadoria e áudio](ponte/CURADORIA.md) · [Articulações e contatos](ponte/ARTICULACAO.md) · [Treino e interpolação](ponte/ENTREMEIOS.md) · [Descida orbital](ponte/PLANETA.md)
 
@@ -51,7 +55,7 @@ Instale na sua máquina Windows ou Linux. O download inclui código, receitas e 
 
 ## Instale
 
-Use Python 3.12 de 64 bits com venv e pip. [Baixe o código da versão](https://github.com/felipesistemas2026moc/crossing-mcp/archive/refs/tags/v0.3.0-beta.21.zip), extraia em uma pasta gravável e abra o terminal nela. O perfil básico atende ao exemplo 3D sem baixar pesos de IA.
+Use Python 3.12 de 64 bits com venv e pip. [Baixe o código da versão](https://github.com/felipesistemas2026moc/crossing-mcp/archive/refs/tags/v0.3.0-beta.22.zip), extraia em uma pasta gravável e abra o terminal nela. O perfil básico atende ao exemplo 3D sem baixar pesos de IA.
 
 **Windows · PowerShell**
 

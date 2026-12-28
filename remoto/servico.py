@@ -159,7 +159,8 @@ def perfil_crossing(modo:Literal['consultar','rapido','imagem','anime','completo
             tmp.write(modo.encode('ascii'))
         try:os.replace(tmp.name,home/'perfil.txt')
         finally:Path(tmp.name).unlink(missing_ok=True)
-    return dict(modo=_perfil(),atualizar_catalogo=modo!='consultar',escopo='Esta conexão. Permissões inalteradas.')
+    from versao import estado
+    return dict(modo=_perfil(),versoes=estado(),atualizar_catalogo=modo!='consultar',escopo='Esta conexão. Permissões inalteradas.')
 
 class CrossingMCP(FastMCP):
     async def list_tools(self):

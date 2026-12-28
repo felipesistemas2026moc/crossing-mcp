@@ -14,7 +14,7 @@ def _check(cancel):
         raise InterruptedError('Preparação da continuidade cancelada.')
 
 
-def _janela(anterior, cancel):
+def _janela(anterior, cancel, esperado=None):
     """Decode through EOF to keep the endpoint, including after B-frame delay."""
     _check(cancel)
     if not anterior.is_file() or anterior.suffix.lower() != '.mp4':
@@ -25,9 +25,13 @@ def _janela(anterior, cancel):
         n = int(cap.get(cv.CAP_PROP_FRAME_COUNT))
         fps = cap.get(cv.CAP_PROP_FPS)
         h, w = (int(cap.get(k)) for k in (cv.CAP_PROP_FRAME_HEIGHT, cv.CAP_PROP_FRAME_WIDTH))
-        if (not cap.isOpened() or not 5 <= n <= 16*120+1 or (n-1)%4
-                or not abs(fps-16) < .01 or min(h,w) < 32 or w*h > 1920*1080):
-            raise ValueError('CONTINUIDADE_JANELA: esperado vídeo Wan com 4n+1 quadros a 16 fps.')
+        if esperado is None:
+            clock=5<=n<=16*120+1 and (n-1)%4==0 and abs(fps-16)<.01
+        else:
+            frames,rate=esperado
+            clock=2<=n==frames<=241 and 1<=rate<=60 and abs(fps-rate)<.05
+        if not cap.isOpened() or not clock or min(h,w)<32 or w*h>8294400:
+            raise ValueError('CONTINUIDADE_JANELA: cadência, dimensões ou total de quadros inesperados.')
         for i in range(n):
             _check(cancel)
             ok, frame = cap.read()
@@ -101,14 +105,16 @@ def _estabilizar(tail, cancel):
     return output, history, reason
 
 
-def condicionar(anterior: Path, destino: Path, cancel, *, controle: Path | None = None) -> dict:
+def condicionar(anterior: Path, destino: Path, cancel, *, controle: Path | None = None, esperado=None) -> dict:
     """Write a single PNG reference by default. Only call within the same shot.
 
     Optional VACE video control is an experimental overlapping prefix, not a
     latent state. Request 4 extra frames and trim those 4 after inference if
     sobreposicao == 4. Include controle_sha256 in the render cache key.
     """
-    tail, index = _janela(anterior,cancel)
+    if controle and esperado is not None:
+        raise ValueError('CONTINUIDADE_CONTROLE: janela VACE exige o relógio original.')
+    tail, index = _janela(anterior,cancel,esperado)
     anchor, history, reason = _estabilizar(tail,cancel)
     changed = int(np.any(anchor != tail[-1],axis=2).sum())
     result = dict(metodo='ancora_temporal' if changed else 'ultimo_quadro',

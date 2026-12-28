@@ -11,7 +11,7 @@ cinematic smooth animated animation a an video scene seconds second short detail
 _VOC={
     'supernova': (('supernova','supernovae'), """explosao explodindo explode colapso colapsando onda ondas choque expansao expandindo
         flash brilho pulso luz filamentos detritos particulas nucleo estrela estelar plasma gas
-        blast explosion exploding shockwave shock wave expanding collapse core star particles debris bright light"""),
+        blast explosion exploding explodes into shockwave shock wave expanding collapse core star particles debris bright light"""),
     'buraco_negro': (('buraco negro','black hole'), """disco acrecao rotacao girando jatos jato polares polar materia
         espiralando lente gravitacional particulas plasma luz horizonte eventos diferencial gas poeira orbita
         accretion disk disc rotating jets jet gravitational lensing particles matter spiraling"""),
@@ -28,6 +28,7 @@ def orbital(texto):
     return bool(re.search(r'\b(?:camera orbital|orbital camera|orbiting camera|camera em orbita)\b',conceitos(texto)))
 def espaco(texto,duracao):
     raw=conceitos(texto)
+    raw=re.sub(r'^(?:(?:por favor|please) )?(?:anime|animar|animate) (?=(?:(?:um|uma|a|o|an|the) )?(?:supernova|explosao|buraco|estrela|planeta|black hole|star|planet|voo)\b)','',raw)
     if any(int(n)!=duracao for n in re.findall(r'\b([0-9]+) *(?:s|segundos?|seconds?)\b',raw)):return None
     raw=re.sub(r'\b[0-9]+ *(?:s|segundos?|seconds?)\b',' ',raw)
     for nome,(principais,extras) in _VOC.items():
