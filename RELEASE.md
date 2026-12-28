@@ -1,4 +1,11 @@
-# Crossing MCP 0.3.0-beta.24
+# Crossing MCP 0.3.0-beta.25
+
+## Changes in beta.25
+
+- Turn short science scripts into MP4s or PNGs with `produzir_cosmos`. Plan first, inspect the source and shot type, then queue a CPU render. Existing 2D and ComfyUI production paths remain available.
+- Search reviewed local media with `catalogo_cosmos`. Import optional planet maps, exoplanet parameters and a few NASA image candidates as an operator. The release carries no media archive or weights.
+- The quick discovery profile includes the new producer. Use the full profile for catalog search and `recomendar_fluxo`.
+- This beta uses keyword rules and illustrative physics. It requires local assets for orbital planets and archive shots. [Setup and limitations](exemplos/COSMOS.md)
 
 ## Changes in beta.24
 

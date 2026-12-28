@@ -313,6 +313,9 @@ def executar(tipo,opts,progress,cancel):
         raise ValueError('Pouca memória livre no servidor. Aguarde e reavalie o trabalho.')
     if min(hw['disco_livre_mib'],hw['temporario_livre_mib'])<32:
         raise OSError('Pouco espaço livre para processar a tarefa.')
+    if tipo=='cosmos':
+        import cosmos_diretor
+        return cosmos_diretor.executar(opts,progress,cancel)
     if tipo=='autonomo':
         import autonomia
         return autonomia.produzir(opts,progress,cancel)
