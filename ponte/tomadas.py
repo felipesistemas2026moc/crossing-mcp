@@ -9,7 +9,8 @@ PERFIS = {'combate': (1,3), 'corrida': (2,4), 'poder': (3,5),
           'dialogo': (4,7), 'paisagem': (5,7), 'geral': (2,5)}
 ESPACO = ('supernova','estrela','buraco_negro','orbita','voo_luz')
 GUIA = ('scail-2','scail-cpu','multianimate')
-GERACAO = ('wan','fastwan')
+ANIME_I2V = ('animegen','anisora')
+GERACAO = ('wan','fastwan',*ANIME_I2V)
 MAX_TOMADAS = 64
 
 def perfil(texto,motor):

@@ -23,6 +23,52 @@ class Producao(unittest.TestCase):
         small.start()
         self.addCleanup(small.stop)
 
+    def test_neural_selects_installed_specialist(self):
+        prompt='Lia vs Vento na floresta, troca de golpes'
+        for engine,avail,want in [('anime-neural',{'animegen':True,'anisora':True},'animegen'),
+                                 ('auto',{'anisora':True,'fastwan':True},'anisora'),
+                                 ('anisora',{'animegen':True,'anisora':True},'anisora'),
+                                 ('animegen',{'animegen':True},'animegen')]:
+            with patch.object(a,'capacidades',return_value=avail):
+                text=('Anime neural: ' if engine=='auto' else '')+prompt
+                plan=a.produzir_autonomo(text,segundos=1,motor=engine,validar_apenas=True)['plano']
+                self.assertEqual(plan['gerador'],want)
+                self.assertTrue(all(t['motor']==want for t in plan['tomadas']))
+                self.assertNotIn('_direcao',plan)
+        with patch.object(a,'capacidades',return_value={'anisora':True}):
+            with self.assertRaisesRegex(a.Pedido,'gerador escolhido'):
+                a.produzir(dict(prompt=prompt,formato='16:9',motor='anime-neural',gerador='animegen',segundos=1),
+                           lambda *args:None,lambda:False)
+
+    def test_background_motion_does_not_clear_a_frozen_actor(self):
+        import anime_neural as an
+        import cv2 as cv
+        import tempfile
+        from pathlib import Path
+        left=np.zeros((64,128),bool)
+        left[10:50,8:32]=True
+        right=np.fliplr(left)
+        with tempfile.TemporaryDirectory() as td:
+            path=Path(td)/'cast.avi'
+            v=cv.VideoWriter(str(path),cv.VideoWriter_fourcc(*'MJPG'),16,(128,64))
+            self.assertTrue(v.isOpened())
+            try:
+                for i in range(17):
+                    frame=np.zeros((64,128,3),np.uint8)
+                    frame[left]=130
+                    frame[right]=200
+                    if i>2:
+                        frame[10:54,48:80]=255
+                        frame[10:50,96:108]=20
+                    v.write(frame)
+            finally:v.release()
+            a=an._atividade(path,{'A':left,'B':right},lambda:False)
+            self.assertEqual(a['pouca_acao'],['A'])
+            self.assertGreater(a['mudanca_externa_pct'],10)
+            self.assertGreater(a['mudanca_ator_pct']['B'],35)
+            with self.assertRaises(InterruptedError):
+                an._atividade(path,{'A':left},lambda:True)
+
     def test_neural_does_not_replay(self):
         with patch.object(a,'capacidades',return_value={'fastwan':True}), \
              patch('sequencias_revisadas.aplicar',side_effect=AssertionError), \

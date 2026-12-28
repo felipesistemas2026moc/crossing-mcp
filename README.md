@@ -1,7 +1,7 @@
 <p align="center"><img src="desktop/web/brand.svg" width="68" alt=""></p>
 <h1 align="center">Crossing MCP</h1>
 <p align="center"><b>From script to video with the AI of your choice.</b><br>
-0.3.0-beta.20 · Linux server · Optional Windows client · <a href="README.pt-BR.md">Português do Brasil</a></p>
+0.3.0-beta.21 · Linux server · Optional Windows client · <a href="README.pt-BR.md">Português do Brasil</a></p>
 
 [**New in beta.15**](ponte/PRODUCAO_ANIME.md#automatic-direction) · Follow a runner across a moving background, animate reviewed hand gestures and reuse finished takes. Bring your own artwork. Private libraries and model weights are excluded.
 
@@ -46,7 +46,7 @@ Start on your own Windows or Linux computer. The installer sets up a local Pytho
 
 ## Install
 
-Use 64-bit Python 3.12 with venv and pip. [Download the release source code](https://github.com/felipesistemas2026moc/crossing-mcp/archive/refs/tags/v0.3.0-beta.20.zip), extract it to a writable folder and open a terminal there. The basic profile runs the 3D example without downloading model weights.
+Use 64-bit Python 3.12 with venv and pip. [Download the release source code](https://github.com/felipesistemas2026moc/crossing-mcp/archive/refs/tags/v0.3.0-beta.21.zip), extract it to a writable folder and open a terminal there. The basic profile runs the 3D example without downloading model weights.
 
 **Windows · PowerShell**
 

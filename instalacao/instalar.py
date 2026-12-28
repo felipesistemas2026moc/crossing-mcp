@@ -47,7 +47,7 @@ class Seguro(urllib.request.HTTPRedirectHandler):
 
 def obter(arq,doc):
     if not doc['url'].startswith('https://'):raise ValueError('Origem inválida.')
-    req=urllib.request.Request(doc['url'],headers={'User-Agent':'CrossingMCP/0.3.0-beta.20'})
+    req=urllib.request.Request(doc['url'],headers={'User-Agent':'CrossingMCP/0.3.0-beta.21'})
     with urllib.request.build_opener(Seguro).open(req,timeout=90) as src,arq.open('xb') as dst:
         while data:=src.read(1024*512):
             if dst.tell()+len(data)>doc['bytes']:raise ValueError('O servidor enviou mais bytes que o previsto.')

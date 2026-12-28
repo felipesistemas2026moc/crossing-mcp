@@ -1,5 +1,36 @@
 # Vídeo condicionado no Crossing
 
+## Directed anime with specialized weights
+
+Use the same Linux sd-cli as below with Wan MoE, forward LoRA, CLIP vision and mmap support. Install only the desired model under `$CROSSING_MODEL_ROOT`. Verify the SHA-256 of each download before making its directory readable by the worker. Keep the original model terms and licenses with your installation. The MCP checks path, readability and file size. It never downloads weights. No GPU service or remote upload is required.
+
+| Relative path | Source | SHA-256 |
+| --- | --- | --- |
+| `animegen-cpu/I2V_high_noise_Q4_K_M.gguf` | [NullpoLab/AnimeGen-I2V-GGUF](https://huggingface.co/NullpoLab/AnimeGen-I2V-GGUF/blob/fa6e65aa71021f96cba36eda1979114b7495e562/I2V_high_noise_Q4_K_M.gguf) | `75faa2aee1b2a9a6d0dfd6b84524b7c0eaa0aaacee08706f98f358118f254c20` |
+| `animegen-cpu/I2V_low_noise_Q4_K_M.gguf` | [NullpoLab/AnimeGen-I2V-GGUF](https://huggingface.co/NullpoLab/AnimeGen-I2V-GGUF/blob/fa6e65aa71021f96cba36eda1979114b7495e562/I2V_low_noise_Q4_K_M.gguf) | `02c32e0ff47463344c7bfe0b4bda371405a25e41d112f1732ae58267b707bd69` |
+| `animegen-cpu/high_noise_model.safetensors` | [lightx2v/Wan2.2-Lightning](https://huggingface.co/lightx2v/Wan2.2-Lightning/blob/18bccf8884ec0a078eed79785eb4ef13ea16ce1e/Wan2.2-I2V-A14B-4steps-lora-rank64-Seko-V1/high_noise_model.safetensors) | `d176c808d6fc461999b68e321efcb7501b20b8c3797523ed0df14f7d1deff11e` |
+| `animegen-cpu/low_noise_model.safetensors` | [lightx2v/Wan2.2-Lightning](https://huggingface.co/lightx2v/Wan2.2-Lightning/blob/18bccf8884ec0a078eed79785eb4ef13ea16ce1e/Wan2.2-I2V-A14B-4steps-lora-rank64-Seko-V1/low_noise_model.safetensors) | `024f21de095bc8fad9809ded3e9e49a2e170dcf27075da8145ba7d60d8aab7f9` |
+| `anisora-cpu/AniSora-v3-Q4_K_M.gguf` | [woctordho/AniSora-v3-GGUF](https://huggingface.co/woctordho/AniSora-v3-GGUF/blob/c17882c2520e46a5acb26d8e9ef0075ba66806d8/AniSora-v3-Q4_K_M.gguf) | `83d47d29a5527163b6989a130e1609c160568bbcd61f7d2729584fbe05ba31ea` |
+| `wan-shared/umt5-xxl-encoder-Q4_K_M.gguf` | Wan text encoder | `17cf97a5bbbc60a646d6105b832b6f657ce904a8a1ad970e4b59df0c67584a40` |
+| `wan-shared/Wan2_1_VAE_fp32.safetensors` | Wan decoder | `fd1531e31cdd20af005a9fb66e69afe4ea481a6db9b07cd889ece2e1ca2e67b9` |
+| `wan-shared/clip_vision_h.safetensors` | AniSora only | `64a7ef761bfccbadbaa3da77366aac4185a6c58fa5de5f589b42a65bcc21f161` |
+
+[AnimeGen I2V](https://huggingface.co/aidealab/AnimeGen-I2V) uses two experts and a matching high/low Lightning pair over four steps. [AniSora v3](https://github.com/bilibili/Index-anisora/tree/main/anisoraV3) uses eight steps and CLIP vision. Legacy shared files in `scail-2-cpu/weights` are also recognized. The combined installation takes about 38.1 decimal GB including shared weights. Measure actual latency, memory use and visual quality on your system.
+
+Call `motores_autonomos` to check availability. Try `produzir_autonomo` with one uploaded composition, or with two supported names in a library duel. Use `validar_apenas` first.
+
+```json
+{"motor":"animegen","prompt":"Side view, the runner plants the left foot and pivots.","fotos":["midia/runner.png"],"segundos":1,"reutilizar":false,"validar_apenas":true}
+```
+
+```json
+{"motor":"anisora","prompt":"Lia vs Vento na floresta, chute e esquiva","segundos":1,"semente":821,"reutilizar":false,"validar_apenas":true}
+```
+
+The explicit engine must be available. An automatic anime request with one photo selects AnimeGen first and then AniSora. For a library duel, `anime-neural` follows that order and also supports legacy FastWan installations. Inspect `plano.gerador` for duels or `plano.motor` for single images. An inference error stops the shot. Both specialized paths use only the opening frame of a shot. They do not replace actors in a source video or condition on a second keyframe. Check the result for unwanted character or background changes.
+
+For physical action shots, the director checks each visible actor region in the opening composition. It reports the 85th percentile of the area that changes by more than 22 intensity levels in at least one color channel relative to the first decoded frame. Less than 8% triggers a review flag. The check catches some static poses surrounded by moving effects. Camera motion, occlusion and lighting changes can mislead it. It cannot certify identity, anatomy or correct choreography.
+
 ## FastWan and directed anime
 
 Use `motores_autonomos` to check file presence, then test a short shot with `produzir_autonomo`. These experimental Linux CPU modes run sd-cli locally. A successful preflight checks prerequisites only. Download and verify the following files as operator, outside the repository. Use a read-only installation for service accounts.
@@ -25,7 +56,7 @@ For the director, supply names and a setting from your own collection. Select `a
 {"motor":"anime-neural","prompt":"Lia vs Vento na floresta, chute e esquiva","segundos":1,"semente":821,"qualidade":"producao","reutilizar":false,"validar_apenas":true}
 ```
 
-Inspect the planned shots, set `validar_apenas` to false, then poll `tarefa`. The director selects one starting picture in the first 30% of each shot by checking visible silhouettes. It omits saved shot corrections and generates motion with FastWan. Physical contact, facial identity, and sound timing require review. The reported source rate is 16 fps. The MCP retimes the result to 24 fps and scales it to the delivery size. Each uncached shot incurs a separate inference. A missing model fails explicitly. Results are drafts. No training or automatic promotion is performed.
+Inspect the planned shots, set `validar_apenas` to false, then poll `tarefa`. The director selects one starting picture in the first 30% of each shot by checking visible silhouettes. It omits saved shot corrections and generates motion with the selected model. Physical contact, facial identity, and sound timing require review. The reported source rate is 16 fps. The MCP retimes the result to 24 fps and scales it to the delivery size. Each uncached shot incurs a separate inference. A missing model fails explicitly. Results are drafts. No training or automatic promotion is performed.
 
 [English](#controlled-video-in-crossing)
 

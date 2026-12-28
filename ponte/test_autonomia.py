@@ -32,6 +32,41 @@ class Director(unittest.TestCase):
             with self.assertRaises(a.Pedido):
                 plan('Luta',video,n,motor='fastwan',recursos={'fastwan':True})
 
+    def test_especialistas_de_anime(self):
+        recursos={'animegen':True,'anisora':True,'fastwan':True}
+        for m in ('animegen','anisora'):
+            req=plan('Uma corrida',False,1,recursos=recursos,motor=m)
+            self.assertEqual(req['motor'],m)
+            self.assertTrue(all(t['motor']==m for t in req['tomadas']))
+            for v,n in ((False,2),(True,1)):
+                with self.assertRaises(a.Pedido):
+                    plan('Troque os personagens',v,n,motor=m,recursos=recursos)
+            with self.assertRaisesRegex(a.Pedido,m.upper()+'_AUSENTE'):
+                plan('Uma corrida',False,1,motor=m,recursos={'fastwan':True})
+        self.assertEqual(plan('Anime em movimento',False,1,recursos=recursos)['motor'],'animegen')
+        self.assertEqual(plan('Anime em movimento',False,1,recursos={'anisora':True})['motor'],'anisora')
+
+    def test_i2v_presets(self):
+        from PIL import Image
+        class Done(Exception):pass
+        for motor in ('animegen','anisora'):
+            with tempfile.TemporaryDirectory() as td, patch.object(a,'_run',side_effect=Done) as run:
+                path=Path(td)
+                ref=path/'ref.png'
+                Image.new('RGB',(96,64)).save(ref)
+                with self.assertRaises(Done):
+                    a._wan('Kick <lora:extra:5>',ref,path,1,1280,720,'producao',821,None,lambda:False,anime=motor)
+                cmd=run.call_args.args[0]
+                text=(path/'prompt.txt').read_text()
+                self.assertNotIn('<lora:extra',text)
+                self.assertIn(a.VAE,cmd)
+                self.assertNotIn(a.FAST,cmd)
+                self.assertEqual(cmd[cmd.index('--steps')+1],4 if motor=='animegen' else 8)
+                self.assertEqual(cmd[cmd.index('--video-frames')+1],17)
+                self.assertEqual(text.count('<lora:'),2 if motor=='animegen' else 0)
+                self.assertEqual('--high-noise-diffusion-model' in cmd,motor=='animegen')
+                self.assertEqual('--clip_vision' in cmd,motor=='anisora')
+
     def test_fastwan_sampler(self):
         from PIL import Image
         class Done(Exception):pass

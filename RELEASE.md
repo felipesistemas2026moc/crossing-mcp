@@ -1,4 +1,11 @@
-# Crossing MCP 0.3.0-beta.20
+# Crossing MCP 0.3.0-beta.21
+
+## Changes in beta.21
+
+- Add two optional anime image-to-video backends, AnimeGen I2V and AniSora v3, with local CPU execution. Use a single reference image or let the director compose the opening of each shot.
+- Report the generator for each cut, separate caches by model and stop if a queued request loses its selected backend. These are experimental drafts. Check faces, action and timing before release.
+- Flag low change within individual actor silhouettes in directed action shots, even when other parts of the frame are moving. Flagged takes are excluded from new cache writes.
+- See [neural setup](ponte/NEURAL.md) for model locations, checksums and preflight examples. Weights and private libraries are excluded.
 
 ## Changes in beta.20
 
