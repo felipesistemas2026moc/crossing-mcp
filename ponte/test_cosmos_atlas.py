@@ -75,6 +75,15 @@ class Atlas(unittest.TestCase):
             self.assertEqual(cat.catalogo_cosmos()["total"], 0)
             self.assertFalse(plano("Foto do planeta vermelho")["pronto"])
 
+    def test_context(self):
+        self.assertEqual(cat.assuntos("detalhes do relevo marciano")[0], {"marte"})
+        self.assertEqual(cat.assuntos("um bercario de estrelas")[0], {"nebulosa"})
+        self.assertEqual(cat.assuntos("nuvens jovianas ao longe")[0], {"jupiter"})
+        self.assertEqual(cat.assuntos("luzes do sul vistas da orbita")[0], {"aurora"})
+        self.assertEqual(cat.assuntos("cortinas verdes das luzes do norte")[0], {"aurora"})
+        for s in ("cortinas verdes da sala", "luz verde do semaforo", "personagem marciano"):
+            self.assertFalse(cat.assuntos(s)[0], s)
+
     def test_specific_sources(self):
         from cosmos_diretor import _arquivo
 

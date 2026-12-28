@@ -1,4 +1,9 @@
-# Crossing MCP 0.3.0-beta.26
+# Crossing MCP 0.3.0-beta.27
+
+## Changes in beta.27
+
+- Extend bilingual astronomy training with planetary terrain, atmospheric bands, aurora descriptions and everyday counterexamples. Resolve stellar nurseries before falling back to generic stars.
+- To update the optional classifier, train a new candidate in staging and validate it before replacing the previous checkpoint. Existing catalogs remain compatible.
 
 ## Changes in beta.26
 

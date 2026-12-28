@@ -86,7 +86,7 @@ ALIAS = {
     "sistema": "sistema solar|solar system",
     "exoplaneta": "exoplaneta|exoplanetas|exoplanet",
     "planeta": "planeta|planetas|planet|planets",
-    "aurora": "aurora|auroras",
+    "aurora": "aurora|auroras|luzes do norte|luzes do sul|northern lights|southern lights",
     "microscopio": "microscopio|microscope",
     "telescopio": "telescopio|telescope",
     "anel": "aneis de saturno|saturn rings|aneis planetarios|anéis|rings",
@@ -180,6 +180,8 @@ def temas(s):
 
 def assuntos(s):
     found = temas(s)
+    if found == {"estrela"} and re.search(r"\b(bercario de estrelas|star nursery|stellar nursery)\b", s):
+        return {"nebulosa"}, None
     if "sonda" in found and re.search(
         r"\b(sonda|probe) (fotografa|registra|observa|captures|photographs)\b", s
     ):

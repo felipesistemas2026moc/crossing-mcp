@@ -36,6 +36,20 @@ EXEMPLOS = {
 }
 
 
+# Contextual examples help distinguish an observation from a single isolated adjective.
+for _label, _context in {
+    "marte": "relevo marciano|paisagens marcianas|vales marcianos|solo avermelhado marciano|gelo marciano|deserto marciano|martian surface|martian valleys",
+    "jupiter": "nuvens jovianas|bandas jovianas|cinturões jovianos|vórtices jovianos|ciclone joviano|jovian cloud bands",
+    "saturno": "atmosfera saturniana|luas saturnianas|tempestades saturnianas|saturnian atmosphere",
+    "lua": "crateras selenitas|relevo selenita|montanhas selenitas|solo da lua|lunar terrain",
+    "aurora": "luzes do sul vistas de cima|luzes do norte vistas da órbita|cortinas de luz polar|luz verde sobre o ártico|céu verde no círculo polar|polar skies northern lights",
+    "nebulosa": "berçário de estrelas|nuvens de formação estelar|pilares de poeira interestelar|stellar nurseries",
+    "terra": "curvatura do nosso planeta|oceanos do planeta azul|hemisfério da terra|earth from orbit",
+    "fora": "cortinas verdes na sala|luz verde no semáforo|luz de palco|teatro de luzes|relevo do mapa|nuvens de chuva|festa das luzes|iluminação verde|berçário de bebês|gramado verde|filme de marcianos|personagem marciano",
+}.items():
+    EXEMPLOS[_label] += "|" + _context
+
+
 def termos(s):
     words = [w for w in normal(s).split() if len(w) > 2]
     return {"w:" + w for w in words} | {
