@@ -500,18 +500,38 @@ def _foto(arquivo):
     return dict(largura=w,altura=h,formato=formato)
 
 
-def _dimensoes(nome,fluxo,foto):
+def _proporcao_saida(formato):
+    if formato is None:
+        return None
+    proporcoes={'16:9':16/9,'9:16':9/16,'1:1':1.}
+    _exigir(isinstance(formato,str) and formato in proporcoes,'Formato de saída inválido.')
+    return proporcoes[formato]
+
+
+def _dimensoes(nome,fluxo,foto,formato=None):
     w,h=fluxo['largura'],fluxo['altura']
-    if nome in ('wan-foto-5b','wan-texto-5b') and 'CROSSING_WAN_SIZE' in os.environ:
-        from resolucao import dimensoes
-        w,h=dimensoes(os.environ['CROSSING_WAN_SIZE'])
-    if nome in DIRETOS and foto:
-        if foto['formato']=='vertical':
-            return h,w
-        if foto['formato']=='quadrado':
-            lado=768 if nome=='svd-xt' else h if 'CROSSING_WAN_SIZE' in os.environ else 640
-            return lado,lado
+    orientacao=foto['formato'] if nome in DIRETOS and foto else None
+    lado=768  # SVD-XT
+    if nome in ('wan-foto-5b','wan-texto-5b'):
+        lado=640
+        if 'CROSSING_WAN_SIZE' in os.environ:
+            from resolucao import dimensoes
+            w,h=dimensoes(os.environ['CROSSING_WAN_SIZE'])
+            lado=h
+        # A tomada segue a tela do roteiro, inclusive se o quadro anterior
+        # veio de um fluxo de formato fixo. Avulsas seguem a foto de origem.
+        if formato is not None:
+            orientacao={'16:9':'horizontal','9:16':'vertical','1:1':'quadrado'}[formato]
+    if orientacao=='vertical':
+        return h,w
+    if orientacao=='quadrado':
+        return lado,lado
     return w,h
+
+
+def _margens(origem,destino):
+    # Imagem inteira centralizada (ImageOps.pad / scale + pad no FFmpeg).
+    return 1-min(origem/destino,destino/origem)
 
 
 def _validar_movimento(valor):
@@ -526,12 +546,25 @@ def recomendar(referencia:str|None=None,final:str|None=None,guia:str|None=None,
     return _recomendar(referencia,final,guia,pose,profundidade,texto,movimento)
 
 
+def camera_solicitada(texto):
+    """Only opt into a fixed trajectory when its direction is actually requested."""
+    if re.search(r'\b(?:sem|evite|no|without|avoid|n[aã]o|left|esquerda|out|recuo|afastar)\b',texto,re.I):
+        return None
+    if re.search(r'\b(?:pan(?:ning)?|panor[aâ]mica)\s+(?:(?:to|the|para|à|a)\s+)*(?:direita|right)\b',texto,re.I):
+        return 'cameractrl-pan'
+    if re.search(r'\bzoom\s+(?:in|de aproxima[cç][aã]o)\b',texto,re.I):
+        return 'cameractrl-zoom'
+    return None
+
+
 def _recomendar(referencia=None,final=None,guia=None,pose=None,profundidade=None,
-                texto='',movimento=None,*,inventario=None,anterior=None):
+                texto='',movimento=None,*,inventario=None,anterior=None,formato=None):
+    saida=_proporcao_saida(formato)
     _validar_movimento(movimento)
     _exigir(isinstance(texto,str) and len(texto)<=3000 and not
             re.search(r'[/\\\x00]|\.\.|(?:https?|file|data):',texto,re.I),'Descrição inválida.')
     pedidos={'referencia':'imagem'} if anterior else {}
+    tamanhos={'anterior':anterior} if anterior else {}
     foto=anterior
     for campo,valor in zip(MIDIAS,(referencia,final,guia,pose,profundidade)):
         if valor is None:
@@ -547,7 +580,8 @@ def _recomendar(referencia=None,final=None,guia=None,pose=None,profundidade=None
                 foto=dados
         else:
             _exigir(arquivo.stat().st_size<=512*MIB,'Vídeo de controle acima de 512 MiB.')
-            midia.sondar(arquivo)
+            dados=midia.sondar(arquivo)
+        tamanhos[campo]=dados
     rel=diagnostico() if inventario is None else inventario
     avisos=list(rel['avisos'])
     candidatos=[]
@@ -558,11 +592,19 @@ def _recomendar(referencia=None,final=None,guia=None,pose=None,profundidade=None
                 movimento is not None and 'movimento' not in d['controles']):
             continue
         nome=d['id']
-        w,h=_dimensoes(nome,d,foto)
+        w,h=_dimensoes(nome,d,foto,formato)
         observacoes=list(d['avisos'])
+        if saida is not None:
+            bordas=_margens(w/h,saida)
+            if bordas>=.01:
+                observacoes.append(f'Saída {formato} a partir de {w}x{h} com margens estimadas em {bordas:.1%} da área.')
+            for campo,dados in tamanhos.items():
+                x,y=dados['largura'],dados['altura']
+                bordas=_margens(x/y,w/h)
+                if bordas>=.10:
+                    observacoes.append(f'Controle {campo} de {x}x{y} ajustado para {w}x{h} com margens estimadas em {bordas:.1%} da área.')
         if foto:
-            proporcao=(foto['largura']/foto['altura'])/(w/h)
-            if min(proporcao,1/proporcao)<.80:
+            if saida is None and _margens(foto['largura']/foto['altura'],w/h)>.20:
                 observacoes.append('A proporção da imagem exige margens visíveis.')
             if max(foto['largura']/w,foto['altura']/h)<.75:
                 observacoes.append('A imagem será ampliada. Prefira uma referência maior.')
@@ -574,9 +616,7 @@ def _recomendar(referencia=None,final=None,guia=None,pose=None,profundidade=None
         prioridade=0
         if nome=='svd-xt' and not texto.strip():
             prioridade=2
-        if nome=='cameractrl-pan' and re.search('panor|lateral|direita',texto,re.I):
-            prioridade=2
-        if nome=='cameractrl-zoom' and re.search('aproxim|zoom',texto,re.I):
+        if nome==camera_solicitada(texto):
             prioridade=2
         if nome=='wan-texto-5b':
             prioridade=1
@@ -604,7 +644,8 @@ def _recomendar(referencia=None,final=None,guia=None,pose=None,profundidade=None
                 preparacao=rel.get('preparacao',{}),avisos=avisos)
 
 
-def _pedido(op,catalogo,*,anterior=None):
+def _pedido(op,catalogo,*,anterior=None,formato=None):
+    _proporcao_saida(formato)
     fluxos,loras,_=catalogo
     _exigir(isinstance(op,dict) and set(op)<=CAMPOS,'Opções de vídeo neural inválidas.')
     _exigir(type(op.get('experimentar',False)) is bool,'experimentar deve ser booleano.')
@@ -624,7 +665,7 @@ def _pedido(op,catalogo,*,anterior=None):
         no=d['grafo'][d['entradas'][campo]]
         origens[campo]=f.recurso(valor,f.FOTOS if no['class_type']=='LoadImage' else f.VIDEOS)
     if nome in DIRETOS or nome=='wan-texto-5b':
-        w,h=_dimensoes(nome,d,anterior or (_foto(origens['referencia']) if origens else None))
+        w,h=_dimensoes(nome,d,anterior or (_foto(origens['referencia']) if origens else None),formato)
         d.update(largura=w,altura=h)
         d['grafo']['3' if nome=='svd-xt' else '6']['inputs'].update(width=w,height=h)
     movimento=op.get('movimento')
@@ -736,12 +777,16 @@ def _enviar(http,no,origem,pasta,d,cancel):
 
 
 def _aguardar(http,d,progress,cancel):
+    from eventos_comfy import Eventos
     _parar(cancel)
-    resposta=_json(http,'/prompt','POST',json={'prompt':d['grafo']},timeout=60)
-    job=resposta.get('prompt_id')
-    _exigir(isinstance(job,str) and re.fullmatch(r'[0-9a-fA-F-]{1,64}',job)
-            and not resposta.get('node_errors'),'O ComfyUI não aceitou o fluxo selecionado.')
+    eventos=Eventos(http)
+    job=None
     try:
+        _parar(cancel)
+        resposta=_json(http,'/prompt','POST',json={'prompt':d['grafo'],**eventos.cliente},timeout=60)
+        job=resposta.get('prompt_id')
+        _exigir(isinstance(job,str) and re.fullmatch(r'[0-9a-fA-F-]{1,64}',job)
+                and not resposta.get('node_errors'),'O ComfyUI não aceitou o fluxo selecionado.')
         progress(.18,'Aguardando a geração na GPU local.')
         prazo=time.monotonic()+7200
         while time.monotonic()<prazo:
@@ -753,15 +798,18 @@ def _aguardar(http,d,progress,cancel):
                 if d['saida'] in hist.get('outputs',{}):
                     return hist['outputs'][d['saida']]
                 _exigir(not status.get('completed'),'Geração encerrada sem o MP4 esperado.')
-            time.sleep(1.)
+            eventos.esperar(job,prazo,cancel,progress)
         raise TimeoutError('O ComfyUI excedeu duas horas de espera.')
     except (TimeoutError,InterruptedError):
         # /interrupt também pode atingir tarefas independentes em andamento.
         try:
-            http.post('/queue',json={'delete':[job]},timeout=5)
+            if job is not None:
+                http.post('/queue',json={'delete':[job]},timeout=5)
         except httpx.HTTPError:
             pass
         raise
+    finally:
+        eventos.fechar()
 
 
 def _baixar(http,saidas,prefixo,arquivo,cancel):

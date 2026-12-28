@@ -18,7 +18,8 @@ if __name__=='__main__' and len(sys.argv)==3 and sys.argv[1]=='--tarefa':
 
 import asyncio
 from typing import Literal
-from mcp.server.fastmcp import FastMCP, Image, Audio
+from mcp.server.fastmcp import Image, Audio
+from permissoes_mcp import MCPRestrito
 from desktop import speech
 import filme as f
 import tarefas
@@ -36,7 +37,7 @@ import interpretacao as fala
 
 RAPIDO=frozenset({'perfil_crossing','produzir_autonomo','produzir_roteiro','recomendar_fluxo','motores_autonomos','tarefa','cancelar',
                   'buscar_acervo','atualizar_acervo','importar_midia','gerar_imagem','ler_material'})
-class CrossingLocal(FastMCP):
+class CrossingLocal(MCPRestrito):
     perfil='rapido' if os.environ.get('CROSSING_PERFIL')=='rapido' else 'completo'
     async def list_tools(self):
         tools=await super().list_tools()
@@ -669,6 +670,10 @@ mcp.tool()(autonomia.produzir_autonomo)
 mcp.tool()(autonomia.motores_autonomos)
 estudio_acao.registrar(mcp)
 encenacao3d.registrar(mcp)
+
+# Remote service reuses these registrations and validates its own final registry.
+if os.getenv('CROSSING_REMOTO')!='1' or __name__=='__main__':
+    mcp.validar_permissoes()
 
 if __name__=='__main__':
     tarefas.recuperar()

@@ -468,6 +468,8 @@ def worker(chave):
         except OSError:pass
 
 def _processar(chave,doc):
+    from metricas_producao import Medidor
+    medidor=None
     arq=registro(chave,'tarefas')
     dados=arq.with_suffix('.pedido')
     stop=arq.with_suffix('.cancel')
@@ -489,6 +491,7 @@ def _processar(chave,doc):
             doc.update(estado='executando',mensagem='Preparando o projeto',fila_s=round(time.monotonic()-inicio,3))
             inicio=time.monotonic()
             gravar(arq,doc)
+            medidor=Medidor()
             resultado=executar(doc['tipo'],opts,progresso,stop.exists)
             doc.update(estado='concluida',progresso=1.,mensagem='Concluído',resultado=resultado)
     except InterruptedError:
@@ -498,6 +501,8 @@ def _processar(chave,doc):
         doc.update(estado='erro',falha=erro,mensagem=f"{type(e).__name__} — {erro.get('mensagem',str(e))[:650]}")
     finally:
         doc['tempo_s']=round(time.monotonic()-inicio,3)
+        if medidor is not None:
+            doc['metricas']=medidor.resumo()
         doc.pop('pid',None)
         gravar(arq,doc)
         stop.unlink(missing_ok=True)

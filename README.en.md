@@ -1,9 +1,11 @@
 <p align="center"><img src="desktop/web/brand.svg" width="68" alt=""></p>
 <h1 align="center">Crossing MCP</h1>
 <p align="center"><b>Plan shots, connect ComfyUI and render MP4s from your MCP client.</b><br>
-0.3.0-beta.22 · Linux server · Optional Windows client · <a href="README.pt-BR.md">Português do Brasil</a></p>
+0.3.0-beta.23 · Linux server · Optional Windows client · <a href="README.pt-BR.md">Português do Brasil</a></p>
 
 [**Run the four-second benchmark**](exemplos/SHOT_GUIDE.md#first-render-on-linux) · [Direct a shot list](exemplos/SHOT_GUIDE.md#choose-a-renderer) · [Connect a GPU](exemplos/SHOT_GUIDE.md#try-a-connected-gpu) · [Share results](https://github.com/felipesistemas2026moc/crossing-mcp/discussions)
+
+[CPU container](instalacao/DOCKER.md) · [Tool permissions](remoto/PERMISSIONS.md)
 
 **Try it on CPU first.** Set up the basic profile and run `.venv/bin/python -IB exemplos/benchmark.py` on Linux. Crossing makes a supernova and a black hole, joins the shots and checks the video. The benchmark uses a disposable library. It prints a small JSON report.
 
@@ -50,7 +52,7 @@ Start on your own Windows or Linux computer. The installer sets up a local Pytho
 
 ## Install
 
-Use 64-bit Python 3.12 with venv and pip. [Download the release source code](https://github.com/felipesistemas2026moc/crossing-mcp/archive/refs/tags/v0.3.0-beta.22.zip), extract it to a writable folder and open a terminal there. The basic profile runs the 3D example without downloading model weights.
+Use 64-bit Python 3.12 with venv and pip. [Download the release source code](https://github.com/felipesistemas2026moc/crossing-mcp/archive/refs/tags/v0.3.0-beta.23.zip), extract it to a writable folder and open a terminal there. The basic profile runs the 3D example without downloading model weights.
 
 **Windows · PowerShell**
 

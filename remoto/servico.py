@@ -24,7 +24,7 @@ import api_local
 import oficina_remota as oficina
 import revisao_direcao as direcao
 import uvicorn
-from mcp.server.fastmcp import FastMCP
+from permissoes_mcp import MCPRestrito
 from mcp.types import ToolAnnotations
 from mcp.server.auth.settings import AuthSettings,ClientRegistrationOptions,RevocationOptions
 from mcp.server.auth.routes import build_metadata
@@ -162,7 +162,7 @@ def perfil_crossing(modo:Literal['consultar','rapido','imagem','anime','completo
     from versao import estado
     return dict(modo=_perfil(),versoes=estado(),atualizar_catalogo=modo!='consultar',escopo='Esta conexão. Permissões inalteradas.')
 
-class CrossingMCP(FastMCP):
+class CrossingMCP(MCPRestrito):
     async def list_tools(self):
         tools=await super().list_tools()
         filtro={'rapido':servidor.RAPIDO,'imagem':_IMAGEM,'anime':_ANIME}.get(_perfil())
@@ -271,6 +271,7 @@ def criar(cofre):
     async def material(req):
         if not req.user.is_authenticated or 'mcp' not in req.auth.scopes:
             return JSONResponse({'error':'invalid_token'},401,headers={'WWW-Authenticate':'Bearer'})
+        if not mcp.permite('ler_material'):return PlainTextResponse('Indisponível.',404)
         if req.path_params['grupo'] not in ('gerados','exportados'):return PlainTextResponse('Indisponível.',404)
         return api_local.baixar(req,req.path_params['grupo']+'/'+req.path_params['nome'])
 
@@ -281,12 +282,15 @@ def criar(cofre):
         tools=await mcp.list_tools()
         if path=='/openapi.json':
             doc=api_local.openapi(tools)
+            if not mcp.permite('ler_material'):doc['paths'].pop('/v1/videos/{grupo}/{nome}',None)
             doc['servers']=[{'url':ORIGEM}]
             return JSONResponse(doc)
         if path=='/v1/tools':
             try:return JSONResponse(api_local.catalogo(tools,req.query_params.get('formato','chat')))
             except ValueError:return api_local.erro(400,'Use chat, responses, anthropic ou gemini.')
-        if path.startswith('/v1/videos/'):return api_local.baixar(req,path.removeprefix('/v1/videos/'))
+        if path.startswith('/v1/videos/'):
+            if not mcp.permite('ler_material'):return api_local.erro(404,'Indisponível.')
+            return api_local.baixar(req,path.removeprefix('/v1/videos/'))
         if path.startswith('/v1/artefatos/gerados/'):return api_local.baixar_artefato(req,path.removeprefix('/v1/artefatos/gerados/'))
         nome=req.path_params['nome']
         t=next((i for i in tools if i.name==nome),None)
@@ -305,6 +309,7 @@ def criar(cofre):
         except Exception as exc:
             return api_local.erro(422,api_local.mensagem_ferramenta(exc,nome))
 
+    mcp.validar_permissoes()
     app=mcp.streamable_http_app()
     app.router.redirect_slashes=False
     descoberta=next(r for r in app.routes if r.path=='/.well-known/oauth-protected-resource/mcp')

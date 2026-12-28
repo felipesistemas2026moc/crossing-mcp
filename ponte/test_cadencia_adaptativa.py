@@ -1,6 +1,7 @@
 """Synthetic cadence checks. Real FFmpeg and DIS, optional local RIFE."""
 import json
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -12,6 +13,7 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE/'.deps'),str(HERE),str(HERE.parent)]
 import cadencia_adaptativa as cad
+import autonomia as au
 
 
 def moving(i):
@@ -53,8 +55,8 @@ class Cadencia(unittest.TestCase):
             enc.release()
         return path
 
-    def read(self, rate, n):
-        self.assertFalse(cad.midia.sondar(self.out)['audio'])
+    def read(self, rate, n, audio=False):
+        self.assertEqual(cad.midia.sondar(self.out)['audio'],audio)
         cap = cv.VideoCapture(str(self.out))
         try:
             self.assertEqual(cap.get(cv.CAP_PROP_FPS),rate)
@@ -103,6 +105,75 @@ class Cadencia(unittest.TestCase):
         report = self.convert(self.write(map(moving,range(24)),24))
         self.assertFalse(report['usado'])
         self.assertFalse(self.out.exists())
+
+    def test_comfyui_8_to_24_real_encoded_motion(self):
+        # Match a two-second ToonCrafter clip's clock, without a GPU or weights.
+        src = self.root/'testsrc.mp4'
+        subprocess.run(cad.midia.BASE+['-f','lavfi','-i','testsrc2=size=512x320:rate=8',
+            '-frames:v','16','-c:v','libx264','-crf','16','-pix_fmt','yuv420p',
+            '-threads','2',str(src)],check=True,timeout=25,creationflags=cad.midia.FLAGS)
+        results = []
+        for kind in ('baseline','comfyui'):
+            path = self.root/(kind+'.mp4')
+            reports = []
+            with patch.object(cad,'_rede',side_effect=AssertionError) as load:
+                au._join([(src,2,kind)],path,512,320,2,None,0,lambda:False,
+                         qualidade='previa',relatorio=reports)
+                load.assert_not_called()
+            review = au._review(path,lambda:False)
+            self.assertEqual((review['quadros'],review['fps']),(48,24))
+            results.append(review['repeticoes_quase_exatas_pct'])
+        report, = reports
+        self.assertEqual((report['plano'],report['metodo'],report['ancora_terminal']),(1,'dis',False))
+        self.assertGreater(report['dis'],24)
+        self.assertGreater(results[0],50)
+        self.assertLess(results[1],15)
+
+    def test_comfyui_endpoints_and_two_cuts(self):
+        parts = []
+        for hz,level in ((6,34),(16,120),(24,204)):
+            frames = [moving(i) for i in range(hz+1)]
+            for im in frames:
+                im[:28] = level
+            frames[-1][:28] = 250  # This endpoint belongs outside each one-second shot.
+            src = self.write(frames,hz).rename(self.root/f'shot-{hz}.mp4')
+            parts.append((src,1,'comfyui'))
+        reports = []
+        au._join(parts,self.out,320,180,3,None,0,lambda:False,qualidade='previa',relatorio=reports)
+        self.assertEqual([r['metodo'] for r in reports],['dis','dis','nativo'])
+        self.assertTrue(all(r['ancora_terminal'] for r in reports))
+        levels = [im[:20].mean() for im in self.read(24,72,audio=True)]
+        np.testing.assert_allclose(levels,np.repeat([34,120,204],24),atol=10)
+
+    def test_comfyui_preserves_clip_audio(self):
+        src = self.write(map(moving,range(8)),8)
+        sound = self.root/'tone.mp4'
+        subprocess.run(cad.midia.BASE+cad.midia.entrada(src)+['-f','lavfi','-i',
+            'sine=frequency=440:duration=1','-c:v','copy','-c:a','aac',str(sound)],
+            check=True,timeout=25,creationflags=cad.midia.FLAGS)
+        au._join([(sound,1,'comfyui')],self.out,320,180,1,None,0,lambda:False,qualidade='previa')
+        decoded = subprocess.run(cad.midia.BASE+cad.midia.entrada(self.out)+['-vn','-ar','48000',
+            '-ac','1','-f','s16le','pipe:1'],stdout=subprocess.PIPE,check=True,timeout=25,
+            creationflags=cad.midia.FLAGS).stdout
+        samples = np.frombuffer(decoded,dtype='<i2')
+        self.assertGreaterEqual(len(samples),47000)
+        self.assertGreater(np.std(samples),500)
+
+    def test_unsupported_rate_reports_ffmpeg(self):
+        report = self.convert(self.write(map(moving,range(12)),12))
+        self.assertFalse(report['usado'])
+        self.assertEqual(report['metodo'],'ffmpeg')
+        self.assertTrue(report['revisar'])
+        self.assertIn('FFmpeg',report['avisos'][0])
+        self.assertFalse(self.out.exists())
+
+    def test_two_internal_cuts_keep_their_timestamps(self):
+        panels = [np.full_like(moving(0),v) for v in (18,150,74)]
+        src = self.write([panels[0]]*4+[panels[1]]*8+[panels[2]]*4,8)
+        report = self.convert(src,n=48)
+        self.assertEqual(report['protecoes']['flash'],2)
+        levels = [im.mean() for im in self.read(24,48)]
+        np.testing.assert_allclose(levels,np.repeat([18,150,74],[12,24,12]),atol=10)
 
     def test_protected_hold_cut_flash_occlusion(self):
         self.assertEqual(cad._par(moving(0),moving(1),True,'alta')[1],'impacto')

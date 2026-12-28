@@ -1,4 +1,17 @@
-# Crossing MCP 0.3.0-beta.22
+# Crossing MCP 0.3.0-beta.23
+
+## Changes in beta.23
+
+### Shot direction and repeatable review
+
+- A brief can now progress through different beats. Use `|` for a cut and `→` for a continuation. Explicit camera direction and native Wan 5B orientation are shared by preflight and rendering.
+- Detect oscillation and repeated exposures after assembly. Interpolate supported low-rate ComfyUI clips per shot. Review any fallback, seam or framing warnings.
+- Reuse verified segments in the private cache. Regenerate a shot and its continuations. Compare two versions on a contact sheet. Independent procedural scenes can run concurrently.
+- The remote installation now includes its missing modules. Optional process-wide tool limits, per-job resource estimates, ComfyUI progress events and a Linux amd64 CPU container are available.
+
+Run `python -IB exemplos/benchmark.py --case cpu --repeat` to check a cold render, a warm render and a single-shot redo. Tests use synthetic fixtures for GPU workflows. The native GPU validation and artistic assessment remain separate steps.
+
+[Shot guide](exemplos/SHOT_GUIDE.md) · [CPU container](instalacao/DOCKER.md) · [Tool permissions](remoto/PERMISSIONS.md)
 
 ## Changes in beta.22
 
@@ -9,7 +22,7 @@
 - Set native resolution as the operator, connect a trusted GPU through an optional SSH launcher and inspect frame-level stretch warnings. The short tool list includes workflow discovery and shot planning.
 - Run a reproducible four-second CPU or GPU benchmark with a temporary media library. The CPU path was exercised on Linux. ComfyUI tests use simulated HTTP responses with real video encoding and decoding. Physical GPU performance and visual fidelity need independent testing.
 
-[Try the benchmark and read the integration guide](https://github.com/felipesistemas2026moc/crossing-mcp/blob/v0.3.0-beta.22/exemplos/SHOT_GUIDE.md). Please share sanitized results in [Discussions](https://github.com/felipesistemas2026moc/crossing-mcp/discussions).
+[Try the benchmark and read the integration guide](https://github.com/felipesistemas2026moc/crossing-mcp/blob/v0.3.0-beta.23/exemplos/SHOT_GUIDE.md). Please share sanitized results in [Discussions](https://github.com/felipesistemas2026moc/crossing-mcp/discussions).
 
 ## Changes in beta.21
 

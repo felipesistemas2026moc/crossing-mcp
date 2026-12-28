@@ -1,0 +1,17 @@
+# Build only from a clean public checkout. Private libraries stay outside.
+**
+!LICENSE
+!TERCEIROS.md
+!instalacao/docker-linux-py312.txt
+!ponte/*.py
+ponte/test_*.py
+ponte/central.py
+ponte/abrir_api.py
+!ponte/anime.json
+!ponte/orbita.json
+!ponte/trajetoria_base.json
+!ponte/diretor-linux.json
+!desktop/*.py
+!fontes/*.ttf
+!fontes/OFL-*.txt
+!exemplos/benchmark.py

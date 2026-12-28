@@ -177,8 +177,8 @@ def _roteiro(prompt,video,fotos,segundos,*,recursos=None,motor='auto',qualidade=
             if re.fullmatch(pat,t):return token
         return intencoes.espaco(s,segundos) or 'wan'
     tipos=[escolher(q) for q in partes]
-    if tipos==['wan'] and consultar_fluxo:
-        return dict(consultar_fluxo=True)
+    if consultar_fluxo and 'wan' in tipos and all(x=='wan' or x in tomadas.ESPACO for x in tipos):
+        return dict(consultar_fluxo=True,tipos=tipos)
     if 'wan' in tipos:
         exige(c.get('wan') and (not fotos or c.get('wan_foto')),'O pedido exige geração neural Wan, indisponível neste servidor. Nenhum vídeo genérico será criado.')
         exige(not re.search(r'\b(?:mosaico|prancha)\b',p),'Indique as dimensões da prancha.')
@@ -382,7 +382,9 @@ def _poses(fotos,grade,pasta,seconds,w,h,cb,cancel,*,inicio_quadro=0,total_quadr
     return out
 
 def _review(path,cancel,neural=False):
+    from cadencia_visual import CadenciaVisual
     from estabilidade import Estabilidade
+    cadence=CadenciaVisual()
     estabilidade=Estabilidade()
     import cv2 as cv
     import numpy as np
@@ -390,7 +392,7 @@ def _review(path,cancel,neural=False):
     try:
         fps=v.get(cv.CAP_PROP_FPS)
         old=None
-        diffs=[];edges=[];details=[]
+        diffs=cadence.diferencas;edges=[];details=[]
         runs=still=0
         while v.grab():
             if cancel():raise InterruptedError()
@@ -403,9 +405,7 @@ def _review(path,cancel,neural=False):
                 edges.append(float(np.count_nonzero(cv.Canny(cv.GaussianBlur(gray,(3,3),.8),50,110))/gray.size))
                 details.append(float(np.abs(cv.Laplacian(gray,cv.CV_32F)).mean()))
             if old is not None:
-                d=cv.absdiff(mini,old)
-                change=float(d.mean())
-                diffs.append(change)
+                change=cadence.observar(mini,old)
                 still=still+1 if change<.55 else 0
                 runs=max(runs,still)
             old=mini
@@ -420,11 +420,13 @@ def _review(path,cancel,neural=False):
                 streak=streak+1 if edge<.28*edges[0] and detail<.35*details[0] else 0
                 longest=max(streak,longest)
         detail_loss=longest>=max(4,math.ceil(.30*fps),math.ceil(.25*len(edges)))
+        timing=cadence.resumo(fps)
         return dict(quadros=len(diffs)+1,fps=round(fps,3),variacao=round(motion,4),pausa_s=round(runs/fps,3),
                     exposicoes_similares_pct=round((1-motion)*100,2),repeticoes_quase_exatas_pct=round(100*sum(d<.09 for d in diffs)/len(diffs),2),
                     sem_contornos=blank,perda_detalhe=detail_loss,baixa_definicao_quadros=longest,
                     estabilidade=estabilidade.resumo() if neural else None,
-                    revisar=bool(blank or detail_loss or motion<.20 or runs/fps>1.15))
+                    cadencia_visual=timing,
+                    revisar=bool(blank or detail_loss or motion<.20 or runs/fps>1.15 or timing['alertas']))
     finally:v.release()
 
 def _divisao(count,limit=80):
@@ -461,7 +463,8 @@ def _join(parts,dst,w,h,seconds,guia,inicio,cancel,*,audio=None,terminais=(),qua
         vi=ai=entradas
         entradas+=1
         convertido=False
-        if kind in tomadas.GERACAO or kind in tomadas.GUIA:
+        report=None
+        if kind=='comfyui' or kind in tomadas.GERACAO or kind in tomadas.GUIA:
             from cadencia_adaptativa import converter
             novo=dst.parent/f'{dst.stem}-cadencia-{i}.mp4'
             report=converter(path,novo,frames,fps,qualidade,cancel,terminal=i in terminais)
@@ -473,15 +476,20 @@ def _join(parts,dst,w,h,seconds,guia,inicio,cancel,*,audio=None,terminais=(),qua
             entradas+=1
             args+=['-threads','1',*midia.entrada(path)]
         fit=f'scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1'
-        # The extra Wan frame conditions the next window. Show it only once.
-        usable=4*math.ceil(span*4) if not convertido and i in terminais else 0
-        if kind=='comfyui' and abs(info['duracao']-span)<.002+1/24:
-            # A 24 Hz 4n+1 endpoint belongs to the following window.
-            usable=frames
-        trim=f'trim=end_frame={usable},' if usable else ''
-        dur=frames/fps if convertido else usable/16 if usable else info['duracao']
-        if kind=='comfyui' and usable:dur=span
-        filters.append(f'[{vi}:v]{trim}settb=AVTB,setpts={frames/fps/dur:.10f}*(PTS-STARTPTS),fps={fps},{fit},format=yuv420p,tpad=stop_mode=clone:stop_duration=0.2,trim=end_frame={frames},setpts=PTS-STARTPTS[v{i}]')
+        if convertido or (report and report['metodo']=='nativo'):
+            # The interpolator already consumed the endpoint. A native 4n+1
+            # shot still has it, so trim on frame count before concatenation.
+            clock=f'trim=end_frame={frames},settb=AVTB,setpts=N/({fps}*TB)'
+        else:
+            dur=info['duracao']
+            trim=''
+            if report:
+                usable=report['quadros_origem']-int(report['ancora_terminal'])
+                dur=usable/report['fps_origem']
+                trim=f'trim=end_frame={usable},'
+            clock=(f'{trim}settb=AVTB,setpts={frames/fps/dur:.10f}*(PTS-STARTPTS),fps={fps},'
+                   f'tpad=stop_mode=clone:stop_duration=0.2,trim=end_frame={frames},setpts=PTS-STARTPTS')
+        filters.append(f'[{vi}:v]{clock},{fit},format=yuv420p[v{i}]')
         if not manter:
             stream=f'[{ai}:a:0]aresample=48000,aformat=channel_layouts=stereo,apad' if info['audio'] else 'anullsrc=r=48000:cl=stereo'
             filters.append(stream+f',atrim=end_sample={frames*(48000//fps)},asetpts=PTS-STARTPTS[a{i}]')
@@ -534,6 +542,16 @@ def _modelo(kind,desenhar):
         versoes.append(('native',*(os.getenv('CROSSING_NATIVE_'+q.upper()) for q in STEPS)))
     return versoes
 
+def _chave_espaco(motor,texto,quadros,largura,altura,qualidade,semente):
+    """A full procedural scene is independent of its position on the timeline."""
+    import intencoes
+    import retomada_tomadas
+    from versao import VERSAO
+    return retomada_tomadas.chave(dict(versao=VERSAO,motor=motor,quadros=quadros,
+        orbital=motor=='buraco_negro' and intencoes.orbital(texto),semente=semente,
+        resolucao=[largura,altura],qualidade=qualidade,modelos=_modelo(motor,False)))
+
+
 def _refazer(valores,n):
     if valores is None:return set()
     exige(isinstance(valores,list) and len(valores)<=n and all(type(i)==int and 1<=i<=n for i in valores),
@@ -571,6 +589,8 @@ def _verificar(src,s,anterior,cancel):
     if check.get('perda_detalhe'):
         return check,'Perda persistente de contornos e detalhes'
     if check['revisar']:
+        alertas=(check.get('cadencia_visual') or {}).get('alertas')
+        if alertas:return check,', '.join(alertas)
         return check,'Sem contornos reconhecíveis' if check['sem_contornos'] else 'Pouco movimento'
     if s.motor in tomadas.GUIA:expected=s.inferencia
     elif s.motor in tomadas.GERACAO:expected=4*math.ceil(s.segundos*4)+1
@@ -667,6 +687,8 @@ def produzir(op,progress,cancel):
             signature=cache.chave(dict(v=2,trecho=vars(s),grade=plan.get('grade'),resolucao=[w,h],qualidade=q,
                 semente=base,midia=hashes,ordem=orders[i],ancora=ancora_hash,historico=contexto and contexto.get('controle_sha256'),
                 modelos=_modelo(kind,plan.get('desenhar'))))
+            if kind in tomadas.ESPACO and s.local==0 and s.n==s.total:
+                signature=_chave_espaco(kind,s.texto,round(24*s.segundos),w,h,q,base)
             cached=work/f'cache-{i}.mp4'
             hit=usar and i+1 not in redo and cache.recuperar(signature,cached)
             attempt=0
@@ -709,6 +731,7 @@ def produzir(op,progress,cancel):
         fonte=midia.publicar(out,f.pasta('gerados')/('crossing-'+f.uid()+'.mp4'))
         return dict(fonte=fonte,duracao=info['duracao'],motor=plan['motor'],planos=reviews,experimental=plan['experimental'],video_final=final,
                     reutilizadas=sum(r['reutilizada'] for r in reviews),sha256=sha,cadencia=cadencia,
+                    revisao_necessaria=final['revisar'] or any(t.get('revisar') for t in cadencia+reviews),
                     audio='faixa fornecida' if audio else 'guia' if guia else 'dos trechos',
                     aviso='A verificação mede movimento, emendas e integridade. Revise identidade, anatomia e intenção artística.')
 
@@ -758,8 +781,8 @@ def produzir_autonomo(prompt:str,segundos:int=6,formato:Literal['16:9','9:16','1
     for foto in fotos or []:f.recurso(foto,f.FOTOS)
     params=dict(qualidade=qualidade,formato=formato,semente=semente,coreografia=coreografia)
     args=(prompt,bool(video),len(fotos or []),segundos)
-    consultar=(motor=='auto' and not video and len(fotos or [])<=1 and not refazer
-               and coreografia=='livre' and isinstance(prompt,str) and not re.search(r'\||→|->',prompt))
+    consultar=(motor=='auto' and not video and len(fotos or [])<=1
+               and coreografia=='livre' and isinstance(prompt,str))
     caps=capacidades(True)
     if motor=='comfyui':
         exige(not video and coreografia=='livre','Para transferências ou poses use produzir_roteiro.')
@@ -768,10 +791,13 @@ def produzir_autonomo(prompt:str,segundos:int=6,formato:Literal['16:9','9:16','1
     if plan.get('consultar_fluxo'):
         from decupagem_ia import automatico,SemFluxo
         try:
-            return automatico(op,validar_apenas)
+            return automatico(dict(op,tipos_fluxo=plan['tipos']),validar_apenas)
         except SemFluxo:
             if motor=='comfyui' or not (caps.get('wan') or caps.get('fastwan')):raise
-            op['motor']=motor='wan' if caps.get('wan') else 'fastwan'
+            if len(set(plan['tipos']))>1:
+                if not caps.get('wan'):raise
+            else:
+                op['motor']=motor='wan' if caps.get('wan') else 'fastwan'
             plan=planejar(*args,motor=motor,recursos=caps,**params)
             plan['aviso_motor']='Sem fluxo ComfyUI pronto. Motor local selecionado: '+motor
     elif motor=='comfyui':
@@ -801,7 +827,7 @@ def motores_autonomos()->dict:
     return dict(**capacidades(True),versoes=estado(),comfyui=[d['id'] for d in report['fluxos'] if d['disponivel']],
         roteiros='produzir_roteiro',perfis_segundos=tomadas.PERFIS,limite_tomada=7,limite_neural=5,limite_producao=120,
         geracao='animegen e anisora: anime com uma imagem ou elenco do acervo. fastwan: FastWan 2.2 5B com texto ou uma foto. anime-neural: acervo e direção por corte. wan: VACE.',
-        coreografias=['livre','corporal','aereo','espada','poderes'],interpolacao='DIS e RIFE por intervalo em tomadas neurais de 15/16 fps. Corte e oclusão protegidos.',
+        coreografias=['livre','corporal','aereo','espada','poderes'],interpolacao='DIS e RIFE por intervalo em tomadas neurais de 6/8/15/16 fps, inclusive ComfyUI. Corte e oclusão protegidos.',
         continuidade_wan='controle VACE experimental' if os.getenv('CROSSING_VACE_CONTEXTO')=='1' else 'imagem terminal filtrada com até cinco quadros',
         direcao='| corta e → continua em Wan. Verifique plano.tomadas com validar_apenas. Consulte tarefa após enviar.',cenas=['Luta entre dois personagens na floresta com poderes','Voo na velocidade da luz','Supernova com colapso e onda de choque','Buraco negro com disco de acreção',
                'Planeta girando com satélite','Estrela com superfície turbulenta','Duelo de anime com Hana e Vesper na arena do eclipse'],

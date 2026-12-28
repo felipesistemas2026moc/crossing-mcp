@@ -21,6 +21,7 @@ import rife3d
 _lock = threading.Lock()
 _session = None
 _key = None
+_TAXAS = (6, 8, 15, 16)
 
 
 def _check(cancel):
@@ -91,7 +92,7 @@ def _par(a, b, proteger, qualidade):
     return (ab,ba,qa,qb), 'rife' if use_rife else 'dis'
 
 
-def _amostras(cap, n, frames, fps, qualidade, cancel, limite, proteger, rel):
+def _amostras(cap, n, frames, qualidade, cancel, proteger, rel):
     """Sequential decode with integer timestamps and at most two source frames."""
     def read(i):
         _check(cancel)
@@ -110,9 +111,8 @@ def _amostras(cap, n, frames, fps, qualidade, cancel, limite, proteger, rel):
     # Wan often includes one endpoint beyond the display interval. It supplies
     # motion for the final pair, then belongs to the next window. For ordinary
     # clips preserve both endpoints rather than cloning the last one.
-    terminal = limite or abs((n-1)*fps-frames*source) < .01
+    terminal = rel['ancora_terminal']
     den = frames if terminal else frames-1
-    rel['ancora_terminal'] = terminal
     model = grid = None
     unavailable = False
     k = 0
@@ -130,7 +130,9 @@ def _amostras(cap, n, frames, fps, qualidade, cancel, limite, proteger, rel):
             u = (k*(n-1)-i*den)/den
             if u == 0 or data is None:
                 rel['originais' if u == 0 else 'preservados'] += 1
-                yield a
+                # Endpoint alignment stretches ordinary motion slightly. Keep
+                # hard cuts/holds on their actual presentation timestamps.
+                yield b if not terminal and k*n >= (i+1)*frames else a
             else:
                 synth = None
                 if mode == 'rife' and not unavailable:
@@ -201,7 +203,7 @@ def _codificar(path, samples, w,h,frames,fps,cancel):
 
 def converter(path:Path, destino:Path, frames:int, fps:int, qualidade:str, cancel,
               *, terminal=False, preservar=()) -> dict:
-    """Convert 15/16 Hz generated clips. Caller keeps original audio and cut timing.
+    """Convert 6/8/15/16 Hz generated clips. Caller keeps audio and cut timing.
 
     Set terminal when the last frame conditions the next window. preservar is an
     optional iterable of zero-based source frame numbers for impact protection.
@@ -224,16 +226,25 @@ def converter(path:Path, destino:Path, frames:int, fps:int, qualidade:str, cance
                 or w*h>3840*2160 or (int(w)|int(h))%2 or not 1<=n<=7201 or rate<=0):
             raise ValueError('CADENCIA_FONTE: tomada inválida ou fora dos limites.')
         w,h,n = int(w),int(h),int(n)
-        if min(abs(rate-15),abs(rate-16))>.01 or frames<=n:
-            return dict(usado=False,metodo='nativo',fps_origem=rate,quadros_origem=n)
         if n<2:
             raise ValueError('CADENCIA_CURTA: faltam quadros para interpolar.')
+        # A 4n+1 workflow can include a conditioning frame exactly at the
+        # requested end, even when the source is already at the delivery rate.
+        anchor = bool(terminal or abs((n-1)*fps-frames*rate) < .01)
+        clock = dict(quadros=frames,fps=fps,quadros_origem=n,fps_origem=round(rate,5),
+                     ancora_terminal=anchor)
+        if frames <= n or min(abs(rate-hz) for hz in _TAXAS) > .01:
+            if abs(rate-fps) <= .01 and n-int(anchor) == frames:
+                return dict(usado=False,metodo='nativo',avisos=[],**clock)
+            aviso = ('Ajuste de cadência pelo FFmpeg sem interpolação adaptativa. '
+                     'Pode haver repetição ou descarte de quadros.')
+            return dict(usado=False,metodo='ffmpeg',avisos=[aviso],revisar=True,**clock)
         marks = set(preservar)
         if any(type(i)!=int or not 0<=i<n for i in marks):
             raise ValueError('CADENCIA_IMPACTO: quadro de proteção inválido.')
-        rel = dict(usado=True,quadros=frames,fps=fps,quadros_origem=n,fps_origem=round(rate,5),
+        rel = dict(usado=True,**clock,
                    originais=0,dis=0,rife=0,preservados=0,protecoes={},revisoes=[],avisos=[])
-        samples = _amostras(cap,n,frames,fps,qualidade,cancel,terminal,marks,rel)
+        samples = _amostras(cap,n,frames,qualidade,cancel,marks,rel)
         with tempfile.TemporaryDirectory(prefix='crossing-cadencia-') as tmp:
             out = Path(tmp)/'video.mp4'
             _codificar(out,samples,w,h,frames,fps,cancel)

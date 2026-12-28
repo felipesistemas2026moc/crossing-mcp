@@ -44,4 +44,4 @@ jobs:
           }
       - name: Verify the CPU reference render over MCP
         if: runner.os == 'Linux'
-        run: .venv/bin/python -IB exemplos/benchmark.py --case cpu
+        run: .venv/bin/python -IB exemplos/benchmark.py --case cpu --repeat

@@ -1,5 +1,7 @@
 # Private remote MCP on your own Linux server
 
+See [operator permissions](PERMISSIONS.md) to restrict tools for this process. Keep separate instances for mutually untrusted users.
+
 For a client on the same computer, follow the [local setup](../README.en.md#connect-your-ai). Local stdio needs no DNS, web server or public ports. Use this optional service when your AI client runs elsewhere. The distribution contains no hosted account, credentials or shared rendering capacity.
 
 ## What runs where
@@ -20,7 +22,7 @@ These instructions target a Linux host with systemd, Python 3.12 and Caddy insta
 cd /srv/crossing
 sudo useradd --system --user-group --home-dir /var/lib/crossing-muse --shell /usr/sbin/nologin crossing-muse
 sudo install -d -m 0755 /opt/crossing-muse/remoto /opt/crossing-muse/app
-sudo install -o root -g crossing-muse -m 0640 remoto/servico.py remoto/autorizacao.py remoto/consentimento.py remoto/pagina.py remoto/espacos.py remoto/oficina_remota.py remoto/equipe.py remoto/revisao_direcao.py remoto/analise_tomada.py remoto/comparar_tomadas.py remoto/direcao_2d.py /opt/crossing-muse/remoto/
+sudo install -o root -g crossing-muse -m 0640 remoto/servico.py remoto/autorizacao.py remoto/consentimento.py remoto/pagina.py remoto/espacos.py remoto/oficina_remota.py remoto/equipe.py remoto/revisao_direcao.py remoto/analise_tomada.py remoto/comparar_tomadas.py remoto/direcao_2d.py remoto/caderno_direcao.py remoto/lote_cpu.py remoto/prova_cpu.py /opt/crossing-muse/remoto/
 sudo install -m 0644 remoto/crossing-muse.socket remoto/crossing-muse.service /etc/systemd/system/
 sudo install -m 0644 remoto/crossing-muse.caddy /etc/caddy/
 sudo systemctl daemon-reload
