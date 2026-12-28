@@ -37,7 +37,40 @@ The first command requests the planet textures and a table of exoplanet properti
 .venv/bin/python -IB ponte/cosmos_importar.py --arte /path/to/storm.png --assunto jupiter --titulo "Cloud decks" --autor "Studio credit"
 ```
 
-Use `catalogo_cosmos` to inspect the inventory and search by subject. Select `perfil_crossing(modo="completo")` for full discovery. Supply optional `fontes` in script order using an empty string for automatic selection, a reviewed SHA-256 for a particular asset, or an image handle such as `midia/shot.png`. The director treats a supplied image as a still with camera movement. An explicit source is an editorial choice by the caller.
+Use `catalogo_cosmos` to inspect the inventory and search by subject. Select `perfil_crossing(modo="completo")` for full discovery. Supply optional `fontes` in script order using an empty string for automatic selection, a reviewed SHA-256 for a particular asset, or an image handle such as `midia/shot.png`. The director inspects a supplied image for compatible motion. Use an explicit effect to direct its animation. An explicit source is an editorial choice by the caller.
+
+## Internal motion on CPU
+
+Run `catalogo_cosmos` to inspect the list of effects and per-item suggestions. Run `produzir_cosmos` with validation on before submitting a job. The following example requires compatible local images.
+
+```json
+{
+  "roteiro": "Plasma do Sol | Uma supernova | Matéria escura | Aurora boreal",
+  "estilo": "acervo",
+  "movimento_interno": "obrigatorio",
+  "efeitos": ["plasma", "choque", "lente", "aurora"],
+  "camera_fixa": true,
+  "intensidade": 1.0,
+  "segundos_por_cena": 4,
+  "validar_apenas": true
+}
+```
+
+The default `automatico` checks metadata, geometry and color. Some images only support camera movement. Check each shot's warnings. Use `obrigatorio` to reject those stills before queueing. The search examines up to four ranked candidates by default and twelve in strict or named mode. Pin a source digest to test a particular item. The director never writes to the source images. `desligado` suppresses synthetic layers on stills. Native simulations and recorded videos have their own motion. For documentary shots, select `observacional` or `filmagem`. Synthetic animation is labeled in video even with captions off.
+
+The optional `efeitos` list accepts one entry per shot. Use `auto`, `original` or a named effect. An explicit effect requests an image, subject to visual checks. A supplied image handle also accepts a named effect without a catalog topic. The caller must verify that the effect makes sense for the image.
+
+| Effects | Use |
+| --- | --- |
+| `rotacao`, `vortice`, `correntes`, `aurora`, `horizonte`, `aneis` | Short visible-hemisphere turn, atmospheric jets, clouds, curtains of light, limb glow and ring highlights |
+| `plasma`, `espiral`, `nebulosa`, `choque`, `cintilacao` | Convection, differential shear, gas flow, expanding shell and stellar peaks |
+| `acrecao`, `lente`, `mares`, `orbita` | Disk inflow, deflection, tidal stretching and depth-aware orbital debris |
+| `cauda`, `meteoros`, `poeira`, `lava`, `cinzas`, `exaustao` | Comet trails, showers, ballistic dust, thermal flow, ash and engine plumes |
+| `ondas`, `reflexo`, `campo`, `fluxo` | Glints, moving specular light, field tracers and radial streaks |
+
+Set `camera_fixa` on stills and compatible mapped globes to isolate internal motion. Set `intensidade` between 0.1 and 2 for layer strength. Video preflight compares four reduced frames with a locked camera. `movimento.previa.fracao_alterada` is the fraction of pixels with a channel change greater than 3 on the 0–255 scale. Below 0.06% the effect fails preflight. This check measures pixel change only. Inspect the render for timing, subject choice, cropping and credibility.
+
+For a textured globe, use `estilo="simulacao"` with a global texture and omit named effects. This supports moving cloud shadows on Earth, jet streams on giant planets, differential ring motion on Saturn and decelerating fragments on breakup. A single disk photo only gives a limited visible arc. These kernels are deterministic visual approximations. They do not infer unseen terrain, train a model or calculate a calibrated physical simulation.
 
 ## Optional training and camera preparation
 
@@ -54,7 +87,7 @@ The trainer refuses to overwrite a checkpoint. It fits a small classifier to the
 
 The basic indexer computes subject framing from local contrast. For optional offline visual screening install ONNX Runtime and tokenizers. Pass `--modelos DIR` containing a compatible joint CLIP graph named `clip.onnx` with 512-dimensional embeddings and its `tokenizer.json`. To rank images using editorial feedback, call `cosmos_atlas.ajustar_seletor` on normalized embeddings with binary keep or reject labels, reserve separate groups for evaluation, then save validated weights with NumPy and pass `--seletor FILE.npy`. Use the same encoder. Rebuilding without these options replaces the visual scores with basic framing data.
 
-Add `--validar-auto` only on an operator-controlled staging archive to enable eligible candidates. It checks resolution, visual family, perceptual duplicates and contrast. Review contact sheets for irrelevant subjects and verify captions and credit. `validado_auto` allows general archive selection. `observacional` still requires `revisado`. Keep pending material out of production. A photo remains a still with a camera track. The plan records normalized focus and zoom keyframes under `camera`. Matching topics, image composition, format and seed drive the selection. Reuse a digest for an exact match.
+Add `--validar-auto` only on an operator-controlled staging archive to enable eligible candidates. It checks resolution, visual family, perceptual duplicates and contrast. Review contact sheets for irrelevant subjects and verify captions and credit. `validado_auto` allows general archive selection. `observacional` still requires `revisado`. Keep pending material out of production. The source stays intact. The plan distinguishes synthetic motion from camera-only framing. The plan records normalized focus and zoom keyframes under `camera`. Matching topics, image composition, format and seed drive the selection. Reuse a digest for an exact match.
 
 ## Direction and limits
 

@@ -157,11 +157,21 @@ def preparar(p, w, h):
     )
     py, px = h // 2 - r, w // 2 - r
 
-    def amostra(tex, t):
+    def amostra(tex, t, dy=0):
         return cv.remap(
-            tex, (lam + t) * tex.shape[1], phi * tex.shape[0], cv.INTER_LINEAR, borderMode=cv.BORDER_WRAP
+            tex,
+            (lam + t) * tex.shape[1],
+            np.clip(phi + dy, 0.001, 0.999) * tex.shape[0],
+            cv.INTER_LINEAR,
+            borderMode=cv.BORDER_WRAP,
         )
 
+    gain = p.get("intensidade", 1.0)
+    if mundo in GIGANTES or mundo == "terra":
+        # Jet streams in longitude and a continuous pair of velocity fields.
+        faixa = np.sin(phi * 72) + 0.36 * np.sin(phi * 126)
+        adv = ruido(rng, 2 * r, 2 * r) * z
+        adv2 = ruido(rng, 2 * r, 2 * r) * z
     if sat:
         b, a = np.mgrid[:h, :w].astype("f")
         a = (a - w * 0.5) / r
@@ -174,6 +184,9 @@ def preparar(p, w, h):
         )
         tom *= np.where((v < 0) & (a > 0.32) & (np.abs(b + 0.2) < 0.67), 0.24, 1)
         cor = rgb(tom[aneis, None] * np.float32([215, 193, 158]))
+        angulo = np.arctan2(v[aneis] / 0.28, u[aneis])
+        omega = rad[aneis] ** -1.5
+        sulcos = rad[aneis] * 105
     if motor == "fratura":
         campo_ruido = ruido(rng, 2 * r, 2 * r)
         pts = rng.uniform(-1, 1, (36, 2))
@@ -189,7 +202,7 @@ def preparar(p, w, h):
         for k, (a, b) in enumerate(pts):
             j, i = np.nonzero((fragmento == k) & lim)
             if len(i):
-                blocos.append((j, i, a * r * 1.3, b * r * 1.2))
+                blocos.append((j, i, a * r * 1.3, b * r * 1.2, rng.uniform(0.1, 0.55)))
     meteoros = rng.random((64, 3))
 
     def quadro(t):
@@ -205,20 +218,30 @@ def preparar(p, w, h):
                 if sin(ang) < 0:
                     nave(img, *xy, 0.024 * m, a)
         spin = t * (-0.147 if mundo in ("venus", "urano") else 0.147)
-        cor_dia = amostra(dia, spin)
+        if mundo in GIGANTES or mundo == "terra":
+            ang = 2 * pi * t
+            jets = gain * z * (0.009 * faixa * t + 0.0019 * (adv * sin(ang) + adv2 * cos(ang)))
+            eddy = gain * 0.0027 * (adv * cos(ang) - adv2 * sin(ang))
+        cor_dia = amostra(dia, spin + jets, eddy) if mundo in GIGANTES else amostra(dia, spin)
         orbita = cor_dia * luz + glow
         if mundo == "terra":
             orbita += amostra(maps["noite"], spin) * np.maximum(0, 1 - shade[..., None] * 7) * 0.74
-            orbita += amostra(maps["nuvens"], spin * 1.24) * luz * 0.81
+            nuvens = amostra(maps["nuvens"], spin * 1.24 + jets, eddy)
+            sombra = amostra(maps["nuvens"], spin * 1.24 + jets - 0.0025, eddy - 0.002)
+            orbita *= 1 - 0.19 * sombra.astype("f") / 255
+            orbita += nuvens * luz * 0.81
         if p.get("exoplaneta"):
             orbita = orbita[:, :, [2, 0, 1]]
         if motor == "fratura":
             q = max(0, (t - 0.38) / 0.62)
             orbita[fendas] += np.float32([520, 155, 38]) * max(0, min(1, (t - 0.30) * 12)) * (1 - q)
             pix = rgb(orbita)
-            for j, i, a, b in blocos:
-                u = i + px + round(q * a)
-                v = j + py + round(q * b)
+            for j, i, a, b, freio in blocos:
+                # Radial ejecta decelerate under inward gravity. Each piece
+                # preserves its shape and samples a different launch velocity.
+                deslocamento = q * (1 + 0.42 * freio) - 0.5 * freio * q * q
+                u = i + px + round(deslocamento * a * gain)
+                v = j + py + round(deslocamento * b * gain)
                 ok = (u >= 0) & (u < w) & (v >= 0) & (v < h)
                 img[v[ok], u[ok]] = pix[j[ok], i[ok]]
             if p["impacto"] and t < 0.4:
@@ -242,9 +265,12 @@ def preparar(p, w, h):
         mask = d < 1
         img[py : py + 2 * r, px : px + 2 * r][mask] = rgb(orbita[mask])
         if sat:
-            img[aneis] = cor
-            bank = cv.getRotationMatrix2D((w * 0.5, h * 0.5), 7 * (t - 0.5), 1.024 + 0.043 * t)
-            img = cv.warpAffine(img, bank, (w, h), borderMode=cv.BORDER_REFLECT_101)
+            fase = angulo - 2.7 * omega * t * gain
+            densidade = 0.95 + 0.057 * np.sin(7 * fase + sulcos) + 0.046 * np.sin(21 * fase - 0.39 * sulcos)
+            img[aneis] = rgb(cor * densidade[:, None])
+            if not p.get("camera_fixa"):
+                bank = cv.getRotationMatrix2D((w * 0.5, h * 0.5), 7 * (t - 0.5), 1.024 + 0.043 * t)
+                img = cv.warpAffine(img, bank, (w, h), borderMode=cv.BORDER_REFLECT_101)
         for j, (xy, depth, a) in enumerate(fases):
             if depth < 0:
                 continue
@@ -268,9 +294,7 @@ def preparar(p, w, h):
                     continue
                 u = int(w * (a + 0.19 - f * 0.7))
                 v = int(h * (b - 0.26 + f * 0.78))
-                cv.line(
-                    img, (u, v), (u + int(0.046 * m), v - int(0.036 * m)), (210, 181, 139), 1, cv.LINE_AA
-                )
+                cv.line(img, (u, v), (u + int(0.046 * m), v - int(0.036 * m)), (210, 181, 139), 1, cv.LINE_AA)
                 brilho(img, u, v, m * 0.035, (255, 225, 174))
         return img
 

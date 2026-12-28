@@ -15,28 +15,35 @@ from cosmos_orbita import brilho, ler_foto, rgb, ruido
 from PIL import Image, ImageDraw, ImageFont
 
 
-def movimento(p, w, h):
+def movimento(p, w, h, maximo=4096):
     path = caminho(por_sha(p["midia"]["sha"])) if "midia" in p else filme.recurso(p["imagem"], filme.FOTOS)
-    foto = ler_foto(path)
+    foto = ler_foto(path, maximo)
     sh, sw = foto.shape[:2]
     rng = np.random.default_rng(p["semente"])
+    interno = None
+    if p.get("movimento"):
+        from cosmos_campos import preparar
+
+        interno = preparar(foto, p["movimento"], w, h, rng)
     fx = p["tema"] if p["motor"] == "ambiente" else ""
     m = min(w, h)
-    if fx in ("jupiter", "venus", "netuno"):
+    if not interno and fx in ("jupiter", "venus", "netuno"):
         fog = ruido(rng, w, h)
         y, x = np.mgrid[:h, :w].astype("f")
     dust = rng.random((115, 3))
 
     def frame(t):
-        # Move a virtual camera over a fixed picture. Effects are separate layers.
+        pose = 0.5 if p.get("camera_fixa") else t
         if "camera" in p:
             from cosmos_atlas import camera
 
-            scale, x0, y0 = camera(p["camera"], t, sw, sh, w, h)
+            scale, x0, y0 = camera(p["camera"], pose, sw, sh, w, h)
         else:
-            scale = max(w / sw, h / sh) * (1.01 + t * 0.079)
-            x0 = -(sw * scale - w) * (0.45 + 0.1 * t)
-            y0 = -(sh * scale - h) * (0.54 - 0.08 * t)
+            scale = max(w / sw, h / sh) * (1.01 + pose * 0.079)
+            x0 = -(sw * scale - w) * (0.45 + 0.1 * pose)
+            y0 = -(sh * scale - h) * (0.54 - 0.08 * pose)
+        if interno:
+            return interno(t, scale, x0, y0)
         img = cv.warpAffine(foto, np.float32([[scale, 0, x0], [0, scale, y0]]), (w, h), flags=cv.INTER_CUBIC)
         if fx in ("jupiter", "venus", "netuno"):
             vapor = cv.remap(

@@ -1,4 +1,10 @@
-# Crossing MCP 0.3.0-beta.27
+# Crossing MCP 0.3.0-beta.28
+
+## Changes in beta.28
+
+- Animate catalog stills and user images with 25 CPU effects, a locked camera option and a preview check before rendering. Select `observacional` to preserve documentary imagery.
+- Add atmospheric advection, cloud shadows, differential ring motion and decelerating ejecta for textured planets. The offline renderer produces artistic approximations.
+- Inspect `movimento` on individual shots and use `movimento_interno="obrigatorio"` to reject camera-only stills. See [Cosmos](exemplos/COSMOS.md) for examples and limits.
 
 ## Changes in beta.27
 

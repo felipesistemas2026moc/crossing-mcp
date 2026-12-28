@@ -225,7 +225,7 @@ def _escolha(texto, anterior, interpretacao=None):
     return s, tema, motor, mundo, extra, corpos
 
 
-def _arquivo(tema, s, usados, estilo, exato, semente=0, formato=""):
+def _arquivo(tema, s, usados, estilo, exato, semente=0, formato="", movimento="original", fixa=False):
     def lista(k):
         return candidatos(k, s, usados, estilo == "filmagem", True, semente, formato)
 
@@ -311,20 +311,48 @@ def _arquivo(tema, s, usados, estilo, exato, semente=0, formato=""):
         items = [r for r in items if "pillars of creation" in normal(r["titulo"])]
     elif "grande mancha vermelha" in s:
         items = [r for r in items if "red spot" in normal(r["titulo"] + " " + r["termos"])]
-    return items[0] if items else None
+    from cosmos_movimento import escolher
+
+    if fixa and not exato and estilo != "filmagem":
+        items = [r for r in items if r["classe"] != "filmagem"]
+    return escolher(items, movimento)
 
 
 def _plano(
-    texto, estilo, usados, anterior, fonte, mapas_locais, semente=0, formato="horizontal", interpretacao=None
+    texto,
+    estilo,
+    usados,
+    anterior,
+    fonte,
+    mapas_locais,
+    semente=0,
+    formato="horizontal",
+    interpretacao=None,
+    movimento="original",
+    fixa=False,
 ):
+    from cosmos_movimento import TEMAS, escolher, inspecionar, intencao
+
     alertas = []
     if fonte and not re.fullmatch("[0-9a-f]{64}", fonte):
         import filme
 
-        filme.recurso(fonte, filme.FOTOS)
-        return dict(
+        path = filme.recurso(fonte, filme.FOTOS)
+        plano = dict(
             tema="cliente", motor="foto", imagem=fonte, classe="Imagem fornecida", avisos=[], mundo=""
         )
+        if movimento != "original":
+            try:
+                assunto = _escolha(texto, anterior, interpretacao)[1]
+            except ValueError:
+                assunto = "cliente"
+            modo_foto = intencao(normal(texto), assunto, movimento)
+            anim = inspecionar(path, assunto, "", modo_foto, livre=True)
+            if not anim and modo_foto in TEMAS:
+                raise ValueError("COSMOS_MOVIMENTO: esta imagem não permite o efeito pedido.")
+            if anim:
+                plano["movimento"] = anim
+        return plano
     if fonte:
         row = por_sha(fonte)
         if row["status"] not in ("revisado", "validado_auto"):
@@ -334,7 +362,14 @@ def _plano(
         s, tema, motor, mundo, extra, corpos = _escolha(texto, anterior, interpretacao)
     if any(x in s for x in ("filmagem real", "video real", "filmagem de arquivo")):
         estilo = "filmagem"
-    if "foto real" in s or "imagem real" in s:
+    if (
+        "foto real" in s
+        or "imagem real" in s
+        or (
+            estilo != "filmagem"
+            and re.search(r"\b(documental|documentario|documentary|registro real|actual photograph)\b", s)
+        )
+    ):
         estilo = "observacional"
     if tema == "marte" and estilo == "filmagem" and motor == "descida":
         tema = "perseverance"
@@ -346,7 +381,13 @@ def _plano(
         alertas.append(
             "Aparência hipotética. O catálogo identifica o astro. Cores, órbita e terreno são ilustrativos."
         )
-    arquivo = estilo in ("observacional", "filmagem", "artistico", "acervo") or fonte
+    if (
+        estilo == "automatico"
+        and motor == "globo"
+        and re.search(r"\b(foto|fotografia|photo|imagem|image)\b", s)
+    ):
+        movimento = intencao(s, tema, movimento)
+    arquivo = estilo in ("observacional", "filmagem", "artistico", "acervo") or fonte or movimento in TEMAS
     auto = estilo == "automatico"
     if auto and tema in PLANETAS.keys() | {
         "galaxia",
@@ -397,14 +438,22 @@ def _plano(
         arquivo = True
     item = None
     if arquivo or (auto and (motor == "descida" or tema == "nave" and not mundo or "aneis" in s)):
-        item = _arquivo(tema, s, usados, estilo, fonte, semente, formato)
+        if arquivo:
+            movimento = intencao(s, tema, movimento)
+            if motor == "fratura" and movimento != "original":
+                raise ValueError(
+                    "COSMOS_FRATURA: use o estilo simulacao com mapa global para fragmentar o planeta."
+                )
+        item = (
+            _arquivo(tema, s, usados, estilo, fonte, semente, formato, movimento, fixa) if arquivo else None
+        )
         if not arquivo:
             artes = [
                 r
                 for r in candidatos(tema, s, usados, revisados=True)
                 if r["classe"] == "arte" and not (tema == "saturno" and motor == "descida")
             ]
-            item = artes[0] if artes else None
+            item = escolher(artes, movimento)
         if arquivo and not item:
             raise ValueError(
                 "Sem mídia habilitada para "
@@ -456,6 +505,8 @@ def _plano(
         if item["status"] == "validado_auto":
             alertas.append("Triagem automática. Confira o crédito e o conteúdo antes de publicar.")
         plano = dict(tema=tema, classe=classe, motor=motor, mundo=mundo, midia=resumo(item), avisos=alertas)
+        if item.get("_movimento"):
+            plano["movimento"] = item["_movimento"]
         if motor == "foto":
             from cosmos_atlas import trilha
 
@@ -522,15 +573,22 @@ def produzir_cosmos(
     legendas: bool = True,
     audio_narracao: str = "",
     fontes: list[str] | None = None,
+    movimento_interno: Literal["automatico", "obrigatorio", "desligado"] = "automatico",
+    efeitos: list[str] | None = None,
+    camera_fixa: bool = False,
+    intensidade: float = 1.0,
 ) -> dict:
-    """Roteiro astronômico em PT/EN. Uma frase ou | por plano. Inspecione o plano e avisos, depois use validar_apenas=false e tarefa. Fontes opcionais por plano: SHA do catálogo, imagem local ou vazio. Sem rede nem dublagem automática. Imagens exporta um PNG por plano."""
+    """Roteiro astronômico PT/EN. Frase ou | por plano. Inspecione antes de validar_apenas=false e tarefa. Fontes por plano (SHA, imagem local ou vazio). Para animar fotos use acervo, movimento_interno obrigatório para vetar fotos estáticas, efeitos por plano (auto, original ou nome de catalogo_cosmos), intensidade de 0.1 a 2. Câmera fixa em fotos e globos. Observacional preserva o registro. Sem rede ou dublagem automática."""
     import filme
+    from cosmos_movimento import configurar, medir, politica
 
     if not 0 <= semente <= 2147483647 or not (segundos_por_cena == 0 or 1 <= segundos_por_cena <= 12):
         raise ValueError(
             "COSMOS_TEMPO: duração automática 0 ou 1 a 12 segundos por plano. Confira também a semente."
         )
     partes = dividir(roteiro)
+    if efeitos is not None and len(efeitos) != len(partes):
+        raise ValueError("COSMOS_EFEITOS: envie um efeito por plano ou omita a lista.")
     if fontes and len(fontes) != len(partes):
         raise ValueError("COSMOS_FONTES: envie uma entrada por plano ou omita a lista.")
     if audio_narracao:
@@ -567,6 +625,9 @@ def produzir_cosmos(
         try:
             seed = (semente + 7919 * i) % 2147483648
             interpretacao = {}
+            modo = politica(
+                normal(texto), estilo, movimento_interno, efeitos[i] if efeitos else "", intensidade
+            )
             p = _plano(
                 texto,
                 estilo,
@@ -577,7 +638,10 @@ def produzir_cosmos(
                 seed,
                 formato,
                 interpretacao,
+                modo,
+                camera_fixa,
             )
+            configurar(p, modo, intensidade, camera_fixa)
             if interpretacao:
                 p["interpretacao"] = interpretacao
             anterior = p["mundo"]
@@ -586,6 +650,8 @@ def produzir_cosmos(
             if p["motor"] == "filmagem" and n > round(p["midia"]["duracao"] * fps):
                 raise ValueError("Filmagem mais curta que a tomada.")
             p.update(texto=texto, inicio=total, quadros=n, semente=seed)
+            if p.get("movimento") and saida == "video":
+                medir(p, w, h)
             total += n
             shots.append(p)
         except (OSError, ValueError) as exc:
