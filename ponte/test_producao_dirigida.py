@@ -23,6 +23,51 @@ class Producao(unittest.TestCase):
         small.start()
         self.addCleanup(small.stop)
 
+    def test_neural_does_not_replay(self):
+        with patch.object(a,'capacidades',return_value={'fastwan':True}), \
+             patch('sequencias_revisadas.aplicar',side_effect=AssertionError), \
+             patch('exemplo_direcao.aplicar',side_effect=AssertionError):
+            for m,txt in [('auto','Anime neural: '),('anime-neural','')]:
+                req=a.produzir_autonomo(txt+'Lia vs Vento na floresta',segundos=3,motor=m,validar_apenas=True)
+                plan=req['plano']
+                self.assertEqual(plan['motor'],'anime-neural')
+                self.assertNotIn('_direcao',plan)
+                self.assertEqual(sum(t['quadros'] for t in plan['tomadas']),72)
+                self.assertTrue(all(t['motor']=='fastwan' and t['quadros_rede']%4==1 for t in plan['tomadas']))
+                json.dumps(req,allow_nan=False)
+            with self.assertRaisesRegex(ValueError,'DIRECAO_ELENCO'):
+                a.produzir_autonomo('Anime neural: Lia vs Desconhecido',segundos=1,validar_apenas=True)
+
+    def test_neural_pipeline(self):
+        import cv2
+        import math
+        def synth(text,ref,folder,seconds,w,h,q,seed,cb,cancel,*,fast):
+            self.assertTrue(fast)
+            self.assertTrue(ref.is_file())
+            movie=folder/'fake.avi'
+            v=cv2.VideoWriter(str(movie),cv2.VideoWriter_fourcc(*'MJPG'),16,(160,90))
+            try:
+                for j in range(4*math.ceil(seconds*4)+1):
+                    img=np.zeros((90,160,3),'uint8')
+                    cv2.rectangle(img,(j*6,15),(j*6+32,70),(166,255,220),-1)
+                    v.write(img)
+            finally:v.release()
+            path=folder/'sample.mp4'
+            a._ff(['-i',movie,'-an','-c:v','libx264','-pix_fmt','yuv420p',path],cancel)
+            return path
+        op=dict(prompt='Anime neural: Lia vs Vento na floresta',segundos=1,formato='16:9',reutilizar=False)
+        with patch.object(a,'capacidades',return_value={'fastwan':True}),patch.object(a,'_wan',side_effect=synth) as draw:
+            result=a.produzir(op,lambda *args:None,lambda:False)
+            self.assertEqual(draw.call_count,len(result['planos']))
+            self.assertGreaterEqual(draw.call_count,1)
+            self.assertEqual(result['motor'],'anime-neural')
+            self.assertFalse(result['liberar_final'])
+            self.assertEqual(result['video_final']['quadros'],24)
+            self.assertEqual(sum(t['quadros'] for t in result['planos']),24)
+            for shot in result['planos']:
+                self.assertEqual(shot['analise']['quadros'],shot['quadros_rede'])
+                self.assertTrue(shot['quadro_local']<=shot['quadro_ancora']<shot['quadro_local']+shot['quadros'])
+
     def test_conceitos(self):
         for motor,text in [
             ('estrela','Mostre uma estrela com granulação e proeminências'),

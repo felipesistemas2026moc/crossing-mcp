@@ -18,6 +18,39 @@ def plan(text,video=False,n=0,**kwargs):
     return a.planejar(text,video,n,10,recursos=kwargs.pop('recursos',READY),**kwargs)
 
 class Director(unittest.TestCase):
+    def test_fastwan_routing(self):
+        for n in (0,1):
+            p=plan('A bird flies -> it lands | A storm',False,n,motor='fastwan',recursos={'fastwan':True})
+            self.assertEqual(p['motor'],'fastwan')
+            self.assertFalse(p['desenhar'])
+            self.assertTrue(all(t['motor']=='fastwan' and t['segundos']<=5 for t in p['tomadas']))
+            self.assertIn('continua',[t['ligacao'] for t in p['tomadas']])
+        for opts in ({'motor':'fastwan'},{'motor':'anime-neural'},{}):
+            with self.assertRaisesRegex(a.Pedido,'FASTWAN_AUSENTE'):
+                plan('Anime neural: Lia vs Vento',**opts)
+        for video,n in ((True,1),(False,2)):
+            with self.assertRaises(a.Pedido):
+                plan('Luta',video,n,motor='fastwan',recursos={'fastwan':True})
+
+    def test_fastwan_sampler(self):
+        from PIL import Image
+        class Done(Exception):pass
+        with tempfile.TemporaryDirectory() as td, patch.object(a,'_run',side_effect=Done) as run:
+            path=Path(td)
+            ref=path/'ref.png'
+            Image.new('RGB',(96,64)).save(ref)
+            with self.assertRaises(Done):
+                a._wan('Kick',ref,path,1,1280,720,'producao',821,None,lambda:False,fast=True)
+            cmd=run.call_args.args[0]
+            self.assertIn(a.FAST,cmd)
+            self.assertIn(a.FAST_VAE,cmd)
+            self.assertIn('-i',cmd)
+            self.assertNotIn('--flow-shift',cmd)
+            self.assertNotIn('-n',cmd)
+            for k,v in [('--steps',3),('--cfg-scale',1),('--video-frames',17),
+                        ('--sampling-method','lcm'),('--sigmas','1,0.757,0.522,0')]:
+                self.assertEqual(cmd[cmd.index(k)+1],v)
+
     def test_no_replacement(self):
         self.assertEqual(plan('Duelo de anime com Hana e Vesper na arena do eclipse')['motor'],'duelo')
         for text in ('Hana vs Alba','Duelo entre Ana e Vera','Supernova no interior de uma nave'):

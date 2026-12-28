@@ -25,14 +25,15 @@ FPS=24
 def _arquivos(p):
     return sorted({c.imagem for c in p.camadas}|{v for v in (p.fundo,p.textura) if v})
 
-def preparar(texto,segundos,formato,semente,interno=False,coreografia='livre'):
+def preparar(texto,segundos,formato,semente,interno=False,coreografia='livre',*,revisoes=True):
     import diretor_auto
     data=diretor_auto.planejar(texto,segundos,formato,semente,perfil=coreografia)
     import exemplo_direcao, sequencias_revisadas
-    reviewed=sequencias_revisadas.aplicar(data,f.HOME,texto,segundos,formato,coreografia,semente)
-    if reviewed is data:
-        exemplo_direcao.aplicar(data,f.HOME)
-    data=reviewed
+    if revisoes:
+        reviewed=sequencias_revisadas.aplicar(data,f.HOME,texto,segundos,formato,coreografia,semente)
+        if reviewed is data:
+            exemplo_direcao.aplicar(data,f.HOME)
+        data=reviewed
     planos=[Plano.model_validate(p) for p in data['planos']]
     au.exige(planos and len(planos)==len(data['direcao']),'Direção incompleta.')
     proof=Camadas(48*1024**2)

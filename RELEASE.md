@@ -1,4 +1,10 @@
-# Crossing MCP 0.3.0-beta.18
+# Crossing MCP 0.3.0-beta.19
+
+## Changes in beta.19
+
+- Add an optional local FastWan 2.2 5B video backend for a prompt or a single reference image.
+- Let the anime director choose an initial composition per cut and synthesize motion with FastWan. The experimental path bypasses reviewed sequence playback. It reports the actual reference frame, generation seed, native cadence, cache reuse and review flags.
+- Use the [neural setup guide](ponte/NEURAL.md#fastwan-and-directed-anime) to install the external weights and run a short draft. The default 2D path remains available.
 
 ## Changes in beta.18
 

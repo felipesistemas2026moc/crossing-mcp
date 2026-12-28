@@ -25,6 +25,8 @@ RATIOS={'16:9':(1280,720),'9:16':(720,1280),'1:1':(720,720)}
 BASE=Path(os.environ.get('CROSSING_MODEL_ROOT','/opt/crossing-modelos'))
 CPU=BASE/'scail-2-cpu'
 VACE=BASE/'wan-vace-cpu'/'vace.gguf'
+FAST=BASE/'fastwan-cpu'/'FastWan2.2-TI2V-5B-Q6_K.gguf'
+FAST_VAE=FAST.parent/'wan2.2_vae.safetensors'
 SD=f.BASE/'modelos'/'ilustracao'/'sd-cli'
 T5=CPU/'weights'/'umt5-xxl-encoder-Q4_K_M.gguf'
 VAE=CPU/'weights'/'Wan2_1_VAE_fp32.safetensors'
@@ -48,6 +50,7 @@ def capacidades(sondar=False):
         try:return p.is_file() and os.access(p,os.R_OK) and (not tam or p.stat().st_size==tam)
         except OSError:return False
     wan=all((presente(VACE,1856825120),presente(T5,3655145312),presente(VAE,507591244),os.access(SD,os.X_OK)))
+    fast=all((presente(FAST,4141808800),presente(FAST_VAE,1409400960),presente(T5,3655145312),os.access(SD,os.X_OK)))
     scail=all((presente(CPU/'runner.py'),os.access(CPU/'.venv/bin/python',os.X_OK),presente(T5),presente(VAE),
                presente(CPU/'weights/vision.json'),presente(f.BASE/'modelos/u2netp.onnx'),
                presente(CPU/'weights/SCAIL-2-Q4_K_M.gguf',10862812832),presente(CPU/'weights/clip_vision_h.safetensors'),
@@ -56,25 +59,27 @@ def capacidades(sondar=False):
     if sondar:
         import neural_atores
         gpu=[k for k in neural_atores.AMBIENTES if neural_atores._perfil(k)['disponivel']]
-    return dict(crossing=True,anime=True,wan=wan,wan_cpu=wan,wan_foto=wan,cast=scail or bool(gpu),cast_cpu=scail,
+    return dict(crossing=True,anime=True,wan=wan,wan_cpu=wan,wan_foto=wan,fastwan=fast,anime_neural=fast,cast=scail or bool(gpu),cast_cpu=scail,
                 gpu=gpu,pranchas=presente(f.BASE/'modelos/rife49.onnx'),
                 imagem=presente(SD.parent/'dream8.safetensors') and presente(SD.parent/'taesd.safetensors') and os.access(SD,os.X_OK))
 
 def planejar(prompt,video,fotos,segundos,*,recursos=None,motor='auto',qualidade='producao',formato='16:9',semente=42,interno=False,coreografia='livre'):
     exige(formato in RATIOS and type(semente)==int and 0<=semente<=SEEDS,'Formato ou semente inválida.')
     exige(coreografia in ('livre','aereo','corporal','espada','poderes'),'Coreografia inválida.')
-    if coreografia!='livre':
+    if motor=='auto' and isinstance(prompt,str) and re.match(r'^\s*anime\s+neural\s*:',prompt,re.I):
+        motor='anime-neural'
+    if coreografia!='livre' and motor!='anime-neural':
         exige(motor in ('auto','anime'),'Escolha o diretor de anime para usar coreografias.')
         motor='anime'
     plan=_roteiro(prompt,video,fotos,segundos,recursos=recursos,motor=motor,qualidade=qualidade,formato=formato,semente=semente,interno=interno,coreografia=coreografia)
-    if not video and plan['motor']!='anime':
+    if not video and plan['motor'] not in ('anime','anime-neural'):
         _descrever(plan,_programar(plan,None,segundos,0,lambda:False))
     return plan
 
 def _roteiro(prompt,video,fotos,segundos,*,recursos=None,motor='auto',qualidade='producao',formato='16:9',semente=42,interno=False,coreografia='livre'):
     exige(isinstance(prompt,str) and 1<=len(prompt.strip())<=2500 and '\0' not in prompt,'Descreva a cena em até 2500 caracteres.')
     exige(type(segundos)==int and 1<=segundos<=120 and type(fotos)==int and 0<=fotos<=6 and type(video)==bool,'Use de 1 a 120 segundos e até seis fotos.')
-    exige(motor in ('anime','auto','wan','scail-2','scail-cpu','multianimate','prancha') and qualidade in STEPS,'Motor ou qualidade inválidos.')
+    exige(motor in ('anime','anime-neural','auto','wan','fastwan','scail-2','scail-cpu','multianimate','prancha') and qualidade in STEPS,'Motor ou qualidade inválidos.')
     c=recursos if recursos is not None else capacidades(True)
     p=norm(prompt)
     exige(not re.search(r'(?<!\w)(?:falando|dublagem|dublad[oa]|narra[cç]ao|locu[cç]ao|com musica|legendas?|trilha sonora)\b',re.sub(r'\bsem (?:dublagem|locucao|musica|legendas?|narracao|trilha sonora)\b','',p)),
@@ -88,8 +93,17 @@ def _roteiro(prompt,video,fotos,segundos,*,recursos=None,motor='auto',qualidade=
     exige(all(partes),'Há um plano vazio. Informe uma ação entre os cortes.')
     exige(not (video or group or motor=='prancha') or not re.search(r'->|→',prompt),'O guia e a prancha já definem a ordem dos movimentos.')
     exige(1<=len(partes)<=min(32,segundos),'Separe até 32 planos com |, reservando ao menos um segundo para cada.')
-    if motor=='anime':
+    if motor in ('anime','anime-neural'):
         exige(not (video or fotos or group or len(partes)!=1),'Para anime use um pedido de luta com o elenco do acervo, sem anexos.')
+    if motor in ('anime-neural','fastwan'):
+        exige(not (video or group or swap or pede_elenco(p)) and fotos<=1,
+              'FastWan recebe texto ou uma imagem. Para transferência use um guia e SCAIL.')
+        exige(c.get('fastwan'),'FASTWAN_AUSENTE: confira FastWan 2.2 5B, VAE 2.2, umT5 e sd-cli. Sem substituição.')
+        if motor=='anime-neural':
+            import anime_neural
+            return anime_neural.preparar(prompt,segundos,formato,semente,interno,coreografia)
+        return dict(motor=motor,tipos=[motor]*len(partes),planos=partes,experimental=True,desenhar=False,
+                    observacao='FastWan 2.2 TI2V 5B, três passos. Revise identidade e ação.')
     if video or motor in ('scail-2','scail-cpu','multianimate'):
         exige(video and fotos in (1,2),'Para a transferência envie um vídeo e uma foto por ator, de um a dois, da esquerda para a direita.')
         exige(fotos==2 or not re.search(r'\b(?:dois|duas|ambos|ambas|2) (?:atores|personagens|lutadores)\b',p),'Envie uma referência para cada um dos dois atores.')
@@ -148,7 +162,7 @@ def _run(cmd,cancel,erro,*,env=None,cwd=None,timeout=None,progresso=None):
         finally:
             if proc.poll() is None:proc.kill()
             proc.wait()
-        exige(proc.returncode==0,erro)
+        exige(proc.returncode==0,erro+f' Código de saída {proc.returncode}.')
 
 def _ff(args,cancel):
     import midia
@@ -188,9 +202,9 @@ def _desenhar(text,folder,w,h,q,seed,cb,cancel):
         exige(max(ImageStat.Stat(im.convert('RGB')).stddev)>3,'Desenho inicial sem detalhes. Revise a descrição.')
     return file
 
-def _wan(text,ref,folder,seconds,w,h,q,seed,cb,cancel):
+def _wan(text,ref,folder,seconds,w,h,q,seed,cb,cancel,*,fast=False):
     width,height=_size(w,h,q)
-    control=folder.parent/(ref.stem+'-contexto') if ref and ref.parent==folder.parent and ref.name.startswith('continuidade-') else None
+    control=folder.parent/(ref.stem+'-contexto') if not fast and ref and ref.parent==folder.parent and ref.name.startswith('continuidade-') else None
     overlap=4 if control and control.is_dir() else 0
     count=4*math.ceil(seconds*16/4)+1+overlap
     cfg=_env(folder)
@@ -198,11 +212,14 @@ def _wan(text,ref,folder,seconds,w,h,q,seed,cb,cancel):
     prompt=folder/'prompt.txt'
     # Model prompts are data, never command options or DGL expressions.
     prompt.write_text(re.sub(r'[<>\x00-\x1f]',' ',text).strip(),encoding='utf8')
-    args=[SD,'-M','vid_gen','--diffusion-model',VACE,'--t5xxl',T5,'--vae',VAE,'--mmap',
+    args=[SD,'-M','vid_gen','--diffusion-model',FAST if fast else VACE,'--t5xxl',T5,'--vae',FAST_VAE if fast else VAE,'--mmap',
           '-W',width,'-H',height,'--video-frames',count,'--fps',16,'-t',3,'--seed',seed,'--batched-cfg','off',
-          '--steps',STEPS[q],'--cfg-scale',5.5,'--sampling-method','euler','--flow-shift',3,
-          '--prompt-file',prompt,'-n','still, static image, watermark, deformed hands, duplicated limbs, ghosting, blurry, frozen',
-          '-o',folder/'frame-%03d.png']
+          '--prompt-file',prompt,'-o',folder/'frame-%03d.png']
+    if fast:
+        args+=['--steps',3,'--cfg-scale',1,'--sampling-method','lcm','--sigmas','1,0.757,0.522,0']
+    else:
+        args+=['--steps',STEPS[q],'--cfg-scale',5.5,'--sampling-method','euler','--flow-shift',3,
+               '-n','still, static image, watermark, deformed hands, duplicated limbs, ghosting, blurry, frozen']
     if width*height*count>3_000_000:
         args+=['--vae-tiling','--vae-tile-size','256x256']
     if ref:
@@ -215,7 +232,8 @@ def _wan(text,ref,folder,seconds,w,h,q,seed,cb,cancel):
             ImageOps.pad(bg,(width,height),color=(128,128,128)).save(folder/'anchor.png')
         args+=['-i',folder/'anchor.png']
     if overlap:args+=['--control-video',control]
-    _run(args,cancel,'Wan não concluiu a tomada. Confira memória e pesos do motor.',env=cfg,cwd=folder,progresso=_timed('Gerando vídeo neural com Wan',cb))
+    model='FastWan 2.2' if fast else 'Wan VACE'
+    _run(args,cancel,model+' não concluiu a tomada.',env=cfg,cwd=folder,progresso=_timed('Gerando vídeo neural com '+model,cb))
     files=sorted(folder.glob('frame-*.png'))
     exige(len(files)==count,'Wan não produziu todos os quadros pedidos.')
     out=folder/'wan.mp4'
@@ -368,7 +386,7 @@ def _join(parts,dst,w,h,seconds,guia,inicio,cancel,*,audio=None,terminais=(),qua
         vi=ai=entradas
         entradas+=1
         convertido=False
-        if kind=='wan' or kind in tomadas.GUIA:
+        if kind in tomadas.GERACAO or kind in tomadas.GUIA:
             from cadencia_adaptativa import converter
             novo=dst.parent/f'{dst.stem}-cadencia-{i}.mp4'
             report=converter(path,novo,frames,fps,qualidade,cancel,terminal=i in terminais)
@@ -418,6 +436,7 @@ def _digest(path,cancel):
 
 def _modelo(kind,desenhar):
     arquivos=[]
+    if kind=='fastwan':arquivos=[FAST,T5,FAST_VAE,SD]
     if kind=='wan':
         arquivos=[VACE,T5,VAE,SD]
         if desenhar:arquivos+=[SD.parent/'dream8.safetensors',SD.parent/'taesd.safetensors']
@@ -439,6 +458,8 @@ def _refazer(valores,n):
     return set(valores)
 
 def _render(s,folder,elenco,guia,identity,plan,w,h,q,key,notify,cancel):
+    if s.motor=='fastwan':
+        return _wan(s.texto,identity,folder,s.segundos,w,h,q,key,notify,cancel,fast=True)
     if s.motor=='wan':
         if not identity and plan['desenhar']:
             identity=_desenhar(s.texto,folder,w,h,q,key,_span(notify,0,.12),cancel)
@@ -460,11 +481,11 @@ def _render(s,folder,elenco,guia,identity,plan,w,h,q,key,notify,cancel):
 
 def _verificar(src,s,anterior,cancel):
     import emendas
-    check=_review(src,cancel,s.motor=='wan' or s.motor in tomadas.GUIA)
+    check=_review(src,cancel,s.motor in tomadas.GERACAO or s.motor in tomadas.GUIA)
     if check['revisar']:
         return check,'Sem contornos reconhecíveis' if check['sem_contornos'] else 'Pouco movimento'
     if s.motor in tomadas.GUIA:expected=s.inferencia
-    elif s.motor=='wan':expected=4*math.ceil(s.segundos*4)+1
+    elif s.motor in tomadas.GERACAO:expected=4*math.ceil(s.segundos*4)+1
     else:expected=s.janela(30 if s.motor=='duelo' else 24)['quadros_trecho']
     if check['quadros']!=expected:return check,'Quantidade de quadros divergente'
     if s.ligacao=='continua':
@@ -505,6 +526,9 @@ def produzir(op,progress,cancel):
     if cancel():raise InterruptedError()
     audio=_preflight_audio(op.get('audio_continuo'),seconds)
     if q=='previa' and min(w,h)>360:w,h=w//2,h//2
+    if plan['motor']=='anime-neural':
+        import anime_neural
+        return anime_neural.produzir(plan,op,w,h,progress,cancel,audio)
     if plan['motor']=='anime':
         import producao_dirigida
         return producao_dirigida.produzir(plan,op,w,h,progress,cancel,audio)
@@ -525,7 +549,7 @@ def produzir(op,progress,cancel):
         for i,s in enumerate(shots):
             if cancel():raise InterruptedError()
             kind=s.motor
-            neural=kind in tomadas.GUIA or kind=='wan'
+            neural=kind in tomadas.GUIA or kind in tomadas.GERACAO
             elenco=[fotos[n] for n in orders[i]]
             cb=_span(progress,.04+.86*i/len(shots),.04+.86*(i+1)/len(shots))
             def notify(v,msg):cb(v,f'Tomada {i+1}/{len(shots)} · '+msg)
@@ -534,10 +558,10 @@ def produzir(op,progress,cancel):
             anchor=fotos[0] if fotos else None
             ancora_hash=None
             contexto=None
-            if kind=='wan' and s.ligacao=='continua':
+            if kind in tomadas.GERACAO and s.ligacao=='continua':
                 anchor=work/f'continuidade-{i}.png'
                 from continuidade_auto import condicionar
-                controle=work/(anchor.stem+'-contexto') if os.getenv('CROSSING_VACE_CONTEXTO')=='1' else None
+                controle=work/(anchor.stem+'-contexto') if kind=='wan' and os.getenv('CROSSING_VACE_CONTEXTO')=='1' else None
                 contexto=condicionar(anterior,anchor,cancel,controle=controle)
                 exige(anchor.is_file(),'Não foi possível ancorar o próximo plano.')
                 terminais.add(i-1)
@@ -596,11 +620,13 @@ def produzir(op,progress,cancel):
 def produzir_autonomo(prompt:str,segundos:int=6,formato:Literal['16:9','9:16','1:1']='16:9',
                       fotos:list[f.Arquivo]|None=None,video:f.Arquivo|None=None,inicio:float=0,
                       qualidade:Literal['previa','producao','alta']='producao',semente:int=42,
-                      motor:Literal['auto','anime','wan','scail-cpu','scail-2','multianimate','prancha']='auto',
+                      motor:Literal['auto','anime','anime-neural','wan','fastwan','scail-cpu','scail-2','multianimate','prancha']='auto',
                       validar_apenas:bool=False,audio_continuo:f.Arquivo|None=None,
                       reutilizar:bool=True,refazer:list[int]|None=None,
                       coreografia:Literal['livre','corporal','aereo','espada','poderes']='livre')->dict:
     """Produza 1 a 120 s por chamada. Consulte plano.tomadas com validar_apenas e acompanhe com tarefa.
+    fastwan gera a partir de texto ou uma imagem. anime-neural usa o diretor e uma âncora por corte.
+    Para pedir animação neural do acervo em auto, inicie com "Anime neural:". Sem troca de motor.
     Para uma luta descreva elenco, local e ações ou peça dois personagens. Motor anime usa o acervo privado.
     Expansão de domínio em 16:9 usa gesto e estudo privados aprovados. 4 a 7 s solo, 7 a 24 s em duelo.
     Confira estudo_tecnica nas tomadas. A rede controla luz e movimento, sem desenhar novas poses.
@@ -646,6 +672,7 @@ def produzir_autonomo(prompt:str,segundos:int=6,formato:Literal['16:9','9:16','1
 def motores_autonomos()->dict:
     """Verifique geração local, interpolação e transferência. Não transfere mídia nem baixa modelos."""
     return dict(**capacidades(True),perfis_segundos=tomadas.PERFIS,limite_tomada=7,limite_neural=5,limite_producao=120,
+        geracao='fastwan: FastWan 2.2 5B com texto ou uma foto. anime-neural: acervo e direção por corte. wan: VACE.',
         coreografias=['livre','corporal','aereo','espada','poderes'],interpolacao='DIS e RIFE por intervalo em tomadas neurais de 15/16 fps. Corte e oclusão protegidos.',
         continuidade_wan='controle VACE experimental' if os.getenv('CROSSING_VACE_CONTEXTO')=='1' else 'imagem terminal filtrada com até cinco quadros',
         direcao='| corta e → continua em Wan. Verifique plano.tomadas com validar_apenas. Consulte tarefa após enviar.',cenas=['Luta entre dois personagens na floresta com poderes','Voo na velocidade da luz','Supernova com colapso e onda de choque','Buraco negro com disco de acreção',

@@ -1,5 +1,32 @@
 # Vídeo condicionado no Crossing
 
+## FastWan and directed anime
+
+Use `motores_autonomos` to check file presence, then test a short shot with `produzir_autonomo`. These experimental Linux CPU modes run sd-cli locally. A successful preflight checks prerequisites only. Download and verify the following files as operator, outside the repository. Use a read-only installation for service accounts.
+
+| Location | Source |
+| --- | --- |
+| `$CROSSING_MODEL_ROOT/fastwan-cpu/FastWan2.2-TI2V-5B-Q6_K.gguf` | [FastWan 2.2 TI2V 5B conversion](https://huggingface.co/PatiPix/FastWan2.2-TI2V-5B-GGUF/tree/8dd948e84ba5342cf3bf1cc0fcb3ce654100a611) |
+| `$CROSSING_MODEL_ROOT/fastwan-cpu/wan2.2_vae.safetensors` | [Wan 2.2 VAE](https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/tree/5df3a4a3ed0628002308022198249dbbbd045d09/split_files/vae) |
+| `$CROSSING_MODEL_ROOT/scail-2-cpu/weights/umt5-xxl-encoder-Q4_K_M.gguf` | Same 3,655,145,312-byte encoder as the CPU VACE path |
+| `modelos/ilustracao/sd-cli` and libraries | [stable-diffusion.cpp with FastWan support](https://github.com/leejet/stable-diffusion.cpp/blob/master/docs/models/wan.md) |
+
+The model root defaults to `/opt/crossing-modelos`. The FastWan GGUF and VAE SHA-256 digests are `219b7707993aab360e4b187e2a652a67831bab396f4c6e053a0dfaf40cce172f` and `e40321bd36b9709991dae2530eb4ac303dd168276980d3e9bc4b6e2b75fed156`. Use the specified distilled checkpoint with its three-step LCM schedule. The ordinary Wan VACE backend uses a different schedule and decoder.
+
+For a single shot, omit `fotos` for text-only generation or pass one existing image in the current library.
+
+```json
+{"motor":"fastwan","prompt":"A runner in a green jacket sprints to the right, fixed side view.","fotos":["midia/runner.png"],"segundos":1,"qualidade":"previa","reutilizar":false,"validar_apenas":true}
+```
+
+For the director, supply names and a setting from your own collection. Select `anime-neural` explicitly or start an automatic prompt with `Anime neural:`. Ordinary anime requests retain the existing 2D workflow.
+
+```json
+{"motor":"anime-neural","prompt":"Lia vs Vento na floresta, chute e esquiva","segundos":1,"semente":821,"qualidade":"producao","reutilizar":false,"validar_apenas":true}
+```
+
+Inspect the planned shots, set `validar_apenas` to false, then poll `tarefa`. The director selects one starting picture in the first 30% of each shot by checking visible silhouettes. It omits saved shot corrections and generates motion with FastWan. Physical contact, facial identity, and sound timing require review. The reported source rate is 16 fps. The MCP retimes the result to 24 fps and scales it to the delivery size. Each uncached shot incurs a separate inference. A missing model fails explicitly. Results are drafts. No training or automatic promotion is performed.
+
 [English](#controlled-video-in-crossing)
 
 O adaptador usa o ComfyUI que o operador já instalou no mesmo computador do processo Crossing. Em cada máquina, configure a GPU, instale os nós e pesos compatíveis e inicie o ComfyUI restrito a `127.0.0.1`. Se a porta for diferente de 8188, defina `TRAVESSIA_COMFY_PORT` entre 1024 e 65535 no ambiente do processo. Use uma instância do Crossing por computador e consulte o diagnóstico em cada uma. Uma solicitação nunca escolhe outro host.

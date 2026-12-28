@@ -9,6 +9,7 @@ PERFIS = {'combate': (1,3), 'corrida': (2,4), 'poder': (3,5),
           'dialogo': (4,7), 'paisagem': (5,7), 'geral': (2,5)}
 ESPACO = ('supernova','estrela','buraco_negro','orbita','voo_luz')
 GUIA = ('scail-2','scail-cpu','multianimate')
+GERACAO = ('wan','fastwan')
 MAX_TOMADAS = 64
 
 def perfil(texto,motor):
@@ -29,7 +30,7 @@ def separar(partes,tipos,segundos):
     # action can instead be written with an arrow or a temporal connective.
     grupos=[]
     for texto,motor in zip(partes,tipos):
-        if motor!='wan':
+        if motor not in GERACAO:
             grupos.append([texto])
             continue
         trechos=re.split(r'\s*(?:->|→)\s*',texto)
@@ -43,7 +44,7 @@ def separar(partes,tipos,segundos):
     if sum(map(len,grupos))>min(segundos,MAX_TOMADAS):
         # Never lose an explicit direction. A short natural sentence can be
         # rendered intact when there is no space for the implicit beats.
-        grupos=[re.split(r'\s*(?:->|→)\s*',s) if t=='wan' else [s] for s,t in zip(partes,tipos)]
+        grupos=[re.split(r'\s*(?:->|→)\s*',s) if t in GERACAO else [s] for s,t in zip(partes,tipos)]
     if sum(map(len,grupos))>min(segundos,MAX_TOMADAS):
         raise ValueError('Reserve pelo menos um segundo por ação e até 64 tomadas por produção.')
     return [(s.strip(),t,idx>0) for trechos,t in zip(grupos,tipos) for idx,s in enumerate(trechos)]
@@ -108,7 +109,7 @@ def programar(plan,segundos,cortes=None):
     for j,((texto,motor,continua),tipo,total) in enumerate(zip(partes,perfis,duracoes)):
         if motor in ('duelo','prancha') and total>480:
             raise ValueError('Reserve até 30 s por duelo ou prancha. Separe novas ações com |.')
-        teto=min(PERFIS[tipo][1],5 if motor=='wan' or guia else 7)
+        teto=min(PERFIS[tipo][1],5 if motor in GERACAO or guia else 7)
         local=0
         for n in dividir(total,teto*16,1 if guia else 4):
             origem=0.
