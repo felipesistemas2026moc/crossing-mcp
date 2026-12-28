@@ -178,6 +178,47 @@ def _validar_ms(ms, n):
             m[comum] = False
 
 
+def _recuperar_mascaras(anterior, atuais, anterior_rgb, rgb):
+    """Propague apenas regiões confirmadas pela ida e volta e pela cor.
+
+    O detector ainda precisa localizar cada ator. Sem evidência independente
+    (por exemplo, se um ator sumiu), mantenha a recusa de _associar.
+    """
+    if anterior_rgb is None or len(atuais) != 2 or len(anterior) != len(atuais):
+        return atuais
+    h, w = rgb.shape[:2]
+    a = cv.cvtColor(anterior_rgb, cv.COLOR_RGB2GRAY)
+    b = cv.cvtColor(rgb, cv.COLOR_RGB2GRAY)
+    flow = cv.DISOpticalFlow_create(cv.DISOPTICAL_FLOW_PRESET_FAST)
+    volta = flow.calc(b, a, None)
+    ida = flow.calc(a, b, None)
+    xy = np.indices((h, w), dtype=np.float32)[::-1].transpose(1, 2, 0) + volta
+
+    def mover(x, modo=cv.INTER_LINEAR):
+        return cv.remap(x, xy, None, modo, borderMode=cv.BORDER_CONSTANT)
+
+    erro = np.linalg.norm(volta + mover(ida), axis=2)
+    cor = cv.absdiff(rgb, mover(anterior_rgb)).mean(axis=2)
+    valido = (erro < max(1.75, .008*min(w, h))) & (cor < 27)
+    visiveis = [mover(m.astype(np.uint8), cv.INTER_NEAREST).astype(bool) & valido
+                for m in anterior]
+    ocupada = np.logical_or.reduce(atuais)
+    saida = []
+    usados = set()
+    for m in atuais:
+        comum = np.array([(m & x).sum() for x in visiveis])
+        i = int(comum.argmax())
+        if (i in usados or comum[i] < .32*m.sum() or
+                comum.sum()-comum[i] > .15*m.sum() or
+                visiveis[i].sum() < .44*anterior[i].sum()):
+            return atuais
+        usados.add(i)
+        novo = m | (visiveis[i] & ~ocupada)
+        saida.append(novo)
+        ocupada |= novo
+    return saida
+
+
 def _tracos(pic, m):
     x, y, w, h = cv.boundingRect(m.astype(np.uint8))
     c = np.array([x+w/2, y+h/2])/pic.shape[1::-1]
@@ -283,7 +324,17 @@ def _gravar(stack, path, w, h, fps):
     return out
 
 
-def _processar(guia, fotos, pasta, inicio, duracao, fps, cancelar, multi=False):
+def _amostras_controle(total, quantidade=None):
+    """Keep both ends of a continuous shot on a shorter 4k+1 model grid."""
+    if quantidade is None:
+        return range(total)
+    _validar(type(quantidade) is int and 5 <= quantidade <= total and quantidade % 4 == 1,
+             "Quantidade de quadros de controle incompatível com o guia.")
+    return {round(i*(total-1)/(quantidade-1)) for i in range(quantidade)}
+
+
+def _processar(guia, fotos, pasta, inicio, duracao, fps, cancelar, multi=False,
+               quadros_saida=None):
     _validar(1 <= len(fotos) <= 2, "Forneça uma ou duas fotos do elenco.")
     fotos = [_midia(f, (".jpg", ".jpeg", ".png", ".webp"), 64) for f in fotos]
     _validar(len(set(fotos)) == len(fotos), "Use referências separadas para cada ator.")
@@ -293,7 +344,9 @@ def _processar(guia, fotos, pasta, inicio, duracao, fps, cancelar, multi=False):
         raise ValueError(f"Corte em {trechos[1]['inicio']:.4f}s. Experimente início "
                          f"{melhor['inicio']:.4f}s e duração {melhor['duracao']:.4f}s.")
     n = trechos[0]["quadros"]
+    amostras = _amostras_controle(n, quadros_saida)
     seg, prev = _Segmentador(), []
+    anteriores, ultimo = [], None
     arqs = {k: pasta/v for k, v in _NOMES.items()}
     if multi:
         arqs["mascara2"] = pasta/"mascara2.mp4"
@@ -314,9 +367,16 @@ def _processar(guia, fotos, pasta, inicio, duracao, fps, cancelar, multi=False):
             try:
                 ms = seg.mascaras(pic, len(fotos))
                 _validar_ms(ms, len(fotos))
+                if seg.tem_pose and not multi and _fundo_liso(pic) is None:
+                    ms = _recuperar_mascaras(anteriores, ms, ultimo, pic)
+                    _validar_ms(ms, len(fotos))
                 ms, prev = _associar(pic, ms, prev)
+                anteriores, ultimo = ms, pic
             except ValueError as exc:
                 raise ValueError(f"Guia em {inicio+j/fps:.4f}s. {exc}") from exc
+            # Track every input frame, then sample RGB and identity masks together.
+            if j not in amostras:
+                continue
             stream.send(_pose(seg, pic, ms) if multi else pic)
             if multi:
                 for out, m in zip(ctrl, ms):
@@ -328,20 +388,21 @@ def _processar(guia, fotos, pasta, inicio, duracao, fps, cancelar, multi=False):
                 ctrl[0].send(mapa)
     for p in arqs.values():
         if p.suffix == ".mp4":
-            for _ in _frames(p, 0, n, fps, cancelar):
+            for _ in _frames(p, 0, len(amostras), fps, cancelar):
                 pass
     return arqs
 
 
 def preparar(guia: Path, fotos: list[Path], pasta: Path, inicio: float, duracao: float,
-             *, cancelar=lambda: False) -> dict:
+             *, cancelar=lambda: False, quadros_saida=None) -> dict:
     """Prepara apenas uma tomada a 16 fps. Não substitui arquivos ou atores."""
     pasta = Path(pasta).absolute()
     _validar(pasta.resolve() == pasta, "Use uma pasta de trabalho local sem links.")
     pasta.mkdir(parents=True, exist_ok=True)
     gravados = {}
     with tempfile.TemporaryDirectory(prefix="crossing-guia-") as d:
-        fontes = _processar(guia, fotos, Path(d), inicio, duracao, 16, cancelar)
+        fontes = _processar(guia, fotos, Path(d), inicio, duracao, 16, cancelar,
+                            quadros_saida=quadros_saida)
         try:
             for k, p in fontes.items():
                 dest = pasta / p.name

@@ -90,6 +90,24 @@ class Tomada(unittest.TestCase):
         r = tr.preparar(self.guia, self.fotos[:1], self.resultado, 0., 17/16)
         self.assertEqual(tr.dividir(r["video"], 0, 17/16)[0]["quadros"], 17)
 
+    def test_controle_usa_ultimo_quadro_da_tomada(self):
+        self.criar(n=16)
+        fontes = tr.preparar(self.guia, self.fotos, self.resultado, 0., 1., quadros_saida=13)
+        for chave in ("video", "mascara_video"):
+            quadros = list(tr.captura._video(fontes[chave], 16, 0., 2., 32, lambda: False))
+            self.assertEqual(len(quadros), 13)
+            self.assertGreater(quadros[0][40, 14, 2], 180)
+            self.assertLess(quadros[-1][40, 24, 2], 75)
+            self.assertGreater(quadros[-1][40, 57, 2], 180)
+        for n in range(5, 82):
+            k = 1 + 4*((n-1)//4)
+            frames = sorted(tr._amostras_controle(n, k))
+            self.assertEqual((len(frames), frames[0], frames[-1]), (k, 0, n-1))
+            self.assertLessEqual(max(np.diff(frames)), 2)
+        for ruim in [0, 1, 13.0, 14, 17, True]:
+            with self.assertRaises(ValueError):
+                tr._amostras_controle(16, ruim)
+
     def test_converte_fps_e_preserva_intervalo(self):
         self.criar(fps=24, n=36)
         r = tr.preparar(self.guia, self.fotos, self.resultado, .125, 17/16)
@@ -153,6 +171,44 @@ class Tomada(unittest.TestCase):
             pic, ms = pares(x, 140-x)
             saida, prev = tr._associar(pic, ms[::-1], prev)
             self.assertTrue(np.array_equal(saida[0], ms[0]))
+
+    def test_repara_apenas_o_ator_ainda_visivel(self):
+        # The detector drops most of the right actor on a kick and reverses
+        # its output order. Its original crop is still visible in the RGB.
+        pic = np.random.default_rng(23).integers(0, 45, (96, 160, 3), np.uint8)
+        a, b = np.zeros((2, 96, 160), bool)
+        a[9:89, 13:49], b[7:88, 105:151] = True, True
+        pic[a], pic[b] = [205, 90, 32], [40, 160, 245]
+        parcial = b.copy()
+        parcial[24:] = False
+        _, prev = tr._associar(pic, [a, b], [])
+        with self.assertRaisesRegex(ValueError, "Área"):
+            tr._associar(pic, [parcial, a], prev)
+        saida = tr._recuperar_mascaras([a, b], [parcial, a], pic, pic.copy())
+        tr._validar_ms(saida, 2)
+        atual, _ = tr._associar(pic, saida, prev)
+        self.assertTrue(np.array_equal(atual[0], a))
+        self.assertTrue(np.array_equal(atual[1], b))
+        self.assertFalse(parcial[50, 125])
+
+        # The current frame really lost that region. Do not paint it back.
+        agora = pic.copy()
+        agora[b & ~parcial] = 0
+        saida = tr._recuperar_mascaras([a, b], [a, parcial], pic, agora)
+        self.assertFalse(saida[1][50, 125])
+        with self.assertRaisesRegex(ValueError, "Área"):
+            tr._associar(agora, saida, prev)
+        self.assertEqual(len(tr._recuperar_mascaras([a, b], [a], pic, agora)), 1)
+
+    def test_ambiguidade_de_movimento_nao_redistribui_pixels(self):
+        pic = np.zeros((96, 160, 3), np.uint8)
+        a, b = np.zeros((2, 96, 160), bool)
+        a[8:80, 10:35], b[8:80, 95:135] = True, True
+        dupla = a | b
+        novas = [dupla, b.copy()]
+        self.assertIs(tr._recuperar_mascaras([a, b], novas, pic, pic), novas)
+        with self.assertRaisesRegex(ValueError, 'Oclusão'):
+            tr._validar_ms(novas, 2)
 
     def test_ambiguidades(self):
         m = np.zeros((96, 96), bool)

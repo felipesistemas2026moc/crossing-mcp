@@ -241,10 +241,11 @@ def _wan(text,ref,folder,seconds,w,h,q,seed,cb,cancel,*,fast=False):
     _ff(['-framerate','16','-i',folder/'frame-%03d.png',*ajustar,'-c:v','libx264','-crf','13','-pix_fmt','yuv420p','-threads','2',out],cancel)
     return out
 
-def _scail(guia,fotos,pasta,inicio,frames,text,w,h,q,seed,cb,cancel):
+def _scail(guia,fotos,pasta,inicio,frames,text,w,h,q,seed,cb,cancel,*,guia_frames):
     import transferencia_auto
     cb(.02,'Separando o elenco e conferindo as máscaras')
-    transferencia_auto.preparar(guia,fotos,pasta,inicio,frames/16,cancelar=cancel)
+    transferencia_auto.preparar(guia,fotos,pasta,inicio,guia_frames/16,
+                                 cancelar=cancel,quadros_saida=frames)
     width,height=_size(w,h,q)
     env=_env(pasta)
     steps=STEPS[q]
@@ -475,7 +476,8 @@ def _render(s,folder,elenco,guia,identity,plan,w,h,q,key,notify,cancel):
             identity=_desenhar(s.texto,folder,w,h,q,key,_span(notify,0,.12),cancel)
         return _wan(s.texto,identity,folder,s.segundos,w,h,q,key,_span(notify,.12,.97),cancel)
     if s.motor=='scail-cpu':
-        return _scail(guia,elenco,folder,s.origem,s.inferencia,s.texto,w,h,q,key,notify,cancel)
+        return _scail(guia,elenco,folder,s.origem,s.inferencia,s.texto,w,h,q,key,notify,cancel,
+                      guia_frames=s.n)
     if s.motor in ('scail-2','multianimate'):
         import transferencia_auto
         return transferencia_auto.executar_gpu(s.motor,guia,elenco,folder,s.origem,s.inferencia,s.texto,key,cancel)

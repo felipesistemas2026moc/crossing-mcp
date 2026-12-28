@@ -1,4 +1,9 @@
-# Crossing MCP 0.3.0-beta.19
+# Crossing MCP 0.3.0-beta.20
+
+## Changes in beta.20
+
+- Stabilize two-actor SCAIL masks during brief segmentation failures. The tracker uses forward and backward optical flow, checks color agreement and requires current evidence for both actors. Ambiguous contact and missing actors still stop the shot.
+- Keep both ends of the source action when adapting a continuous shot to the SCAIL CPU frame count. The shot report includes the guide and model frame counts. This corrects timing and mask preparation. Character identity still requires visual review.
 
 ## Changes in beta.19
 

@@ -91,8 +91,11 @@ class Trecho:
                     quadros_trecho=round((self.local+self.n)*fps/16)-start)
 
     def resumo(self,i):
-        return dict(plano=i,cena=self.cena,inicio=self.inicio/16,segundos=self.segundos,
-                    perfil=self.tipo,ligacao=self.ligacao,motor=self.motor)
+        info=dict(plano=i,cena=self.cena,inicio=self.inicio/16,segundos=self.segundos,
+                  perfil=self.tipo,ligacao=self.ligacao,motor=self.motor)
+        if self.motor=='scail-cpu' and self.inferencia:
+            info.update(quadros_guia=self.n,quadros_rede=self.inferencia)
+        return info
 
 def programar(plan,segundos,cortes=None):
     guia=plan['motor'] in GUIA
