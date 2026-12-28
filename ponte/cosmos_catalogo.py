@@ -2,6 +2,7 @@
 
 import csv
 import hashlib
+import json
 import os
 import re
 import sqlite3
@@ -67,7 +68,7 @@ ALIAS = {
     "acelerador": "acelerador|lhc|cern|particle collider|colisao de particulas",
     "molecula": "molecula|moleculas|molecule|molecules|orbital atomico|quimica quantica|molecular",
     "atomica": "explosao atomica|explosao nuclear|bomba atomica|nuclear explosion",
-    "meteoro": "chuva de meteoros|meteoro|meteoros|perseidas|meteor shower",
+    "meteoro": "chuva de meteoros|meteoro|meteoros|perseidas|geminidas|leonidas|meteor shower|geminids|leonids|estrela cadente|estrelas cadentes|shooting star|shooting stars",
     "meteorito": "meteorito|meteoritos|meteorite|meteorites",
     "asteroide": "asteroide|asteroides|asteroid",
     "cometa": "cometa|comet",
@@ -177,10 +178,77 @@ def temas(s):
     }
 
 
-def candidatos(tema, s, usados=(), so_video=False, revisados=False):
+def assuntos(s):
+    found = temas(s)
+    if "sonda" in found and re.search(
+        r"\b(sonda|probe) (fotografa|registra|observa|captures|photographs)\b", s
+    ):
+        # The object of the observation is the subject. Never drop a named mission.
+        if (found - {"sonda"}) & (PLANETAS.keys() | {"planeta"}):
+            found.remove("sonda")
+    if found and found != {"planeta"}:
+        return found, None
+    from cosmos_idioma import inferir
+
+    pred = inferir(s, raiz())
+    if found and pred and pred["tema"] not in PLANETAS:
+        return found, None
+    return ({pred["tema"]}, pred) if pred else (found, None)
+
+
+def perfil(sha):
+    if not ler("SELECT 1 FROM sqlite_master WHERE type='table' AND name='perfil_atlas'"):
+        return None
+    rows = ler("SELECT dados FROM perfil_atlas WHERE sha=?", (sha,))
+    if rows:
+        return json.loads(rows[0]["dados"])
+
+
+DETALHES = {
+    "dunas": "dunes|sand dune",
+    "cratera": "crater",
+    "crateras": "crater",
+    "tempestade": "storm|hurricane|cyclone",
+    "furacao": "hurricane|typhoon|cyclone",
+    "noite": "night|city lights",
+    "noturno": "night",
+    "noturna": "night",
+    "amanhecer": "sunrise|dawn",
+    "por do sol": "sunset",
+    "gelo": "ice|glacier",
+    "geleira": "glacier",
+    "oceano": "ocean",
+    "eclipse": "eclipse",
+    "mancha vermelha": "red spot",
+    "aneis": "rings|ring",
+    "nuvens": "clouds",
+    "lava": "lava",
+    "erupcao": "eruption|erupting",
+    "espiral": "spiral",
+    "bracos espirais": "spiral",
+    "aglomerado": "cluster",
+    "pilares da criacao": "pillars of creation",
+    "bercario": "nursery|star forming|star formation",
+    "espelhos": "mirror",
+    "espelho": "mirror",
+    "lancamento": "launch|liftoff",
+    "decolagem": "liftoff|launch",
+    "pouso": "landing|touchdown",
+    "caminhada": "spacewalk|eva",
+    "solar": "solar",
+    "rover": "rover",
+    "panoramica": "panorama|panoramic",
+}
+
+
+def detalhes(s):
+    return [v.split("|") for k, v in DETALHES.items() if " " + k + " " in " " + s + " "]
+
+
+def candidatos(tema, s, usados=(), so_video=False, revisados=False, semente=0, formato=""):
     # Only named topics, curate unknown assets before using them as actual footage.
     rows = ler(
-        "SELECT * FROM itens WHERE tema=? AND classe IN ('filmagem','imagem','ilustracao','arte') AND status IN ('revisado','candidato')",
+        "SELECT * FROM itens WHERE tema=? AND classe IN ('filmagem','imagem','ilustracao','arte') AND status IN ('revisado','candidato','validado_auto')",
         (tema,),
     )
     words = set(s.split()) - {
@@ -201,8 +269,20 @@ def candidatos(tema, s, usados=(), so_video=False, revisados=False):
         "for",
     }
     out = []
+    especificos = detalhes(s)
+    perfis = {}
+    if rows and ler("SELECT 1 FROM sqlite_master WHERE type='table' AND name='perfil_atlas'"):
+        perfis = {
+            r["sha"]: json.loads(r["dados"])
+            for r in ler("SELECT sha,dados FROM perfil_atlas JOIN itens USING(sha) WHERE tema=?", (tema,))
+        }
     for it in rows:
-        if revisados and it["status"] != "revisado" or so_video and it["classe"] != "filmagem":
+        if (
+            revisados
+            and it["status"] not in ("revisado", "validado_auto")
+            or so_video
+            and it["classe"] != "filmagem"
+        ):
             continue
         title = normal(it["titulo"])
         tags = normal(it["termos"])
@@ -213,10 +293,25 @@ def candidatos(tema, s, usados=(), so_video=False, revisados=False):
             4 * len(hit) + len(words.intersection(tags.split())) + min(3, it["largura"] * it["altura"] / 2e6)
         )
         score += (
-            15 * (it["status"] == "revisado")
+            15 * (it["status"] in ("revisado", "validado_auto"))
             + 3 * (it["classe"] == "filmagem")
             - 5 * (it["classe"] == "ilustracao")
         )
+        for group in especificos:
+            score += max(9 if t in title else 5 if t in tags else 0 for t in group)
+        info = perfis.get(it["sha"], {})
+        score += 2 * (info.get("aptidao", 0.5) - 0.5)
+        if tema in info.get("rotulos", ()):
+            score += 0.55
+        it["_perfil"] = info
+        if formato:
+            ratio = it["largura"] / max(1, it["altura"])
+            target = {"vertical": 9 / 16, "quadrado": 1}.get(formato, 16 / 9)
+            score += 2 * min(ratio, target) / max(ratio, target)
+        if semente:
+            # Select among comparable takes without letting random noise outweigh a subject match.
+            key = f"{semente}:{it['sha']}".encode()
+            score += int(hashlib.sha256(key).hexdigest()[:8], 16) / 2**31
         score -= 40 * (it["sha"] in usados)
         out.append((score, it))
     return [it for _, it in sorted(out, key=lambda t: (-t[0], t[1]["sha"]))]
@@ -246,9 +341,9 @@ def catalogo_cosmos(busca: str = "", limite: int = 8) -> dict:
         raise ValueError("COSMOS_BUSCA: use limite de 1 a 50 e até 300 caracteres.")
     s = normal(busca)
     stats = ler(
-        "SELECT tema,classe,status,count(*) AS total FROM itens GROUP BY tema,classe,status ORDER BY tema"
+        "SELECT tema,classe,status,count(*) AS total,sum(bytes) AS bytes FROM itens GROUP BY tema,classe,status ORDER BY tema"
     )
-    hits = temas(s) if s else set()
+    hits, pred = assuntos(s) if s else (set(), None)
     lista = []
     for t in sorted(hits):
         lista += candidatos({"telescopio_dados": "materia_escura", "nascimento": "nebulosa"}.get(t, t), s)[
@@ -256,14 +351,19 @@ def catalogo_cosmos(busca: str = "", limite: int = 8) -> dict:
         ]
     if s and not lista:
         lista = ler(
-            "SELECT * FROM itens WHERE (lower(titulo) LIKE ? OR termos LIKE ?) AND status IN ('revisado','candidato') ORDER BY status DESC,largura DESC LIMIT ?",
+            "SELECT * FROM itens WHERE (lower(titulo) LIKE ? OR termos LIKE ?) AND status IN ('revisado','candidato','validado_auto') ORDER BY status='candidato',largura DESC LIMIT ?",
             ("%" + s + "%", "%" + s + "%", limite),
         )
     return dict(
         total=sum(x["total"] for x in stats),
+        bytes_total=sum(x["bytes"] for x in stats),
+        interpretacao=pred,
         temas=stats if not s else [x for x in stats if x["tema"] in hits],
         exoplanetas=len(extras()),
         exoplaneta=exoplaneta(s) if s else None,
-        itens=[resumo(x) for x in lista[:limite]],
+        itens=[
+            dict(resumo(x), perfil=x["_perfil"] if "_perfil" in x else perfil(x["sha"]))
+            for x in lista[:limite]
+        ],
         aviso="O catálogo da NASA inclui fotos processadas e ilustrações. Confira a página e os créditos de cada item antes da publicação.",
     )

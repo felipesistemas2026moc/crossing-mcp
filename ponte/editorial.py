@@ -46,7 +46,7 @@ def pesquisar(termo,limite=3):
                 prop='extracts',exintro=1,explaintext=1,exchars=800,exlimit=limite,format='json',formatversion=2)
     try:
         with httpx.stream('GET','https://pt.wikipedia.org/w/api.php',params=params,timeout=10,
-                          headers={'User-Agent':'CrossingMCP/0.3.0-beta.25 (https://github.com/felipesistemas2026moc/crossing-mcp)'},
+                          headers={'User-Agent':'CrossingMCP/0.3.0-beta.26 (https://github.com/felipesistemas2026moc/crossing-mcp)'},
                           trust_env=False,follow_redirects=False) as r:
             r.raise_for_status()
             dados=bytearray()

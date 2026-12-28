@@ -1,4 +1,11 @@
-# Crossing MCP 0.3.0-beta.25
+# Crossing MCP 0.3.0-beta.26
+
+## Changes in beta.26
+
+- Train a small optional Portuguese and English intent classifier for astronomy descriptions. The director keeps explicit names and reports inferred subjects in preflight.
+- Index stills offline with local contrast or an optional CLIP encoder. Camera tracks follow the image composition and aspect ratio. Change the seed to vary closely matched shots.
+- Search high resolution candidates with an operator flag. Human review, automated screening and pending candidates have separate states. Observational mode requires reviewed sources.
+- The [Cosmos guide](exemplos/COSMOS.md) covers setup and limitations. Media, user selections and trained weights stay on the operator's machine.
 
 ## Changes in beta.25
 

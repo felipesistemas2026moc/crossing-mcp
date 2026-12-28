@@ -7,11 +7,14 @@ from cosmos_catalogo import (
     GIGANTES,
     PLANETAS,
     PROBES,
+    assuntos,
     caminho,
     candidatos,
+    detalhes,
     exoplaneta,
     mapas,
     normal,
+    perfil,
     por_sha,
     resumo,
     temas,
@@ -93,9 +96,13 @@ def dividir(roteiro):
     return partes
 
 
-def _escolha(texto, anterior):
+def _escolha(texto, anterior, interpretacao=None):
     s = normal(texto)
-    t = temas(s)
+    if re.search(r"\b(movie star|rock star|lancamento de (um )?(livro|produto))\b", s):
+        raise ValueError("Especifique um tema astronômico.")
+    t, pred = assuntos(s)
+    if pred and interpretacao is not None:
+        interpretacao.update(pred)
     extra = exoplaneta(s)
     # Don't treat an unspecified catalog number as a generic planet.
     if not extra and re.search(r"\b(?:kepler|trappist|toi|gj|hd|k2|wasp) \d+\s?[b-z]\b", s):
@@ -218,13 +225,17 @@ def _escolha(texto, anterior):
     return s, tema, motor, mundo, extra, corpos
 
 
-def _arquivo(tema, s, usados, estilo, exato):
-    items = candidatos(tema, s, usados, so_video=estilo == "filmagem", revisados=True)
+def _arquivo(tema, s, usados, estilo, exato, semente=0, formato=""):
+    def lista(k):
+        return candidatos(k, s, usados, estilo == "filmagem", True, semente, formato)
+
+    items = lista(tema)
     if (
         not exato
         and tema in ("webb", "hubble")
         and re.search(
-            r"\b(capt\w+|registr\w+|fotograf\w+|observ\w+|imagens do|nebulosa|galaxia|estrelas|viu)\b", s
+            r"\b(capt\w+|registr\w+|fotograf\w+|observ\w+|imagens do|nebulosa|galaxia|estrelas|viu|pilares da criacao|pillars of creation)\b",
+            s,
         )
     ):
         alvo = next((a for a in ("nebulosa", "estrela", "galaxia", "materia_escura") if a in temas(s)), None)
@@ -232,14 +243,32 @@ def _arquivo(tema, s, usados, estilo, exato):
         items = [
             r
             for k in assuntos
-            for r in candidatos(k, s, usados, estilo == "filmagem", True)
-            if tema in normal(r["titulo"])
+            for r in lista(k)
+            if tema in normal(r["titulo"]) or (tema == "webb" and "jwst" in normal(r["titulo"]))
         ]
     if estilo == "observacional":
-        items = [r for r in items if r["classe"] in ("imagem", "filmagem")]
+        # Metadata and a visual classifier alone cannot certify a documentary source.
+        items = [r for r in items if r["classe"] in ("imagem", "filmagem") and r["status"] == "revisado"]
     if estilo == "artistico":
         items = [r for r in items if r["classe"] in ("ilustracao", "arte")]
     if not exato:
+        if estilo in ("automatico", "acervo", "observacional") and re.search(
+            r"\b(fotos?|fotografias?|photos?|photographs?)\b", s
+        ):
+            items = [r for r in items if r["classe"] == "imagem"]
+        if tema == "aurora":
+            for query, target in [
+                (
+                    r"\b(boreal|boreais|borealis|luzes do norte|northern lights)\b",
+                    r"\b(borealis|northern lights|boreal)\b",
+                ),
+                (
+                    r"\b(austral|austrais|australis|luzes do sul|southern lights)\b",
+                    r"\b(australis|southern lights|austral)\b",
+                ),
+            ]:
+                if re.search(query, s):
+                    items = [r for r in items if re.search(target, normal(r["titulo"]))]
         if tema in ("juno", "parker") and not re.search(r"\b(lancamento|foguete|decolagem|launch)\b", s):
             items = [r for r in items if "launch" not in normal(r["titulo"])]
         if tema in ("juno", "parker") and re.search(r"\b(lancamento|foguete|decolagem|launch)\b", s):
@@ -257,7 +286,7 @@ def _arquivo(tema, s, usados, estilo, exato):
         items.sort(
             key=lambda r: (
                 r["sha"] in usados,
-                r["classe"] != "arte" if estilo in ("automatico", "artistico") else False,
+                r["classe"] != "arte" if estilo in ("automatico", "artistico") and not detalhes(s) else False,
             )
         )
     for nome in (
@@ -269,15 +298,25 @@ def _arquivo(tema, s, usados, estilo, exato):
         "voyager 2",
         "saturn v",
         "orion",
+        "pillars of creation",
+        "carina",
+        "cassiopeia",
+        "apollo 17",
     ):
         if nome in s:
             items = [r for r in items if nome in normal(r["titulo"] + " " + r["termos"])]
     if exato:
         items = [r for r in items if r["sha"] == exato]
+    elif "pilares da criacao" in s or "pillars of creation" in s:
+        items = [r for r in items if "pillars of creation" in normal(r["titulo"])]
+    elif "grande mancha vermelha" in s:
+        items = [r for r in items if "red spot" in normal(r["titulo"] + " " + r["termos"])]
     return items[0] if items else None
 
 
-def _plano(texto, estilo, usados, anterior, fonte, mapas_locais):
+def _plano(
+    texto, estilo, usados, anterior, fonte, mapas_locais, semente=0, formato="horizontal", interpretacao=None
+):
     alertas = []
     if fonte and not re.fullmatch("[0-9a-f]{64}", fonte):
         import filme
@@ -288,11 +327,11 @@ def _plano(texto, estilo, usados, anterior, fonte, mapas_locais):
         )
     if fonte:
         row = por_sha(fonte)
-        if row["status"] != "revisado":
+        if row["status"] not in ("revisado", "validado_auto"):
             raise ValueError("A referência escolhida não foi revisada.")
         s, tema, motor, mundo, extra, corpos = normal(texto), row["tema"], "foto", "", None, []
     else:
-        s, tema, motor, mundo, extra, corpos = _escolha(texto, anterior)
+        s, tema, motor, mundo, extra, corpos = _escolha(texto, anterior, interpretacao)
     if any(x in s for x in ("filmagem real", "video real", "filmagem de arquivo")):
         estilo = "filmagem"
     if "foto real" in s or "imagem real" in s:
@@ -309,6 +348,26 @@ def _plano(texto, estilo, usados, anterior, fonte, mapas_locais):
         )
     arquivo = estilo in ("observacional", "filmagem", "artistico", "acervo") or fonte
     auto = estilo == "automatico"
+    if auto and tema in PLANETAS.keys() | {
+        "galaxia",
+        "nebulosa",
+        "estrela",
+        "supernova",
+        "vulcao",
+        "satelite",
+        "cometa",
+        "asteroide",
+    }:
+        if re.search(
+            r"\b(fotos?|fotografias?|fotografa|imagens|imagem|photos?|images?|retrato|registro|photographs?)\b",
+            s,
+        ) or (
+            motor in ("globo", "galaxia", "nebulosa", "estrela", "descida")
+            and detalhes(s)
+            and not re.search(r"\b(orbita|gira|rotacao|aneis|pouso|descida|nuvens|solar|pousar)\b", s)
+            and candidatos(tema, s, revisados=True)
+        ):
+            arquivo = True
     if auto and (
         tema in OBSERVACAO
         or motor == "nave_moderna"
@@ -338,7 +397,7 @@ def _plano(texto, estilo, usados, anterior, fonte, mapas_locais):
         arquivo = True
     item = None
     if arquivo or (auto and (motor == "descida" or tema == "nave" and not mundo or "aneis" in s)):
-        item = _arquivo(tema, s, usados, estilo, fonte)
+        item = _arquivo(tema, s, usados, estilo, fonte, semente, formato)
         if not arquivo:
             artes = [
                 r
@@ -348,7 +407,7 @@ def _plano(texto, estilo, usados, anterior, fonte, mapas_locais):
             item = artes[0] if artes else None
         if arquivo and not item:
             raise ValueError(
-                "Sem mídia revisada para "
+                "Sem mídia habilitada para "
                 + tema
                 + " neste estilo. Consulte catalogo_cosmos ou envie uma foto."
             )
@@ -394,7 +453,16 @@ def _plano(texto, estilo, usados, anterior, fonte, mapas_locais):
             alertas.append("Imagem fixa com movimento de câmera.")
         if motor == "ambiente":
             alertas.append("Ilustração fixa com câmera e efeitos em camadas.")
-        return dict(tema=tema, classe=classe, motor=motor, mundo=mundo, midia=resumo(item), avisos=alertas)
+        if item["status"] == "validado_auto":
+            alertas.append("Triagem automática. Confira o crédito e o conteúdo antes de publicar.")
+        plano = dict(tema=tema, classe=classe, motor=motor, mundo=mundo, midia=resumo(item), avisos=alertas)
+        if motor == "foto":
+            from cosmos_atlas import trilha
+
+            info = perfil(item["sha"])
+            if info:
+                plano["camera"] = trilha(item, info, formato, semente)
+        return plano
     if motor not in PLANOS | {
         "globo",
         "descida",
@@ -497,13 +565,27 @@ def produzir_cosmos(
     texturas = mapas()
     for i, texto in enumerate(partes):
         try:
-            p = _plano(texto, estilo, usados, anterior, fontes[i] if fontes else "", texturas)
+            seed = (semente + 7919 * i) % 2147483648
+            interpretacao = {}
+            p = _plano(
+                texto,
+                estilo,
+                usados,
+                anterior,
+                fontes[i] if fontes else "",
+                texturas,
+                seed,
+                formato,
+                interpretacao,
+            )
+            if interpretacao:
+                p["interpretacao"] = interpretacao
             anterior = p["mundo"]
             tempo = segundos_por_cena or max(3, min(12, len(texto.split()) / 2.55 + 0.65))
             n = round(tempo * fps)
             if p["motor"] == "filmagem" and n > round(p["midia"]["duracao"] * fps):
                 raise ValueError("Filmagem mais curta que a tomada.")
-            p.update(texto=texto, inicio=total, quadros=n, semente=(semente + 7919 * i) % 2147483648)
+            p.update(texto=texto, inicio=total, quadros=n, semente=seed)
             total += n
             shots.append(p)
         except (OSError, ValueError) as exc:

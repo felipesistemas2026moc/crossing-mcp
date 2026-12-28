@@ -241,7 +241,7 @@ def metadado(item, tema):
     )
 
 
-def candidatos(http, q, tema, known):
+def candidatos(http, q, tema, known, alta=False):
     items = buscar(http, q)
 
     def rank(item):
@@ -255,6 +255,18 @@ def candidatos(http, q, tema, known):
             continue
         if info["id"] in known or info["classe"] == "grafico":
             continue
+        if alta:
+            originals = [
+                link
+                for link in item.get("links", [])
+                if link.get("rel") == "canonical"
+                and link.get("href", "").lower().endswith((".jpg", ".png"))
+                and (link.get("size") or 0) <= 32 * MIB
+                and (link.get("width") or 1) * (link.get("height") or 1) <= 48_000_000
+            ]
+            if originals:
+                yield dict(info, url=originals[0]["href"])
+                continue
         op = [
             a
             for a in item.get("links", [])
@@ -296,7 +308,8 @@ def curar(args):
             with db:
                 for digest in args.aprovar:
                     changed = db.execute(
-                        "update itens set status='revisado' where sha=? and status='candidato'", (digest,)
+                        "update itens set status='revisado' where sha=? and status in ('candidato','validado_auto')",
+                        (digest,),
                     )
                     if changed.rowcount != 1:
                         raise ValueError("Candidate missing, invalid or already reviewed")
@@ -373,7 +386,7 @@ def importar(args):
                 if pending <= 0:
                     break
                 try:
-                    for info in candidatos(http, q, tema, known):
+                    for info in candidatos(http, q, tema, known, args.alta):
                         if incluir(info):
                             pending -= 1
                         if pending <= 0:
@@ -421,7 +434,8 @@ def importar(args):
 
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("--por-tema", type=int, choices=range(0, 6), default=0)
+    cli.add_argument("--por-tema", type=int, default=0)
+    cli.add_argument("--alta", action="store_true", help="Prefer the canonical NASA JPEG or PNG.")
     cli.add_argument("--exoplanetas", action="store_true")
     cli.add_argument("--reserva-gib", type=float, default=10)
     cli.add_argument("--sem-mapas", action="store_true")
@@ -451,7 +465,7 @@ if __name__ == "__main__":
     cli.add_argument("--titulo")
     cli.add_argument("--autor")
     args = cli.parse_args()
-    if args.por_tema < 0 or not 0 <= args.reserva_gib <= 1024:
+    if not 0 <= args.por_tema <= 100 or not 0 <= args.reserva_gib <= 1024:
         cli.error("invalid limits")
     if args.listar or args.aprovar or args.arte:
         curar(args)

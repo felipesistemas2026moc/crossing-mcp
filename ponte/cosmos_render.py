@@ -29,9 +29,14 @@ def movimento(p, w, h):
 
     def frame(t):
         # Move a virtual camera over a fixed picture. Effects are separate layers.
-        scale = max(w / sw, h / sh) * (1.01 + t * 0.079)
-        x0 = -(sw * scale - w) * (0.45 + 0.1 * t)
-        y0 = -(sh * scale - h) * (0.54 - 0.08 * t)
+        if "camera" in p:
+            from cosmos_atlas import camera
+
+            scale, x0, y0 = camera(p["camera"], t, sw, sh, w, h)
+        else:
+            scale = max(w / sw, h / sh) * (1.01 + t * 0.079)
+            x0 = -(sw * scale - w) * (0.45 + 0.1 * t)
+            y0 = -(sh * scale - h) * (0.54 - 0.08 * t)
         img = cv.warpAffine(foto, np.float32([[scale, 0, x0], [0, scale, y0]]), (w, h), flags=cv.INTER_CUBIC)
         if fx in ("jupiter", "venus", "netuno"):
             vapor = cv.remap(
