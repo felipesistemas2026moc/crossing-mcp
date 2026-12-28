@@ -24,7 +24,7 @@ class Reviewed(unittest.TestCase):
         picks=[1,2,3,3]
         layer=dict(nome='A',grade=[4,1],imagem='gerados/fixture.png',sha256='b'*64,papel='plano',
                    poses=[dict(celula=k,segundo=t/24) for t,k in enumerate(picks)])
-        d=dict(ator='A',acao='parry',fase='defesa',close=True,enquadramento='perfil',quadro_impacto=2)
+        d=dict(ator='A',acao='parry',fase='defesa',close=True,enquadramento='perfil',quadro_impacto=2,efeito='fagulhas')
         self.scene=dict(elenco=['A','B'],cenario='river')
         cues=[dict(tipo='impacto',segundo=2/24,x=.5)]
         scene=dict(self.scene,planos=[dict(duracao=4/24,camadas=[layer],efeitos=[])],
@@ -66,6 +66,7 @@ class Reviewed(unittest.TestCase):
         self.assertEqual(p['camera'][2]['zoom'],1.16)
         self.assertEqual(result['direcao'][0]['correcao']['contagem'],dict(desenho=2,rife=1,protegido=1))
         self.assertEqual(p['semente'],71)
+        self.assertEqual(result['direcao'][0]['efeito'],'fagulhas')
         self.assertNotIn('planos',self.scene)
 
     def test_changed_sheet(self):

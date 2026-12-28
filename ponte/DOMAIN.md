@@ -43,3 +43,13 @@ Use this operator workflow when a correction requires new drawings or new shots.
 4. Call produzir_autonomo with the same arguments and reutilizar set to false. Inspect correcao on each take for the original grid ID, selected drawings, timed cells and counts. Review images and sound before accepting the result. The renderer reads the private sheets and fits the camera again. It does not read the edited movie.
 
 The native planner must accept the request first. Only matching scripts (ignoring case and spacing), cast order, location, aspect ratio, duration and choreography profile can select a sequence. A changed grid or damaged active recipe stops the render. A different request uses the ordinary director. This process teaches a specific sequence through retrieval. It does not fine-tune the neural model or imply audience approval.
+
+## Reviewing motion between drawings
+
+When writing a duel prompt, name the performer in each action. For example, "A uses lightning. B casts fireball." A direct assignment takes priority over a score based on the number of matching tags. Use distinct shots if both actors use the same effect.
+
+The optional offline helper intercalacao_revisada operates on one shot at a time. Pass a list of matching uint8 BGR drawings to registrar with normalized background windows (left, top, right, bottom). Use an empty list for pans or shots without a stable landmark. The helper translates each drawing by at most 2.7 percent of its short edge. Keep a fixed crop with enough headroom for those margins. Inspect the offsets before treating a moving landmark as the background.
+
+Call intercalar(model, art, ids, ticks, n, proteger) with an initialized RIFE model, the registered drawings, one-based original cell IDs, zero-based start frames, total frame count and zero-based indices of intervals to protect. Mark collisions and silhouette changes. Keep the returned candidate frames in a separate timed sheet in order. Set celulas to the returned playback indices and marcas to the frame log. Preserve the original sheet. Preview the result before activating it through the reviewed sequence workflow.
+
+The checks compare line detail, tracked positions and local spacing. They can miss incorrect anatomy and reject useful motion in snow or smoke. Rejected inbetweens stay in the review sheet. The playback list holds the preceding drawing until a valid transition can continue without going backwards.

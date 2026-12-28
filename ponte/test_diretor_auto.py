@@ -92,10 +92,20 @@ class Direcao(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'MAO'):
             d._Sheet(self.atlas[str(len(self.atlas)-1)])
 
+    def test_atribuicao_explicita(self):
+        for p in ('Lia usa o Kamui. Vento usa Katon.', 'Vento casts fireball. Lia activates Kamui.'):
+            result=d.planejar('Lia vs Vento na floresta. '+p,10,'16:9',42)
+            seen={entry.get('efeito'):entry['ator'] for entry in result['direcao']}
+            self.assertEqual((seen['vortice'],seen['cone_fogo']),('Lia','Vento'))
+        with self.assertRaisesRegex(ValueError,'DIRECAO_TECNICA'):
+            d.planejar('Lia vs Vento na floresta. Vento usa Katon. Lia usa Katon.',10,'16:9',42)
+
     def test_proprietario_da_tecnica(self):
         self.sheet('VFX','Light',(4,4),['tecnica:anel lunar','ator:Lia'])
         key=str(len(self.atlas)-1)
         self.atlas[key]['categoria']='efeito'
+        with self.assertRaisesRegex(ValueError,'DIRECAO_TECNICA'):
+            d.planejar('Vento vs Lia na floresta. Vento usa anel lunar.',7,'16:9',42)
         result=d.planejar('Vento vs Lia na floresta com anel lunar',7,'16:9',42)
         fx=result['planos'][-1]['camadas'][-1]
         self.assertEqual((fx['papel'],fx['pai'],fx['encaixe']),('efeito','Lia','contato'))

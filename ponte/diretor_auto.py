@@ -445,6 +445,19 @@ class _Beat:
         return not self.response
 
 
+def _explicit_caster(p,actors,pattern):
+    """Resolve a direct subject, verb and technique before scoring the art."""
+    verb=r'(?:usa|usar|utiliza|ativar?|lanca|invoca|executa|dispara|prepara|uses?|casts?|activates?|unleashes?)'
+    owners=set()
+    for i,actor in enumerate(actors):
+        name=re.escape(_norm(actor.name))
+        if name and re.search(r'\b'+name+r' '+verb+r' (?:(?:o|a|um|uma|seu|sua|the|his|her) ){0,2}(?:'+pattern+r')\b',p):
+            owners.add(i)
+    if len(owners)>1:
+        raise ValueError('DIRECAO_TECNICA: separe as duas ativações da mesma técnica em pedidos distintos.')
+    return next(iter(owners),None)
+
+
 def _powers(p, actors, extras):
     """Match a named effect only to a registered cast member. Never borrow an opponent's power."""
     out = {}
@@ -460,6 +473,9 @@ def _powers(p, actors, extras):
         if not names or not any(_has(p, n) for n in names):
             continue
         selected = [i for i, actor in enumerate(actors) if _norm(actor.name) in values('ator')]
+        named=_explicit_caster(p,actors,'|'.join(map(re.escape,names)))
+        if named is not None:
+            selected=[i for i in selected if i==named]
         key = 'vfx '+names[0]
         if not selected or item['distintas'] < 2:
             missing.add(key)
@@ -631,6 +647,9 @@ def _score(p, actors, frames, rng, perfil, powers=None, extras=(), ritmo=None):
     def caster(effect):
         if effect in powers:
             return powers[effect][0]
+        named=_explicit_caster(p,actors,magic[effect])
+        if named is not None:
+            return named
         import gestos_anime as ga
         specific={'raio':'chidori','cone_fogo':'katon','chama_negra':'amaterasu'}.get(effect)
         if specific and want(specific):

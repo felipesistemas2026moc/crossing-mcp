@@ -76,6 +76,8 @@ def compilar(report):
         _check(indices==row['ids'] and indices)
         _lente(row['lente'], n)
         take = {k:d[k] for k in ('ator','acao','fase','close','enquadramento','quadro_impacto')}
+        if d.get('efeito'):
+            take['efeito']=d['efeito']
         hit = take['quadro_impacto']
         _check(hit is None or 0<=hit<n)
         shots.append(dict(direcao=take,objetivo=row['objetivo'],lente=row['lente'],efeitos=p['efeitos'],

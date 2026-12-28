@@ -1,4 +1,10 @@
-# Crossing MCP 0.3.0-beta.17
+# Crossing MCP 0.3.0-beta.18
+
+## Changes in beta.18
+
+- Honor direct Portuguese and English technique assignments in the duel planner. Report conflicting owners instead of borrowing the other actor's effect.
+- Add offline alignment for reviewed animation cels and checks for loss of line detail, local changes in scale and backward jumps after rejected interpolations.
+- Preserve the effect name on replay. Keep private drawings, training samples and videos in the local library. [Operator guide](ponte/DOMAIN.md#reviewing-motion-between-drawings).
 
 ## Changes in beta.17
 
