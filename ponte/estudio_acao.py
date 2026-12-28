@@ -20,7 +20,7 @@ def recursos_acao() -> dict:
                 nos_redesenho=len(rede_planos.portas())),captura=captura.diagnostico(),previsao=bloqueio.diagnostico(),
                 neural=neural.diagnostico(),redesenho=redesenho.diagnostico(),estilo_onnx=redesenho.diagnostico_onnx(),
                 palco_3d='coreografar_3d ou capturar_3d → avaliar_atores_3d → filmar_3d. Teste em câmera fixa, depois use ambiente floresta, direcao cinema e som_ambiente=true. Grave fichas em salvar_elenco_3d. Para poses externas use combinar_movimentos_3d. exportar_rig_3d requer Blender. Para pintura neural, redesenhar_video com ComfyUI configurado.',
-                cpu=['catalogo_cenas','criar_sequencia','consultar_movimentos','coreografar_3d','capturar_3d','avaliar_atores_3d','filmar_3d','animar_imagem','revisar_continuidade','montar_dialogo','criar_duelo','poses_duelo','importar_poses','montar_poses','animar_poses','planejar_3d','finalizar_movimento'],
+                cpu=['catalogo_cenas','criar_sequencia','consultar_movimentos','coreografar_3d','capturar_3d','avaliar_atores_3d','filmar_3d','animar_imagem','revisar_continuidade','montar_dialogo','criar_duelo','animar_coreografia','poses_duelo','importar_poses','montar_poses','animar_poses','planejar_3d','finalizar_movimento'],
                 direcao='Para planos com fundo, técnicas, efeitos ou poderes use catalogo_cenas e criar_sequencia. Para extrair referências autorizadas use estudar_movimento e consultar_movimentos. Duelo 2D com PNGs do cliente: importar_midia por ator, validar_elenco e criar_duelo com personagens. Nunca substitua elenco ausente. Para coreografia livre, capture ou importe poses. Para fala use voz externa e teste a interpretação.',
                 controle='Use animar_poses com passe esqueleto para controle por pose. Para profundidade use planejar_3d. Use as dimensões, a cadência e os arquivos do fluxo escolhido.',
                 limites='A disponibilidade indica pré-requisitos detectados. Teste um trecho antes de renderizar. Não confunda a projeção de poses 2D com captura de profundidade real.')
@@ -37,13 +37,15 @@ def importar_poses(arquivo:f.Arquivo) -> dict:
     return captura.importar(arquivo)
 
 
-def capturar_movimento(video:f.Arquivo,atores:Literal[1,2]=1,fps:int=24,inicio:float=0.,duracao:float=5.) -> dict:
-    """Extrai articulações de vídeo local com DWPose em tarefa. Revise cobertura, ambiguidades, ocultações e o MP4 guia."""
+def capturar_movimento(video:f.Arquivo,atores:Literal[1,2]=1,fps:int=24,inicio:float=0.,duracao:float=5.,
+                       regiao:tuple[f.Ponto,f.Ponto,f.Ponto,f.Ponto]|None=None) -> dict:
+    """Extrai articulações de vídeo local com DWPose em tarefa. Um ator em plano estável pode usar regiao [x,y,largura,altura] em frações da imagem para localizar o corpo. Revise cobertura, ambiguidades, ocultações e o MP4 guia."""
     import captura
+    captura.validar_regiao(regiao,atores)
     f.recurso(video,('.mp4','.mov'))
     if not captura.diagnostico()['disponivel']:raise ValueError('Instale o perfil movimento ou importe um JSON OpenPose.')
     if not 1<=fps<=60 or not .1<=duracao<=30 or not 0<=inicio<=86400:raise ValueError('Use de 1 a 60 fps e um trecho de 0,1 a 30 s.')
-    return tarefas.iniciar('captura',dict(video=video,atores=atores,fps=fps,inicio=inicio,duracao=duracao))
+    return tarefas.iniciar('captura',dict(video=video,atores=atores,fps=fps,inicio=inicio,duracao=duracao,regiao=regiao))
 
 
 def montar_poses(trechos:list[coreografia.Trecho],fps:int=24) -> dict:

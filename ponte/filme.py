@@ -285,8 +285,10 @@ class Lutador(Dados):
 
 
 from roteiro2d import Plano,Efeito,VidaAnime
+from pauta2d import Encenacao
 
 class Cena(Dados):
+    gesto:Encenacao|None=None
     plano:Plano|None=None
     ambiente_anime:VidaAnime|None=None
     fundo_integral:bool=False
@@ -302,9 +304,9 @@ class Cena(Dados):
     inverter_duelo:bool=False
     direcao_acao:DirecaoAcao|None=None
     elenco:tuple[Literal['hana','vesper'],Literal['hana','vesper']]|None=None
-    personagens:list[Lutador]|None=Field(default=None,min_length=1,max_length=2,description='Arte externa em @duelo ou @mocap. Não combine com elenco.')
+    personagens:list[Lutador]|None=Field(default=None,min_length=1,max_length=2,description='Arte externa em @duelo, @gesto ou @mocap. Não combine com elenco.')
     poses:Arquivo|None=Field(default=None,description='Arquivo de movimento COCO18 normalizado para @mocap.')
-    fonte: Arquivo = Field(description='@1 a @6, arquivo midia/ ou gerados/, ou 3D nativo @aneis, @mundo, @voo, @vale, @tracos para desenho vetorial em camadas, @mocap para dados de pose, @duelo para combate em 9 s, @acao para corpo inteiro em 8 s, personagem animado @apresentador ou @anime com campo anime.')
+    fonte: Arquivo = Field(description='@1 a @6, arquivo midia/ ou gerados/, @gesto para coreografia 2D ou 3D nativo @aneis, @mundo, @voo, @vale, @tracos para desenho vetorial em camadas, @mocap para dados de pose, @duelo para combate em 9 s, @acao para corpo inteiro em 8 s, personagem animado @apresentador ou @anime com campo anime.')
     duracao: float = Field(ge=.1, le=180, description='Segundos exibidos incluindo sobreposições.')
     inicio: float = Field(default=0, ge=0, le=86400, description='Entrada no clipe em segundos, antes do ajuste de velocidade.')
     velocidade: float = Field(default=1, ge=.25, le=4)
@@ -344,9 +346,13 @@ class Cena(Dados):
             raise ValueError('Combine @tracos com uma ficha tracos.')
         if (self.fonte=='@desenho') != bool(self.desenho):raise ValueError('Combine @desenho com uma ficha desenho.')
         if self.desenho:self.desenho.conferir()
-        if self.personagens is not None and self.fonte not in ('@duelo','@mocap'):
-            raise ValueError('ELENCO_FONTE: use personagens em @duelo ou @mocap.')
-        if self.fonte in ('@duelo','@mocap'):
+        if (self.fonte=='@gesto') != bool(self.gesto):
+            raise ValueError('GESTO_FICHA: combine @gesto com a ficha gesto.')
+        if self.gesto:
+            self.gesto.validar_elenco(self)
+        if self.personagens is not None and self.fonte not in ('@duelo','@mocap','@gesto'):
+            raise ValueError('ELENCO_FONTE: use personagens em @duelo, @gesto ou @mocap.')
+        if self.fonte in ('@duelo','@mocap','@gesto'):
             if self.personagens is not None:
                 if self.elenco is not None:
                     raise ValueError('ELENCO_CONFLITO: não misture personagens externos e elenco interno.')
@@ -354,7 +360,7 @@ class Cena(Dados):
                     raise ValueError('ELENCO_INCOMPLETO: envie dois personagens com nome e imagem.')
                 if len({p.nome.casefold() for p in self.personagens})!=len(self.personagens):
                     raise ValueError('ELENCO_NOME: use nomes distintos para os atores.')
-            elif self.elenco is None and not (self.direcao_acao and self.direcao_acao.passe in ('esqueleto','fundo','efeitos')):
+            elif self.elenco is None and not self.gesto and not (self.direcao_acao and self.direcao_acao.passe in ('esqueleto','fundo','efeitos')):
                 raise ValueError('ELENCO_AUSENTE: envie personagens com nome e imagem. Nenhum ator será substituído.')
             elif self.fonte=='@duelo' and self.elenco is not None and self.elenco!=('hana','vesper'):
                 raise ValueError('ELENCO_ORDEM: use inverter_duelo para espelhar o duelo interno.')
@@ -369,7 +375,7 @@ class Cena(Dados):
             if self.inverter_duelo:raise ValueError('Inversão do duelo só se aplica a @duelo.')
             if recurso(self.poses,('.json',)).stat().st_size>16*1024**2:raise ValueError('Use poses de até 16 MiB.')
         elif self.poses:raise ValueError('Use poses apenas com @mocap.')
-        if (self.golpes_duelo or self.fundo_duelo or self.inverter_duelo) and self.fonte not in ('@duelo','@mocap'):
+        if (self.golpes_duelo or (self.fundo_duelo and not self.gesto) or self.inverter_duelo) and self.fonte not in ('@duelo','@mocap'):
             raise ValueError('Os controles de duelo exigem @duelo.')
         if self.fundo_duelo:recurso(self.fundo_duelo,FOTOS)
         if self.fundo_integral and not self.fundo_duelo:
@@ -393,7 +399,7 @@ class Cena(Dados):
             if any(b-a<.20-1e-8 for a,b in zip(pontos,pontos[1:])):
                 raise ValueError('Separe as cinco batidas de ação por 0,2 s ou mais entre 0 e 8 segundos.')
         if self.anime and self.fonte!='@anime':raise ValueError('Use a fonte @anime com a ficha anime.')
-        if self.fonte in ('@plano','@tracos','@desenho','@aneis','@mundo','@voo','@vale','@acao','@duelo','@mocap','@apresentador','@anime'):
+        if self.fonte in ('@plano','@tracos','@gesto','@desenho','@aneis','@mundo','@voo','@vale','@acao','@duelo','@mocap','@apresentador','@anime'):
             return None
         return recurso(self.fonte)
 
@@ -502,7 +508,7 @@ def salvar(filme, anterior=None, contexto_producao=None):
     if anterior and extra.get('arquivo_voz')!=filme.voz:
         extra={k:v for k,v in extra.items() if k not in ('arquivo_voz','voz','interpretacao')}
     dados=dict(anterior=anterior,filme=filme.model_dump(),contexto=extra)
-    compacto=any(c.tracos for c in filme.cenas)
+    compacto=any(c.tracos or c.gesto for c in filme.cenas)
     corpo=json.dumps(dados,ensure_ascii=False,**({'separators':(',',':')} if compacto else {'indent':2})).encode('utf-8')
     if len(corpo)>1024**2:
         raise ValueError('O projeto excede 1 MiB. Exporte planos menores e monte os clipes.')

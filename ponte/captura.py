@@ -433,10 +433,41 @@ def _video(caminho,fps,inicio,duracao,limite,cancel):
                 proc.wait()
 
 
+def _completar_regiao(modelo,rgb,caixa,p,cancel):
+    """Reobserve missing limbs only if both crops agree on the visible torso."""
+    x,y,w,h=caixa
+    for dx,largura in ((.1,w),(-.1,w),(-.1,1.2*w)):
+        if (p[:14,2]>0).all():
+            break
+        if cancel():
+            raise InterruptedError()
+        novo=modelo.corpo(rgb,(x+dx*w,y,largura,h))
+        juntas=np.array([1,2,5,8,11])
+        comuns=juntas[(p[juntas,2]>0)&(novo[juntas,2]>0)]
+        if len(comuns)<3:
+            continue
+        erro=np.linalg.norm((p[comuns,:2]-novo[comuns,:2])*rgb.shape[1::-1],axis=1)
+        if np.median(erro)>.08*h:
+            continue
+        falta=(p[:,2]==0)&(novo[:,2]>0)
+        p[falta]=novo[falta]
+
+
+def validar_regiao(regiao,atores):
+    if regiao is None:
+        return
+    if atores!=1 or not isinstance(regiao,(tuple,list)) or len(regiao)!=4:
+        raise ValueError('Use região [x,y,largura,altura] apenas para um ator.')
+    x,y,w,h=(_numero(n,0,1,'Coordenada da região') for n in regiao)
+    if min(w,h)<.03 or x+w>1.0000001 or y+h>1.0000001:
+        raise ValueError('Região fora do quadro ou menor que 3% da imagem.')
+
+
 def extrair(video:str,atores:int=1,fps:int=24,inicio:float=0.,duracao:float=5.,
-            cancel=lambda:False,progress=lambda v,m:None) -> dict:
+            cancel=lambda:False,progress=lambda v,m:None,regiao=None) -> dict:
     """Amostra até dois corpos em um trecho do vídeo e salva os pontos em gerados/."""
     _inteiro(atores,1,2,'atores')
+    validar_regiao(regiao,atores)
     _inteiro(fps,1,60,'fps')
     _numero(inicio,0,86400,'inicio')
     _numero(duracao,.1,30,'duracao')
@@ -461,10 +492,14 @@ def extrair(video:str,atores:int=1,fps:int=24,inicio:float=0.,duracao:float=5.,
                 if rgb.shape[:2]!=(h,w):
                     raise ValueError('O vídeo mudou de tamanho durante a leitura.')
                 candidatos = []
-                for caixa in modelo.caixas(rgb):
+                caixas = modelo.caixas(rgb) if regiao is None else [
+                    (regiao[0]*w, regiao[1]*h, regiao[2]*w, regiao[3]*h)]
+                for caixa in caixas:
                     if cancel():
                         raise InterruptedError()
                     p = modelo.corpo(rgb,caixa)
+                    if regiao is not None:
+                        _completar_regiao(modelo,rgb,caixa,p,cancel)
                     if np.count_nonzero(p[:,2])>=3:
                         candidatos.append((p,None))
                 leituras.append(candidatos)
@@ -475,6 +510,8 @@ def extrair(video:str,atores:int=1,fps:int=24,inicio:float=0.,duracao:float=5.,
             raise InterruptedError()
         if not leituras:
             raise ValueError('O trecho não contém quadros legíveis.')
+        if regiao is not None:
+            avisos.append('DWPose em região fixa informada. Confira se o mesmo ator permanece no recorte.')
         if len(leituras)<n:
             avisos.append('O trecho terminou antes da duração solicitada.')
         progress(.97,'Associando atores e suavizando trajetórias')

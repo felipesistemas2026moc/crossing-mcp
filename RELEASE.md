@@ -1,4 +1,13 @@
-# Crossing MCP 0.3.0-beta.23
+# Crossing MCP 0.3.0-beta.24
+
+## Changes in beta.24
+
+- Direct a solo or two-actor 2D movement with `animar_coreografia`. Save a score, swap the cast, adjust limb lengths and render the same choreography again.
+- Render a continuous sequence from hand and foot targets, cubic timing, camera cuts, contact checks, wrist effects and ground dust. Supply a single transparent PNG per actor or explicitly choose the built-in vector cast.
+- Import COCO18 tracks. For a single subject in a fixed composition, `capturar_movimento` accepts an optional normalized region for DWPose. It retries missing joints on nearby crops when the torso agrees.
+- The two examples use 95 and 44 authored poses. Custom scores and captured poses do not require generative video weights. This beta assumes a side view. Check feet, occlusion and identity before export.
+
+[2D motion guide](exemplos/MOTION_2D.md)
 
 ## Changes in beta.23
 

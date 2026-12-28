@@ -29,6 +29,7 @@ import wan
 import capacidade
 import estudio_acao, encenacao3d
 import dialogo, pranchas, tracos, elenco2d
+from pauta2d import Partitura, Perfil, Personagem
 import direcao
 import producao, editorial
 from versao import VERSAO
@@ -54,6 +55,7 @@ mcp=CrossingLocal('Crossing',log_level='ERROR',instructions=(
     ('A direção é exclusiva do cliente conectado. Escreva o texto e revise as prévias diretamente. ' if inteligencia.externa() else 'Consulte modelos_ia para uma segunda opinião opcional. ')+
     'Reveja com revisar_arte. Só use preferencias com aprovar ou retirar por solicitação expressa. '
     'Para transferir uma sequência 2D consulte catalogo_coreografias, registre identidades e use transferir_coreografia. Para técnicas em criar_sequencia use dirigir_tecnica e confira gestos e reação. Para geração neural de vídeo use diagnosticar_elenco_neural. Faça rascunho, auditar_anime por ator e exportar_anime_revisado. '
+    'Para reutilizar movimentos 2D entre elencos use animar_coreografia com partitura, modelo ou poses COCO18 e elenco explícito. '
     'Para ação 2D use planejar_movimento, avaliar_movimento_2d e reagir_ambiente. Revise contato e guarda com auditar_continuidade_acao e meça regiões do MP4 com rastrear_acao. Confira inspecionar_continuidade_arte antes de reparar_prancha. Compare o perfil traco em diagnosticar_entremeios e use interpolar_prancha com rede privada protegendo cortes e impactos. '
     'Para duelo com elenco próprio use preparar_duelo com nomes, importar_midia com PNG transparente por ator, validar_elenco e criar_duelo com personagens. Pare se faltar mídia ou houver recusa. Nunca use personagens de exemplo como substitutos. '
     'Para animar arte use animar_imagem com PNG isolado de corpo inteiro ou uma grade de poses desenhadas. '
@@ -88,7 +90,7 @@ def recursos() -> dict:
         recomendacoes={k:dict(fluxo='produzir_ideia → tarefa',orientacao='Envie a gravação do cliente em audio_narracao. Use legendas_prontas ou transcrição local.') if f.voz_cliente() and k in ('narracao','filme_narrado') else dict(fluxo=v[0],orientacao=v[1]) for k,v in capacidade.GUIA.items()},
         modelos=dict(wan=env['wan'],piper=speech.PIPER.is_file() and not f.voz_cliente(),vozes=env['vozes'],whisper=env['whisper'],
         profundidade=(speech.MODELS/'depth-anything-v2-small.onnx').is_file(),voz_windows=os.name=='nt' and not f.voz_cliente()),
-        nativo={'@plano':'Planos 2D com efeitos ou astros procedurais. Consulte catalogo_cenas e criar_sequencia.', '@tracos':'Curvas 2D e poses vetoriais. Use animar_tracos.', '@desenho':'PNG articulado com COCO18 ou grade de desenhos. Use animar_imagem.', '@mocap':'Movimento COCO18 com um ou dois desenhos originais. Use animar_poses.', '@duelo':'Duelo 2D com 2 PNGs externos ou grades transparentes via personagens. validar_elenco, criar_duelo. Elenco interno apenas explícito.', '@aneis':'gigante gasoso com anéis','@mundo':'planeta oceânico','@voo':'voo entre estrelas','@acao':'Hana em ação, corrida, salto e golpe no telhado. Use 8 segundos, intensidade 1 e 60 fps. Para um trecho, ajuste inicio, duracao e velocidade.', '@anime':'atores e desenhos em camadas com poses, expressões, fala e câmera','@vale':'montanhas e reflexos no lago em 3D','@apresentador':'Lume, personagem 2D articulado pela voz e SRT'},
+        nativo={'@gesto':'Partitura 2D com articulações. Use animar_coreografia.', '@plano':'Planos 2D com efeitos ou astros procedurais. Consulte catalogo_cenas e criar_sequencia.', '@tracos':'Curvas 2D e poses vetoriais. Use animar_tracos.', '@desenho':'PNG articulado com COCO18 ou grade de desenhos. Use animar_imagem.', '@mocap':'Movimento COCO18 com um ou dois desenhos originais. Use animar_poses.', '@duelo':'Duelo 2D com 2 PNGs externos ou grades transparentes via personagens. validar_elenco, criar_duelo. Elenco interno apenas explícito.', '@aneis':'gigante gasoso com anéis','@mundo':'planeta oceânico','@voo':'voo entre estrelas','@acao':'Hana em ação, corrida, salto e golpe no telhado. Use 8 segundos, intensidade 1 e 60 fps. Para um trecho, ajuste inicio, duracao e velocidade.', '@anime':'atores e desenhos em camadas com poses, expressões, fala e câmera','@vale':'montanhas e reflexos no lago em 3D','@apresentador':'Lume, personagem 2D articulado pela voz e SRT'},
         limites='Até 100 cenas e 30 minutos. Formatos vertical, horizontal ou quadrado. Até 4K e 60 fps de saída.')
 
 
@@ -195,6 +197,47 @@ def criar_duelo(nome:str='Eclipse',fundo:f.Arquivo|None=None,trilha:f.Arquivo|No
     r.update(atores=[a.nome for a in cena.personagens] if cena.personagens else ['Hana','Vesper'],
              fontes=[dict(nome=a.nome,imagem=a.imagem,sha256=a.sha256) for a in cena.personagens or []],
              substituicoes=[],previas=sorted([.22,1.07,*(golpes or CONTATOS),6.14]))
+    if renderizar:r['exportacao']=exportar(r['projeto'],reutilizar=False)
+    return r
+
+
+@mcp.tool()
+def animar_coreografia(nome:str='Movimento 2D', modelo:Literal['confronto','impulso']|None=None,
+                       partitura:Partitura|None=None, poses:f.Arquivo|None=None,
+                       reutilizar_projeto:f.Id|None=None, internos:list[Personagem]|None=None,
+                       personagens:list[f.Lutador]|None=None, perfis:list[Perfil]|None=None,
+                       fundo:f.Arquivo|None=None, trilha:f.Arquivo|None=None,
+                       resolucao:f.Resolucao='hd', fps:Literal[24,25,30,50,60]=30,
+                       semente:int=42, renderizar:bool=False) -> dict:
+    """Coreografia 2D em CPU. Uma fonte: modelo confronto (6 s, dupla) ou impulso (4 s, solo), partitura dirigida, poses COCO18 de tomada contínua ou reutilizar_projeto. Indique internos (hana e/ou vesper em ordem) ou personagens com um PNG por ator, espada=false e juntas opcionais. Perfis alteram proporções internas. Valida o contato antes de salvar. Use abrir_filme para editar a partitura. Com renderizar=true acompanhe a tarefa."""
+    from pauta2d import Encenacao
+    from tempo_gesto import Movimento
+    if sum(x is not None for x in (modelo,partitura,poses,reutilizar_projeto)) != 1:
+        raise ValueError('GESTO_FONTE: escolha modelo, partitura, poses ou reutilizar_projeto.')
+    if modelo:
+        import repertorio2d
+        partitura=Partitura.model_validate(repertorio2d.criar(modelo))
+    elif poses:
+        import coreografia, leitura2d
+        partitura=Partitura.model_validate(leitura2d.converter(*coreografia.ler(poses)))
+    elif reutilizar_projeto:
+        original,_=f.abrir(reutilizar_projeto)
+        if len(original.cenas)!=1 or not original.cenas[0].gesto:
+            raise ValueError('GESTO_PROJETO: indique uma única cena @gesto.')
+        partitura=original.cenas[0].gesto.partitura
+    elenco=Encenacao(partitura=partitura, internos=internos,
+                      perfis=perfis if perfis is not None else [Perfil() for _ in partitura.atores])
+    cena=f.Cena(fonte='@gesto',duracao=partitura.duracao,gesto=elenco,personagens=personagens,
+                fundo_duelo=fundo,fundo_integral=bool(fundo),semente=semente,intensidade=1.)
+    plano=f.Filme(nome=nome,cenas=[cena],trilha=trilha,resolucao=resolucao,fps=fps,fade=0)
+    artes=elenco2d.carregar(cena) if personagens else []
+    contatos=Movimento(elenco,artes).conferir()
+    r=criar_filme(plano)
+    r.update(atores=internos or [p.nome for p in personagens],substituicoes=[],
+             chaves_por_ator=[len(a) for a in partitura.atores],contatos=contatos,
+             planos=1+sum(a.corte for a in partitura.camera[1:]),
+             quadros=round(fps*partitura.duracao),avisos_arte=[a.avisos for a in artes],
+             limite='A distância usa os punhos do esqueleto nos instantes marcados. Confira o desenho na prévia.')
     if renderizar:r['exportacao']=exportar(r['projeto'],reutilizar=False)
     return r
 

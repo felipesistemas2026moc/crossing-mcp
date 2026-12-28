@@ -38,10 +38,10 @@ def erro(status, mensagem):
 
 def mensagem_ferramenta(exc,nome):
     causa=exc.__cause__
-    if nome in ('caixa_de_arte','entregar_prancha','ficha_entrega','buscar_acervo','inspecionar_prancha','diagnosticar_entremeios','treinar_pranchas','sonorizar_cenas','registrar_atlas','consultar_atlas','treinar_entremeios','consultar_entremeios','interpolar_desenhos','finalizar_movimento','criar_sequencia','estudar_movimento','consultar_movimentos','transferir_estudo','criar_duelo','validar_elenco','animar_poses','criar_filme','sonorizar_duelo','preparar_duelo'):
+    if nome in ('animar_coreografia','caixa_de_arte','entregar_prancha','ficha_entrega','buscar_acervo','inspecionar_prancha','diagnosticar_entremeios','treinar_pranchas','sonorizar_cenas','registrar_atlas','consultar_atlas','treinar_entremeios','consultar_entremeios','interpolar_desenhos','finalizar_movimento','criar_sequencia','estudar_movimento','consultar_movimentos','transferir_estudo','criar_duelo','validar_elenco','animar_poses','criar_filme','sonorizar_duelo','preparar_duelo'):
         # Não inclua os argumentos da requisição ou a exceção interna no erro REST.
         import re
-        achado=re.search(r'(?:ACERVO|ATLAS|ELENCO|SOM|PLANO|ESTUDO|ENTREMEIO)_[A-Z_]+: [^\r\n]+',str(causa or exc))
+        achado=re.search(r'(?:GESTO|ACERVO|ATLAS|ELENCO|SOM|PLANO|ESTUDO|ENTREMEIO)_[A-Z_]+: [^\r\n]+',str(causa or exc))
         if achado:
             return achado.group().split(' [type=')[0][:350]
         if nome in ('criar_duelo','validar_elenco'):

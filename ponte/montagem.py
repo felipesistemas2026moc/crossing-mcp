@@ -223,6 +223,13 @@ class Pista:
             self.methods.add('Desenho · '+palco.metodo)
             self.notes.update(palco.avisos)
             if casar:ref=cinema.media(palco.quadro(c.inicio,0.))
+        elif c.fonte=='@gesto':
+            from palco_gesto import Palco
+            if i not in self.fontes:self.fontes[i]=Palco(w,h,c)
+            tela=self.fontes[i]
+            pixels=tela.quadro(c.inicio+n*c.velocidade/self.fps)
+            self.methods.add('Coreografia 2D · articulações, câmera e efeitos ancorados')
+            if casar:ref=cinema.media(tela.quadro(c.inicio))
         elif c.fonte=='@mocap':
             from coreografia import Movimento
             if i not in self.fontes:self.fontes[i]=Movimento(w,h,c)
@@ -394,6 +401,10 @@ def verificar_previa(filme,cancel=lambda:False):
                 tempos.extend(p.segundo+c.atraso for c in a.camadas for p in c.poses)
                 for t in tempos[:20]:
                     local=round((t-cena.inicio)*pista.fps/cena.velocidade)
+                    if entrada<=local<n-tr:indices.add(inicio+local)
+            if cena.gesto:
+                for evento in cena.gesto.partitura.eventos:
+                    local=round((evento.t-cena.inicio)*pista.fps/cena.velocidade)
                     if entrada<=local<n-tr:indices.add(inicio+local)
             if cena.personagens and cena.fonte=='@duelo':
                 from duelo import CONTATOS

@@ -184,6 +184,10 @@ def avaliar(pedido='',tipo='automatico',duracao=10,resolucao='fullhd',fps=24,arq
         duracao,resolucao,fps=p.resumo()['duracao'],p.resolucao,p.fps
         fontes += [c.fonte for c in p.cenas]+[a for a in (p.trilha,p.voz,p.ambiente) if a]
     alvos=tipos(pedido) if tipo=='automatico' else [tipo]
+    partitura_2d = bool((projeto and any(c.gesto for c in p.cenas))
+                        or re.search(r'(?i)animar_coreografia|@gesto|(?:partitura|coreografia|choreography|motion score) 2d|2d (?:choreography|motion score)',pedido))
+    if tipo=='automatico' and partitura_2d:
+        alvos=['anime']
     if tipo=='automatico' and ((projeto and any(c.personagens for c in p.cenas) and not pedido.strip()) or
             (sum(x.lower().endswith(('.png','.webp')) for x in fontes)>=2 and re.search('(?i)duelo|luta|fight|combate|battle| vs ',pedido) and not re.search('(?i)3d|blender|wan|neural',pedido))):
         alvos=['anime']
@@ -209,7 +213,7 @@ def avaliar(pedido='',tipo='automatico',duracao=10,resolucao='fullhd',fps=24,arq
     invalidos=[]
     ext=[]
     for nome in fontes:
-        if nome in ('@plano','@tracos','@aneis','@mundo','@voo','@vale','@acao','@duelo','@mocap','@desenho','@apresentador','@anime'):continue
+        if nome in ('@plano','@tracos','@aneis','@mundo','@voo','@vale','@acao','@duelo','@mocap','@gesto','@desenho','@apresentador','@anime'):continue
         try:ext.append(f.recurso(nome,f.FOTOS+f.VIDEOS+f.AUDIOS+('.srt','.zip','.json')).suffix.lower())
         except ValueError:invalidos.append(nome[:220])
     from planejamento import orientar,consolidar
@@ -224,7 +228,7 @@ def avaliar(pedido='',tipo='automatico',duracao=10,resolucao='fullhd',fps=24,arq
             if any(e in f.FOTOS for e in ext):
                 fluxo='animar_tracos ou animar_imagem → previa → revisar_continuidade → exportar → tarefa → revisar_fluidez'
                 dica+=' Mosaicos com ângulos, fundos ou cortes diferentes servem de referência. Use como grade apenas desenhos registrados, com poses alinhadas e transparência.'
-            if projeto and any(c.fonte in ('@tracos','@duelo','@mocap') for c in p.cenas):
+            if projeto and any(c.fonte in ('@tracos','@duelo','@mocap','@gesto') for c in p.cenas):
                 fluxo='previa → revisar_continuidade → exportar → tarefa → revisar_fluidez'
             if (re.search(r'(?i)duelo|luta|combate|fight|battle| vs ',pedido) and
                     (re.search(r'(?i)png|personage|elenco|character|custom|atores|transparen',pedido) or any(e in f.FOTOS for e in ext))):
@@ -240,6 +244,11 @@ def avaliar(pedido='',tipo='automatico',duracao=10,resolucao='fullhd',fps=24,arq
                 if not projeto and sum(e in f.FOTOS for e in ext)<2:cond.append('Forneça cenário e desenhos em camadas antes da produção.')
         if chave=='anime' and projeto and any(c.plano for c in p.cenas):
             fluxo='previa → revisar_continuidade → revisar → exportar → tarefa → revisar_fluidez'
+        if chave=='anime' and partitura_2d:
+            fluxo='animar_coreografia → previa → revisar → exportar → tarefa → revisar_fluidez'
+            dica=('Use modelo confronto ou impulso, partitura, poses de capturar_movimento ou reutilizar_projeto. '
+                  'Escolha o elenco explicitamente. Cada PNG individual requer espada=false. Confira contatos e apoios.')
+            cond=[x for x in cond if 'criar_duelo' not in x and 'cenário e desenhos' not in x]
         if chave=='mixagem':
             fluxo='importar_midia → mixar_som → ouvir_trecho'
             if not set(ext).intersection(f.VIDEOS) and not {'montagem','video_ia','atuacao_3d','multivista','redesenho','estilo_onnx','anime'}.intersection(alvos):

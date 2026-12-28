@@ -102,6 +102,14 @@ async def verificar(s,cliente,aprovar,revogar,local=True,estender=None,ativar_te
         curto={t['name'] for t in (await rpc('tools/list'))['tools']}
         assert {'produzir_autonomo','atualizar_acervo','tarefa','perfil_crossing'}<=curto and len(curto)<=12
         assert (await ferramenta('atualizar_acervo',validar_apenas=True))['validar_apenas']
+        assert (await ferramenta('perfil_crossing',modo='anime'))['modo']=='anime'
+        anime={t['name'] for t in (await rpc('tools/list'))['tools']}
+        assert {'animar_coreografia','abrir_filme','capturar_movimento'}<=anime
+        gesto=await ferramenta('animar_coreografia',modelo='confronto',internos=['hana','vesper'])
+        assert gesto['quadros']==180 and len(gesto['contatos'])==3
+        troca=await ferramenta('animar_coreografia',reutilizar_projeto=gesto['projeto'],
+                               internos=['vesper','hana'],perfis=[{'braco':.8},{'braco':1.2}])
+        assert troca['projeto']!=gesto['projeto'] and troca['contatos']==gesto['contatos']
         assert (await ferramenta('perfil_crossing',modo='completo'))['modo']=='completo'
         assert {t['name'] for t in (await rpc('tools/list'))['tools']}==lista
     diag=await ferramenta('diagnosticar')
