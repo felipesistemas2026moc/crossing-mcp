@@ -2,6 +2,14 @@
 
 Pass a narration to `produzir_cosmos`. Each sentence, newline or vertical bar starts a shot. The planner recognizes Portuguese and English, maps named targets to the local catalog and reports the renderer, duration, notices, sources and the text it understood. Explicit names take precedence over the optional local intent classifier. Rendering works offline on CPU.
 
+## Cockpit journeys
+
+For an illustrative flight, use the default automatic style and include both a cockpit view and a wormhole in the shot list. Try `Vista da cabine da nave em órbita da Terra | Entrada do buraco de minhoca | Travessia do buraco de minhoca | Proxima Cen b em rotação | Vista da cabine da nave chegando em Andrômeda`. Check the local catalog for the named world, Earth maps and galaxy imagery first. The preflight manifest marks participating shots with `viagem`.
+
+Adjacent wormhole shots share a camera clock and two seeded star fields. The window frames a moving view, with an escort craft in galaxy shots. Small exoplanets use fictional relief keyed to their catalog names, including a near-horizon perspective for sunrise. Ocean coverage, sky colors, the lens and the journey itself are speculative. This mode does not establish habitability or simulate a physical wormhole.
+
+Explicit sources, an effects list, a fixed camera, a non-default motion policy or a non-automatic style bypass the flight treatment.
+
 ## Temporal reference studies
 
 On a compatible local archive, try `Supernova em expansão | Erupção solar | Estrelas binárias | Quilonova | Jatos polares do buraco negro | Disco de acreção do buraco negro`. Start with `validar_apenas=true` and inspect the per-shot motion preview. These are illustrative CPU effects. A kilonova follows a merger, polar jets and expanding material in the same shot. A supernova can use the expanding shell independently.

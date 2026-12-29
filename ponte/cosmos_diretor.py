@@ -764,8 +764,10 @@ def produzir_cosmos(
     )
     if not erros:
         from cosmos_texto import configurar as configurar_texto
+        from cosmos_voo import planejar as planejar_voo
 
         try:
+            planejar_voo(plan, estilo, movimento_interno, efeitos, camera_fixa, fontes)
             configurar_texto(plan, origem_legendas, legendas_prontas, descricoes, destaques)
         except (ValueError, OSError) as exc:
             erros.append(dict(erro=str(exc) if isinstance(exc, ValueError) else "SRT indisponível."))

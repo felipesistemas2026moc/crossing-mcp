@@ -164,6 +164,13 @@ def quadros(p, w, h, fps, still):
                 if proc.poll() is None:
                     proc.kill()
         return
+    if p.get("viagem"):
+        from cosmos_voo import preparar
+
+        voo = preparar(p, w, h, p["viagem"])
+        for i in [int(0.59 * n)] if still else range(n):
+            yield voo(i / max(n - 1, 1))
+        return
     if motor in ("estrela", "supernova", "voo_luz", "buraco_negro"):
         from cenas_autonomas import _espaco
 
