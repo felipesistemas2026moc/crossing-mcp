@@ -18,7 +18,7 @@ import cosmos_catalogo as cat
 
 
 # The camera atlas handles stills. Here a film has multiple observations per asset.
-def amostras_video(path):
+def amostras_video(path, *, completas=None):
     cap = cv.VideoCapture(str(path))
     try:
         n = int(cap.get(cv.CAP_PROP_FRAME_COUNT))
@@ -40,11 +40,11 @@ def amostras_video(path):
                 h, w = frame.shape[:2]
                 j, i = (h - min(h, w)) // 2, (w - min(h, w)) // 2
                 crop = frame[j : j + min(w, h), i : i + min(w, h)]
-                rgb = cv.resize(crop, (224, 224), interpolation=cv.INTER_AREA)[:, :, ::-1]
-                rgb = np.float32(rgb) / 255
-                rgb -= np.float32([0.48145466, 0.4578275, 0.40821073])
-                rgb /= np.float32([0.26862954, 0.26130258, 0.27577711])
-                pixels.append(np.ascontiguousarray(rgb.transpose(2, 0, 1)))
+                rgb = cv.resize(crop, (224, 224), interpolation=cv.INTER_AREA)
+                pixels.append(atlas.pixel_clip(rgb[:, :, ::-1]))
+                if completas is not None:
+                    resized = cv.resize(frame, (224, 224), interpolation=cv.INTER_AREA)
+                    completas.append(atlas.pixel_clip(resized[:, :, ::-1]))
                 times.append(round(k / fps, 3))
         return pixels, dict(
             fps=round(fps, 4),
@@ -57,36 +57,115 @@ def amostras_video(path):
         cap.release()
 
 
-def extrair(modelos, arquivo):
+def referencias(root=None):
+    """Optional, private learning examples. They never enter the render catalog."""
+    import hashlib
+    import re
+    from PIL import Image
+    from cosmos_descricoes import DESCRICOES
+
+    if root is None:
+        return []
+    root = root.resolve()
+    manifesto = root / "manifesto.json"
+    if manifesto.resolve() != manifesto or not manifesto.is_file():
+        raise ValueError("COSMOS_REFERENCIA: expected manifesto.json")
+    rows = []
+    seen = set()
+    for entry in json.loads(manifesto.read_text(encoding="utf-8")):
+        sha = entry["sha"]
+        name = entry["arquivo"]
+        if (
+            entry["tema"] not in DESCRICOES
+            or sha in seen
+            or not re.fullmatch(r"[a-f0-9]{64}\.(jpg|png)", name)
+            or sha != name[:-4]
+            or not all(str(entry.get(k) or "").strip() for k in ("autor", "pagina", "licenca", "titulo"))
+        ):
+            raise ValueError("COSMOS_REFERENCIA: invalid or repeated record")
+        path = root / name
+        if path.resolve() != path or not path.is_file() or path.stat().st_size > 32 * 1024**2:
+            raise ValueError("COSMOS_REFERENCIA: invalid file")
+        with path.open("rb") as f:
+            if hashlib.file_digest(f, "sha256").hexdigest() != sha:
+                raise ValueError("COSMOS_REFERENCIA: digest mismatch")
+        with Image.open(path, formats=["JPEG", "PNG"]) as im:
+            if im.width * im.height > 48_000_000:
+                raise ValueError("COSMOS_REFERENCIA: dimensions")
+            rows.append(
+                dict(
+                    sha=sha,
+                    tema=entry["tema"],
+                    classe="referencia",
+                    status="referencia_visual",
+                    largura=im.width,
+                    altura=im.height,
+                    fonte=path,
+                )
+            )
+        seen.add(sha)
+    return sorted(rows, key=lambda r: r["sha"])
+
+
+def entradas(root=None):
+    rows = cat.ler("SELECT * FROM itens ORDER BY sha")
+    if not rows:
+        raise ValueError("COSMOS_VAZIO")
+    all_rows = rows + referencias(root)
+    if len({r["sha"] for r in all_rows}) != len(all_rows):
+        raise ValueError("COSMOS_REFERENCIA: duplicate of production media")
+    return all_rows
+
+
+def extrair(modelos, arquivo, refs=None):
     """Compute temporary features once, including native cadence and integrity checks."""
     cv.setNumThreads(2)
     pred = atlas.encoder(modelos / "clip.onnx", modelos / "tokenizer.json")
-    items = cat.ler("SELECT * FROM itens ORDER BY sha")
-    if not items:
-        raise ValueError("COSMOS_VAZIO")
-    vectors, meta, ids = [], [], []
+    items = entradas(refs)
+    vectors, full, meta, ids = [], [], [], []
     keys = list(atlas.CENAS)
     for i, row in enumerate(items, 1):
-        source = cat.caminho(row)
-        if row["classe"] == "filmagem":
-            pixels, data = amostras_video(source)
+        source = row["fonte"] if row["status"] == "referencia_visual" else cat.caminho(row)
+        video = row["classe"] == "filmagem"
+        both = row["classe"] != "textura" and max(row["largura"], row["altura"]) >= 1.1 * min(
+            row["largura"], row["altura"]
+        )
+        if video:
+            extra = []
+            pixels, data = amostras_video(source, completas=extra)
+            features, sims = pred(pixels)
+            v2 = pred(extra)[0].mean(axis=0)
         else:
-            pix, data = atlas.amostra(source)
-            pixels = [pix]
-        features, sims = pred(pixels)
-        if not np.isfinite(features).all() or not np.isfinite(sims).all():
+            pix, data = atlas.amostra(source, completa=both)
+            features, sims = pred(pix if both else [pix])
+            v2 = features[-1]
+            features, sims = features[:1], sims[:1]
+        if not np.isfinite(features).all() or not np.isfinite(sims).all() or not np.isfinite(v2).all():
             raise ValueError("COSMOS_VETORES")
         v = features.mean(axis=0)
         vectors.append(v / max(1e-7, np.linalg.norm(v)))
+        full.append(v2 / max(1e-7, np.linalg.norm(v2)))
         ids.append(row["sha"])
         data["visuais"] = [keys[k] for k in np.argsort(-sims.mean(axis=0))[:4]]
-        if len(pixels) > 1:
+        if video:
             data["por_amostra"] = [[keys[k] for k in np.argsort(-s)[:2]] for s in sims]
         meta.append(json.dumps(data, ensure_ascii=False))
         if i % 100 == 0 or i == len(items):
             print(i, len(items), flush=True)
+    del pred
+    from cosmos_descricoes import vetores
+
+    temas, textos = vetores(modelos)
     with arquivo.open("xb") as out:
-        np.savez_compressed(out, ids=ids, x=np.stack(vectors), metadados=meta)
+        np.savez_compressed(
+            out,
+            ids=ids,
+            x=np.stack(vectors),
+            inteira=np.stack(full),
+            temas=temas,
+            textos=textos,
+            metadados=meta,
+        )
 
 
 def classificar(x, y, x_test):
@@ -95,63 +174,107 @@ def classificar(x, y, x_test):
     return x_test @ weights, weights
 
 
-def treinar(x, rows, meta):
-    labels = sorted({r["tema"] for r in rows})
-    target = np.array([labels.index(r["tema"]) for r in rows])
+def treinar(x, rows, meta, inteira=None, termos=None):
+    import cosmos_visual as vis
+
+    valid, keys, fold, masks = vis.grupos(rows, meta)
+    if not valid.any():
+        raise ValueError("COSMOS_TREINO: missing eligible labels")
+    labels = sorted({r["tema"] for i, r in enumerate(rows) if valid[i]})
+    target = np.array([labels.index(r["tema"]) if valid[i] else -1 for i, r in enumerate(rows)])
     y = np.eye(len(labels), dtype="f")[target]
-    valid = np.array(
-        [r["classe"] != "textura" and r["status"] in ("revisado", "validado_auto") for r in rows]
-    )
-    # Hold identical perceptual hashes together. No frame from a film crosses splits.
-    groups = [m.get("phash", r["sha"]) for r, m in zip(rows, meta)]
-    fold = np.array([int(g[:16], 16) % 5 for g in groups])
-    hits = total = prior = 0
+    if x.ndim != 2 or not x.shape[1] or not np.isfinite(x).all():
+        raise ValueError("COSMOS_VETORES")
+    if inteira is not None and (inteira.shape != x.shape or not np.isfinite(inteira).all()):
+        raise ValueError("COSMOS_VETORES")
+    features = vis.normalizar(x if inteira is None else x + inteira)
+    termos = termos or {}
+    text = np.stack([termos.get(k, np.zeros(x.shape[1], "f")) for k in labels], axis=1)
+    if text.shape != (x.shape[1], len(labels)) or not np.isfinite(text).all():
+        raise ValueError("COSMOS_TEXTO: incompatible embeddings")
     scores = np.zeros_like(y)
+    baseline = np.zeros_like(y)
+    prior = 0
+    assessed = np.zeros(len(rows), bool)
     for k in range(5):
         train, test = valid & (fold != k), valid & (fold == k)
         if not train.any() or not test.any():
             continue
-        scores[test], _ = classificar(x[train], y[train], x[test])
-        hits += int((scores[test].argmax(axis=1) == target[test]).sum())
+        # Both methods use the same targets and test files. Only pixels enter prediction.
+        baseline[test], _ = classificar(x[train], y[train], x[test])
+        model = vis.ajustar(features[train], y[train], text)
+        scores[test] = vis.prever(features[test], model)
         prior += int((target[test] == y[train].sum(axis=0).argmax()).sum())
-        total += int(test.sum())
-    if not valid.any():
-        raise ValueError("COSMOS_TREINO: missing eligible labels")
-    _, weights = classificar(x[valid], y[valid], x[:1])
+        assessed |= test
+    model = vis.ajustar(features[valid], y[valid], text)
+    # Unreviewed candidates get suggestions only. Do not use in-sample predictions for reviewed media.
+    pending = (~valid) & np.array([r["classe"] != "textura" for r in rows])
+    if pending.any():
+        scores[pending] = vis.prever(features[pending], model)
+    result = {}
+    for name, values in (("referencia", baseline), ("visual", scores)):
+        eligible = assessed.copy()
+        stats = vis.avaliar(
+            target[eligible],
+            values[eligible],
+            labels,
+            {k: m[eligible] for k, m in {**masks, "todos": valid, "reserva": fold == 4}.items()},
+            vis.confianca(values[eligible]) if name == "visual" else np.zeros(int(eligible.sum()), bool),
+        )
+        if name == "referencia":
+            stats.pop("confiaveis")
+        result[name] = stats
     return (
         labels,
         scores,
-        weights,
+        model,
         dict(
             amostras=int(valid.sum()),
-            classes=int(len(set(target[valid]))),
-            avaliadas=total,
-            acertos=hits,
+            classes=len(labels),
+            avaliadas=int(assessed.sum()),
+            acertos=result["visual"]["todos"]["acertos"],
             frequente=prior,
-            grupos=len(set(groups)),
+            grupos=len({k for i, k in enumerate(keys) if valid[i]}),
             dobras=5,
+            **result,
         ),
     )
 
 
-def montar(arquivo, destino):
+def montar(arquivo, destino, *, refs=None, minimo_por_tema=0):
     from cosmos_busca import registro
+    from cosmos_descricoes import DESCRICOES
 
-    rows = cat.ler("SELECT * FROM itens ORDER BY sha")
+    rows = entradas(refs)
     with np.load(arquivo, allow_pickle=False) as src:
         if src["ids"].tolist() != [r["sha"] for r in rows]:
             raise ValueError("COSMOS_INDICE: archive changed during analysis")
         x = src["x"]
+        inteira = src["inteira"] if "inteira" in src else None
+        termos = dict(zip(src["temas"].tolist(), src["textos"], strict=True)) if "temas" in src else {}
         meta = [json.loads(m) for m in src["metadados"]]
     if len(x) != len(rows) or len(meta) != len(rows) or not np.isfinite(x).all():
         raise ValueError("COSMOS_INDICE: malformed features")
-    labels, scores, weights, report = treinar(x, rows, meta)
+    from io import BytesIO
+    import cosmos_visual as vis
+
+    counts_per_class = vis.cobertura(rows, meta, DESCRICOES, minimo_por_tema)
+    labels, scores, model, report = treinar(x, rows, meta, inteira, termos)
+    report.update(exemplos=counts_per_class, minimo=min(counts_per_class.values()))
+    confident = vis.confianca(scores)
+    payload = BytesIO()
+    np.savez_compressed(payload, **model)
+    report.update(modelo="visual-v3", descricoes=len(set(labels) & set(termos)))
     counts = Counter()
     values = []
-    for r, m, v in zip(rows, meta, scores):
+    for r, m, v, conf in zip(rows, meta, scores, confident):
+        if r["status"] == "referencia_visual":
+            continue
         d = registro(r, m)
         counts[d["colecao"]] += 1
-        d["afinidade"] = round(float(v[labels.index(r["tema"])]), 5)
+        d["afinidade"] = round(float(v[labels.index(r["tema"])]), 5) if r["tema"] in labels else 0
+        if r["classe"] != "textura" and v.sum() > 0:
+            d["classificacao"] = vis.descrever(v, labels, not conf, r["tema"])
         values.append((r["sha"], json.dumps(d, ensure_ascii=False, allow_nan=False)))
     report.update(
         arquivos=len(values),
@@ -162,13 +285,13 @@ def montar(arquivo, destino):
     destino.touch(exist_ok=False)
     try:
         with closing(sqlite3.connect(destino)) as db, db:
-            db.execute("PRAGMA user_version=2")
+            db.execute("PRAGMA user_version=3")
             db.execute("CREATE TABLE busca (sha TEXT PRIMARY KEY, dados TEXT NOT NULL)")
             db.executemany("INSERT INTO busca VALUES (?,?)", values)
             db.execute("CREATE TABLE classificador (temas TEXT, avaliacao TEXT, pesos BLOB)")
             db.execute(
                 "INSERT INTO classificador VALUES (?,?,?)",
-                (json.dumps(labels), json.dumps(report), weights.astype("<f4").tobytes()),
+                (json.dumps(labels), json.dumps(report), payload.getvalue()),
             )
             if db.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
                 raise ValueError("COSMOS_INDICE: integrity check failed")
@@ -184,8 +307,16 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--modelos", type=Path, required=True)
     parser.add_argument("--destino", type=Path, required=True)
+    parser.add_argument("--referencias", type=Path, help="Private labeled stills with manifesto.json")
+    parser.add_argument(
+        "--minimo-por-tema", type=int, default=10, help="Minimum independent samples for each topic"
+    )
     args = parser.parse_args()
     with TemporaryDirectory() as temp:
         features = Path(temp) / "features.npz"
-        extrair(args.modelos, features)
-        print(json.dumps(montar(features, args.destino)))
+        extrair(args.modelos, features, args.referencias)
+        print(
+            json.dumps(
+                montar(features, args.destino, refs=args.referencias, minimo_por_tema=args.minimo_por_tema)
+            )
+        )

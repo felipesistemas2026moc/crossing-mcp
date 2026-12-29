@@ -1,4 +1,11 @@
-# Crossing MCP 0.3.0-beta.30
+# Crossing MCP 0.3.0-beta.31
+
+## Changes in beta.31
+
+- Cosmos combines full-frame and center views with science descriptions, balanced classification and similarity to local examples. Training and validation run offline on CPU.
+- The index builder checks independent example counts across 66 supported visual topics. Private learning references stay outside the render library.
+- Use `catalogo_cosmos` to check training coverage. Request `revisar_visual=true` to inspect uncertain suggestions and disagreements. A prediction cannot approve a source.
+- Existing v2 archives remain readable. See [Cosmos](exemplos/COSMOS.md) to build and validate a v3 index. Private weights and examples are excluded.
 
 ## Changes in beta.30
 

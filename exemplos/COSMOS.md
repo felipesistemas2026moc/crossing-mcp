@@ -130,11 +130,21 @@ Offline build on Linux after importing and reviewing your own archive, with CLIP
 ```sh
 mkdir -p "$CANDIDATE"
 .venv/bin/python -IB ponte/cosmos_idioma.py "$CANDIDATE/intencao-v2.npz"
-.venv/bin/python -IB ponte/cosmos_indexar.py --modelos "$MODELS" --destino "$CANDIDATE/busca-v2.sqlite"
+.venv/bin/python -IB ponte/cosmos_indexar.py --modelos "$MODELS" --destino "$CANDIDATE/busca-v3.sqlite"
 .venv/bin/python -IB ponte/inventario_visual.py --modelos "$MODELS" --destino "$CANDIDATE/inventario-v2.json"
 ```
 
-Use a fresh private candidate directory. Test the first two files by setting `CROSSING_COSMOS_INDEX` to it. Otherwise they load beside the local catalog. Search still works without them. The language classifier learns short labeled examples. Visual ranking uses cross-fitted linear scores on frozen embeddings. Files with the same perceptual hash and frames from one film stay together. These scores estimate agreement with existing topic labels, not historical accuracy. Textures are indexed separately. No image or video generator is trained.
+Start with a fresh private candidate directory. Set `CROSSING_COSMOS_INDEX` to it for preflight. Without this setting, the server looks beside the catalog and can still load a v2 index. Use the v3 filename only after validation.
+
+### Visual coverage and review
+
+The command checks for ten distinct examples in every topic defined by `cosmos_descricoes.py`. To evaluate a partial collection for development only, pass `--minimo-por-tema 0`. Maps, unreviewed candidates and additional frames or views of the same file do not raise the count. The trainer groups matching perceptual hashes. Inspect near duplicates and verify subject labels before importing.
+
+Optionally add `--referencias /private/stills` to the index command. This directory contains private JPEG or PNG files named by their SHA-256 digest and a UTF-8 `manifesto.json` array. Each entry requires `arquivo` (digest and extension), `sha`, `tema`, `titulo`, `autor`, `pagina` and `licenca`. Keep attribution and source records. Only include material you are authorized to use. These samples are for training and cross-validation only. They never appear among search or render results. Supply this directory on each rebuild.
+
+The classifier combines two views when useful, class descriptions and a local similarity model on frozen CLIP embeddings. Five held-out folds compare the new classifier with a linear baseline on identical samples. The report separates original assets, private examples, reviewed records, videos and per-topic results. Compare the old and new candidates on the original records too. High agreement with catalog labels cannot establish scientific accuracy. This step trains a classifier only.
+
+Call `catalogo_cosmos()` for `exemplos_visuais` and `catalogo_cosmos(revisar_visual=true)` for conflicts or uncertainty. Each prediction gives three suggestions when available and the gap between the two highest scores. Treat a margin below 0.65 as uncertain. The threshold is a review heuristic. Validate it on your own data. Review flags preserve the existing label and approval status.
 
 The third file belongs only in the same workspace's `direcao/` after review. Use `buscar_acervo(colecao="todos", estado="todos", tipo="video")` for private video references. Rebuild after adding media. Labels are suggestions. A study is never a render input and indexing does not approve it. Keep all three files private.
 

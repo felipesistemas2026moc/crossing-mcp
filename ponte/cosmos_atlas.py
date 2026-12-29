@@ -61,7 +61,7 @@ CENAS = {
 }
 
 
-def encoder(modelo, tokenizer, classes=None):
+def encoder(modelo, tokenizer, classes=None, *, somente_texto=False):
     import onnxruntime as ort
     from tokenizers import Tokenizer
 
@@ -86,6 +86,9 @@ def encoder(modelo, tokenizer, classes=None):
 
     labels = vetor(np.zeros((1, 3, 224, 224), np.float32), True)
 
+    if somente_texto:
+        return labels
+
     def analisar(batch):
         emb = vetor(np.stack(batch))
         return emb, emb @ labels.T
@@ -93,18 +96,30 @@ def encoder(modelo, tokenizer, classes=None):
     return analisar
 
 
-def amostra(path):
+def pixel_clip(rgb):
+    pix = np.asarray(rgb, np.float32) / 255
+    pix -= np.float32([0.48145466, 0.4578275, 0.40821073])
+    pix /= np.float32([0.26862954, 0.26130258, 0.27577711])
+    return np.ascontiguousarray(pix.transpose(2, 0, 1))
+
+
+def amostra(path, *, completa=False):
     with Image.open(Path(path), formats=["JPEG", "PNG"]) as im:
         w, h = im.size
         if not (0 < w * h <= 48_000_000):
             raise ValueError("COSMOS_LIMITE")
         im.draft("RGB", (384, 384))
         im.thumbnail((640, 640))
-        img = ImageOps.exif_transpose(im).convert("RGB")
+        img = ImageOps.exif_transpose(im)
+        if "A" in img.getbands() or "transparency" in img.info:
+            # Transparent scientific diagrams often use black ink.
+            img = Image.alpha_composite(Image.new("RGBA", img.size, "white"), img.convert("RGBA"))
+        img = img.convert("RGB")
     crop = ImageOps.fit(img, (224, 224), method=Image.Resampling.BICUBIC)
-    pix = np.asarray(crop, np.float32) / 255
-    pix -= np.float32([0.48145466, 0.4578275, 0.40821073])
-    pix /= np.float32([0.26862954, 0.26130258, 0.27577711])
+    pix = pixel_clip(crop)
+    if completa:
+        # Include context outside the square crop. Only the encoder sees this resize.
+        pix = [pix, pixel_clip(img.resize((224, 224), Image.Resampling.BICUBIC))]
     gray = cv.resize(np.asarray(img.convert("L")), (128, 128), interpolation=cv.INTER_AREA).astype("f")
     freq = cv.dct(gray)[:8, :8].flatten()
     phash = np.packbits(freq > np.median(freq[1:])).tobytes().hex()
@@ -114,7 +129,7 @@ def amostra(path):
     weight = (edges + 4 * local + 0.01) * cv.createHanningWindow((128, 128), cv.CV_32F)
     mm = cv.moments(weight)
     x, y = [round(float(mm[k] / mm["m00"] / 127), 4) for k in ("m10", "m01")]
-    return np.ascontiguousarray(pix.transpose(2, 0, 1)), dict(
+    return pix, dict(
         centro=[x, y],
         phash=phash,
         contraste=round(float(gray.std()), 2),

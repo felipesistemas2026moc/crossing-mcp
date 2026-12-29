@@ -97,13 +97,32 @@ def registro(item, visual):
 @lru_cache(maxsize=2)
 def _indice(path, stamp):
     with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
-        if db.execute("PRAGMA user_version").fetchone()[0] != 2:
+        if db.execute("PRAGMA user_version").fetchone()[0] not in (2, 3):
             raise ValueError("COSMOS_INDICE: incompatible schema")
         return {sha: json.loads(d) for sha, d in db.execute("SELECT sha,dados FROM busca")}
 
 
+@lru_cache(maxsize=2)
+def _cobertura(path, stamp):
+    with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
+        if db.execute("PRAGMA user_version").fetchone()[0] != 3:
+            return {}
+        row = db.execute("SELECT avaliacao FROM classificador").fetchone()
+        return json.loads(row[0]).get("exemplos", {}) if row else {}
+
+
+def cobertura(root):
+    path = root / "busca-v3.sqlite"
+    if not path.is_file() or path.resolve() != path:
+        return {}
+    st = path.stat()
+    return dict(_cobertura(path, (st.st_ino, st.st_mtime_ns, st.st_size)))
+
+
 def indice(root):
-    path = root / "busca-v2.sqlite"
+    path = root / "busca-v3.sqlite"
+    if not path.exists():
+        path = root / "busca-v2.sqlite"
     if not path.is_file():
         return {}
     if path.resolve() != path:
@@ -150,7 +169,7 @@ def pontuar(item, s, meta, estrito=False):
     if estrito and "anotacao" in tags and "anotacao" not in query:
         return None
     score = 8 * len(tags & query) + 2 * len(query & atributos(text))
-    if item["tema"] in {"io","lua","tita","europa","encelado"}:
+    if item["tema"] in {"io", "lua", "tita", "europa", "encelado"}:
         score += 8 * (item["tema"] in title.split())
     score += 12 * len(set(ids) & set(nomes(title)))
     score -= 6 * len((tags - query) & {"equipe", "instrumento", "anotacao", "amostra"})
@@ -163,6 +182,10 @@ def pontuar(item, s, meta, estrito=False):
             score += 1.0
         # Cross-fitted visual score is only a tie-breaker. It cannot override explicit identities.
         score += 2 * max(-1, min(1, meta.get("afinidade", 0)))
+        audit = meta.get("classificacao", {})
+        if audit.get("motivo") == "divergencia" and item.get("status") == "validado_auto":
+            # Preserve hard matches (identity, exact asset, mission) and manual reviews.
+            score -= min(3, 0.5 + 3 * max(0, audit.get("margem", 0)))
         if meta.get("visuais", [""])[0].startswith("rejeitar_") and not query & {
             "instrumento",
             "equipe",

@@ -450,11 +450,17 @@ def resumo(item):
 
 
 def catalogo_cosmos(
-    busca: str = "", limite: int = 8, inicio: int = 0, classe: str = "", colecao: str = ""
+    busca: str = "",
+    limite: int = 8,
+    inicio: int = 0,
+    classe: str = "",
+    colecao: str = "",
+    revisar_visual: bool = False,
 ) -> dict:
     """Busque por astro, fenômeno ou missão. Use inicio=proximo para paginar. Sem busca, lista coleções.
     Filtre por classe (imagem, filmagem, ilustracao, arte, textura) ou por coleção do índice visual.
-    Candidatos exigem revisão. As classificações visuais são estimativas."""
+    Com revisar_visual=true liste divergências e sugestões incertas do índice treinado.
+    As sugestões visuais não alteram o tema ou a aprovação original."""
     from cosmos_movimento import TEMAS, opcoes
     from cosmos_atmosfera import PERFIS
 
@@ -477,6 +483,8 @@ def catalogo_cosmos(
     index = busca_v2.indice(modelos())
 
     def match(it):
+        if revisar_visual and not index.get(it["sha"], {}).get("classificacao", {}).get("revisar"):
+            return False
         return (not classe or it["classe"] == classe) and (
             not colecao or index.get(it["sha"], {}).get("colecao") == colecao
         )
@@ -507,8 +515,20 @@ def catalogo_cosmos(
                 )
                 if match(r)
             ]
+    if revisar_visual:
+
+        def prioridade(it):
+            info = index[it["sha"]]["classificacao"]
+            return (
+                info["motivo"] != "divergencia",
+                -info["margem"] if info["motivo"] == "divergencia" else info["margem"],
+            )
+
+        lista.sort(key=prioridade)
     counts = Counter(index[r["sha"]]["colecao"] for r in lista if r["sha"] in index)
     return dict(
+        exemplos_visuais=busca_v2.cobertura(modelos()) if not inicio and not s else {},
+        classificadas=sum("classificacao" in item for item in index.values()),
         encontrados=len(lista),
         inicio=inicio,
         proximo=inicio + limite if inicio + limite < len(lista) else None,
