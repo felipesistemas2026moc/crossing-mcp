@@ -80,8 +80,7 @@ def preparar(p, w, h):
         direct = cv.exp(-(.32*shadow + .53*overhead + .13*d))
         light = (.04 + .89*direct + (d-shade)*.27).clip(.025, 1)
         textures.append(cv.GaussianBlur(cv.merge((d,light)), (3,3), .65))
-    scale = min(1., 640/max(w, h))
-    width, height = max(2,round(w*scale)), max(2,round(h*scale))
+    width, height = w, h
     v, u = np.mgrid[:height,:width].astype("f")
     u = (u-width*.5)/max(width,height)
     v = (v-height*.5)/max(width,height)
@@ -121,5 +120,5 @@ def preparar(p, w, h):
         rgb = background*trans[...,None]+dark*(1-trans)[...,None]+(lit-dark)*emission[...,None]
         rgb += (rim*(1-trans)*40)[...,None]
         rgb += .36*(rgb-cv.GaussianBlur(rgb,(0,0),1.55))
-        return cv.resize(rgb.clip(0,255).astype("uint8"),(w,h),interpolation=cv.INTER_CUBIC)
+        return rgb.clip(0,255).astype("uint8")
     return frame

@@ -2,6 +2,39 @@
 
 Pass a narration to `produzir_cosmos`. Each sentence, newline or vertical bar starts a shot. The planner recognizes Portuguese and English, maps named targets to the local catalog and reports the renderer, duration, notices, sources and the text it understood. Explicit names take precedence over the optional local intent classifier. Rendering works offline on CPU.
 
+## Cinema on CPU
+
+Call `catalogo_cosmos(busca="cinema 3d")` for the supported shot prompts and local resources. Run `produzir_cosmos` with `validar_apenas=true` first. Inspect `motor`, `mundo`, `direcao` (scene, camera and ordered stages), `avisos` and `erros`. For example
+
+```json
+{"roteiro":"Uma nave atravessa os anéis de Saturno, desvia de blocos de gelo e mergulha na atmosfera com som de propulsão","segundos_por_cena":7,"fps":24,"legendas":false,"semente":42,"validar_apenas":true}
+```
+
+Pass the same request with `validar_apenas=false` and poll `tarefa`. A vertical bar separates independent shots. The built-in sequences cover specific actions and views. Unsupported combinations can still require separate prompts. Missing models, contradictory camera angles, an explicit landing on a gas giant and a request for an uncut orbital descent through clouds are rejected. The opt-in cabin effect is synthesized and can mix under narration. Cloud integration now runs at the requested raster size. Check the cost at preview size before a long render.
+
+Real mission geometry uses a limited arc of baked Cycles views. The other vehicles are simplified solids. Globe and height-field projection, directional lighting, noise, particle trajectories and a cloud-occluded transition are artistic approximations. Quantum optics and density plots are educational diagrams. The renderer does not calculate orbital ephemerides, relativistic ray paths, many-body dynamics or engineering deployment timelines.
+
+### Optional private resource pack
+
+An operator with Blender 4.5, the Python dependencies and an existing Cosmos texture archive can build a fresh directory. Review attribution and the applicable media terms for every source. Place the [Juno](https://science.nasa.gov/resource/juno-3d-model/) and [ISS](https://science.nasa.gov/resource/international-space-station-3d-model/) GLB files as `juno.glb` and `iss.glb` under a trusted, local input folder. Add the [CGI Moon Kit](https://svs.gsfc.nasa.gov/4720/) 5760×2880 unsigned 16-bit displacement TIFF as `luna.tif` and the [MGS MOLA MEGDR](https://pds-geosciences.wustl.edu/mgs/mgs-m-mola-5-megdr-l3-v1/mgsl_300x/meg016/) 16-pixel/degree signed big-endian elevation raster as `mola.img`. Keep the credits with the pack. The first two commands produce 192 rendered views.
+
+```bash
+for model in iss juno; do
+  mkdir -p "$INPUT/$model"
+  blender -b --factory-startup --python-exit-code 1 -P exemplos/cosmos_modelos_blender.py -- "$model" "$INPUT" $(seq 0 95)
+done
+python exemplos/cosmos_instalar_cinema.py "$INPUT" "$STAGING/cinema-v1"
+```
+
+Publish the verified directory as `cinema-v1` in the archive with read-only access for the renderer. The installer refuses an existing destination. Missing optional packs do not prevent use of other scenes. Never expose the operator scripts or an arbitrary Blender script runner as a public MCP tool.
+
+### Audit and optional training
+
+Video manifests include per-shot `auditoria`. Frame count, exact repetitions in a 160×90 luma proxy, mean absolute change and Laplacian variance are measured before subtitles. Dynamic shots that are completely frozen in the proxy fail. Short holds are allowed. Optional small neural heads inspect ten central frames for camera changes and quality symptoms. Their scores are advisory and cannot verify scientific accuracy, subject identity or artistic quality.
+
+To train on your own private studies, provide `estudos.json` as an array of objects with `arquivo` (basename under `clipes/`), `sha256` and `familia` (independent source group). Supply at least six families of decoded clips with ten or more frames each. Run `python ponte/cosmos_aprender_cinema.py STUDIES NEW_FILE.json`. This creates controlled variations and holds out entire families before fitting. Check each confusion matrix, test other material and review clean-shot false alarms before installing a candidate as `cinema-v1/auditoria.json`. Only heads meeting the internal thresholds are exported. The repository ships without private media or trained weights.
+
+
 ## CPU laboratory and starter sequences
 
 Use `catalogo_cosmos(busca="roteiros")` to page through 24 starting scripts. Each entry supplies a script, style and shot length. Always preflight on the target installation. Some sequences require local observations, textures or the optional 3D shot.

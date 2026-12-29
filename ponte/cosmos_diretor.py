@@ -381,6 +381,11 @@ def _plano(
             return cosmos_biblioteca.plano(texto, estilo, movimento, row)
         s, tema, motor, mundo, extra, corpos = normal(texto), row["tema"], "foto", "", None, []
     else:
+        import cosmos_cinema
+
+        cinema = cosmos_cinema.planejar(texto, estilo, movimento, fixa, mapas_locais)
+        if cinema:
+            return cinema
         lab = cosmos_biblioteca.plano(texto, estilo, movimento)
         if lab:
             return lab
@@ -649,7 +654,7 @@ def produzir_cosmos(
     legendas_prontas: str = "",
     idioma_voz: Literal["pt", "en"] = "pt",
 ) -> dict:
-    """Astronomia e física quântica PT/EN. Consulte laboratorio em catalogo_cosmos. Frase ou | por plano. Inspecione antes de validar_apenas=false e tarefa. Fontes por plano (SHA, imagem local ou vazio). Para animar fotos use acervo, movimento_interno obrigatório para vetar fotos estáticas, efeitos por plano (auto, original ou nome de catalogo_cosmos), intensidade de 0.1 a 2. Câmera fixa em fotos e globos. Observacional preserva o registro. Envie uma narração única em audio_narracao. legendas=true usa Whisper local no áudio ou estima tempos pelo roteiro. Use origem_legendas=whisper para exigir transcrição, idioma_voz=pt/en sem tradução, ou legendas_prontas com caminho SRT. descricoes=true ativa chamadas grandes independentes. destaques aceita um texto por plano, "Contexto / Valor" ou vazio para omitir. Para voo entre nuvens use efeito imersao com nome do planeta e sem fonte. Sem rede ou síntese de voz."""
+    """Astronomia e física quântica PT/EN. Consulte cinema e laboratorio em catalogo_cosmos. Frase ou | por plano. Inspecione antes de validar_apenas=false e tarefa. Fontes por plano (SHA, imagem local ou vazio). Para animar fotos use acervo, movimento_interno obrigatório para vetar fotos estáticas, efeitos por plano (auto, original ou nome de catalogo_cosmos), intensidade de 0.1 a 2. Câmera fixa em fotos e globos. Observacional preserva o registro. Envie uma narração única em audio_narracao. legendas=true usa Whisper local no áudio ou estima tempos pelo roteiro. Use origem_legendas=whisper para exigir transcrição, idioma_voz=pt/en sem tradução, ou legendas_prontas com caminho SRT. descricoes=true ativa chamadas grandes independentes. destaques aceita um texto por plano, "Contexto / Valor" ou vazio para omitir. Para voo entre nuvens use efeito imersao com nome do planeta e sem fonte. Sem rede ou síntese de voz."""
     import filme
     from cosmos_movimento import configurar, medir, politica
 

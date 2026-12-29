@@ -130,6 +130,13 @@ def movimento(p, w, h, maximo=4096):
 def quadros(p, w, h, fps, still):
     n = p["quadros"]
     motor = p["motor"]
+    if motor == "cinema":
+        from cosmos_cena3d import preparar
+
+        fn = preparar(p, w, h)
+        for i in [int(0.59 * n)] if still else range(n):
+            yield fn(i / max(n - 1, 1))
+        return
     if motor == "laboratorio":
         from cosmos_laboratorio import preparar
 
@@ -237,7 +244,19 @@ def exportar(plan, progress, cancel):
                     "-i",
                     "pipe:0",
                 ]
-                if plan["audio_narracao"]:
+                from cosmos_propulsao import propulsao
+
+                fx = propulsao(plan, tmp)
+                if fx and plan["audio_narracao"]:
+                    voice = filme.recurso(plan["audio_narracao"], filme.AUDIOS)
+                    cmd += midia.entrada(voice) + midia.entrada(fx) + [
+                        "-filter_complex",
+                        "[1:a]apad[v];[2:a]volume=0.4[s];[v][s]amix=inputs=2:duration=shortest:normalize=0,alimiter=limit=0.96[a]",
+                        "-map", "0:v", "-map", "[a]", "-c:a", "aac", "-b:a", "192k",
+                    ]
+                elif fx:
+                    cmd += midia.entrada(fx) + ["-map", "0:v", "-map", "1:a", "-c:a", "aac", "-b:a", "192k"]
+                elif plan["audio_narracao"]:
                     voice = filme.recurso(plan["audio_narracao"], filme.AUDIOS)
                     cmd += midia.entrada(voice) + [
                         "-map",
@@ -278,7 +297,10 @@ def exportar(plan, progress, cancel):
                     creationflags=midia.FLAGS,
                 )
             count = 0
+            from cosmos_qualidade import Audit
+
             for j, p in enumerate(plan["planos"]):
+                audit = None if still else Audit(p["quadros"])
                 if cancel():
                     raise InterruptedError()
                 overlay = sobrepor(p, w, h, fps, cues) if not still or p.get("destaque") else None
@@ -293,6 +315,7 @@ def exportar(plan, progress, cancel):
                             Image.fromarray(overlay(img, count) if overlay else img).save(f, compress_level=3)
                             outputs.append(f)
                         else:
+                            audit.add(img)
                             proc.stdin.write(overlay(img, count).tobytes())
                         count += 1
                         if still or count % 6 == 1:
@@ -300,6 +323,8 @@ def exportar(plan, progress, cancel):
                                 0.15 + 0.78 * count / (len(plan["planos"]) if still else plan["quadros"]),
                                 f"Plano {j + 1} de {len(plan['planos'])} · {p['motor']}",
                             )
+                if audit:
+                    p["auditoria"] = audit.report(p)
             if proc:
                 proc.stdin.close()
                 if proc.wait(timeout=180):

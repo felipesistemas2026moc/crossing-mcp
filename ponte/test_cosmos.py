@@ -57,7 +57,7 @@ class Cosmos(unittest.TestCase):
 
     def test_01_plan(self):
         doc = plano(
-            "A Terra gira. Satélite em órbita!|Pouso em Júpiter|Espaço-tempo|Uma supernova",
+            "A Terra gira. Satélite em órbita!|Descida em Júpiter|Espaço-tempo|Uma supernova",
             segundos_por_cena=2,
         )
         self.assertTrue(doc["pronto"], doc["erros"])
@@ -65,11 +65,12 @@ class Cosmos(unittest.TestCase):
             [s["motor"] for s in doc["planos"]], ["globo", "satelite", "ambiente", "gravidade", "supernova"]
         )
         self.assertIn("superfície sólida", doc["planos"][2]["avisos"][0])
+        self.assertIn("superfície sólida", plano("Pouso em Júpiter")["erros"][0]["erro"])
         self.assertEqual(doc["quadros"], 240)
         self.assertEqual(
             doc,
             plano(
-                "A Terra gira. Satélite em órbita!|Pouso em Júpiter|Espaço-tempo|Uma supernova",
+                "A Terra gira. Satélite em órbita!|Descida em Júpiter|Espaço-tempo|Uma supernova",
                 segundos_por_cena=2,
             ),
         )

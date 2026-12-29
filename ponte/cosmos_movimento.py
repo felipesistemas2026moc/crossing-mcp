@@ -390,6 +390,9 @@ def escolher(itens, modo):
 
 
 def configurar(p, modo, intensidade, fixa):
+    if p["motor"] == "cinema":
+        p.update(camera_fixa=fixa, intensidade=intensidade)
+        return
     if p["motor"] == "laboratorio":
         # The experiment moves in a fixed frame. No camera-only photo effect.
         p["camera_fixa"] = True

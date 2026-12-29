@@ -543,7 +543,10 @@ def catalogo_cosmos(
 
         lista.sort(key=prioridade)
     counts = Counter(index[r["sha"]]["colecao"] for r in lista if r["sha"] in index)
+    import cosmos_cinema
+
     return dict(
+        cinema=cosmos_cinema.catalogo() if not inicio and (not s or "cinema" in s or "3d" in s) else {},
         laboratorio=lab.listar(chaves, arquivos, inicio, limite),
         exemplos_visuais=busca_v2.cobertura(modelos()) if not inicio and not s else {},
         classificadas=sum("classificacao" in item for item in index.values()),
