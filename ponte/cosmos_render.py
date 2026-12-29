@@ -130,9 +130,19 @@ def movimento(p, w, h, maximo=4096):
 def quadros(p, w, h, fps, still):
     n = p["quadros"]
     motor = p["motor"]
-    if motor == "filmagem":
+    if motor == "laboratorio":
+        from cosmos_laboratorio import preparar
+
+        lab = preparar(p, w, h)
+        for i in [int(0.59 * n)] if still else range(n):
+            yield lab(i / max(n - 1, 1))
+        return
+    if motor in ("filmagem", "animacao"):
         path = caminho(por_sha(p["midia"]["sha"]))
         f = f"fps={fps},scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}"
+        if motor == "animacao":
+            # Keep both detectors and graph axes visible in portrait and square exports.
+            f = f"fps={fps},scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2"
         cmd = (
             midia.BASE
             + midia.entrada(path, (n / 2) / fps if still else 0)

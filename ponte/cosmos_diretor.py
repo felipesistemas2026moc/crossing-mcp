@@ -349,6 +349,7 @@ def _plano(
 
     from cosmos_atmosfera import planejar, PERFIS
     from cosmos_contexto import orientar, especifico
+    import cosmos_biblioteca
 
     alertas = []
     if movimento == "imersao" and fonte:
@@ -376,8 +377,13 @@ def _plano(
         row = por_sha(fonte)
         if row["status"] not in ("revisado", "validado_auto"):
             raise ValueError("A referência escolhida não foi revisada.")
+        if row["classe"] == "animacao":
+            return cosmos_biblioteca.plano(texto, estilo, movimento, row)
         s, tema, motor, mundo, extra, corpos = normal(texto), row["tema"], "foto", "", None, []
     else:
+        lab = cosmos_biblioteca.plano(texto, estilo, movimento)
+        if lab:
+            return lab
         visual, alertas = orientar(texto, anterior)
         s, tema, motor, mundo, extra, corpos = _escolha(visual, anterior, interpretacao)
         if tema in ("tita", "io", "europa", "encelado", "plutao"):
@@ -643,7 +649,7 @@ def produzir_cosmos(
     legendas_prontas: str = "",
     idioma_voz: Literal["pt", "en"] = "pt",
 ) -> dict:
-    """Roteiro astronômico PT/EN. Frase ou | por plano. Inspecione antes de validar_apenas=false e tarefa. Fontes por plano (SHA, imagem local ou vazio). Para animar fotos use acervo, movimento_interno obrigatório para vetar fotos estáticas, efeitos por plano (auto, original ou nome de catalogo_cosmos), intensidade de 0.1 a 2. Câmera fixa em fotos e globos. Observacional preserva o registro. Envie uma narração única em audio_narracao. legendas=true usa Whisper local no áudio ou estima tempos pelo roteiro. Use origem_legendas=whisper para exigir transcrição, idioma_voz=pt/en sem tradução, ou legendas_prontas com caminho SRT. descricoes=true ativa chamadas grandes independentes. destaques aceita um texto por plano, "Contexto / Valor" ou vazio para omitir. Para voo entre nuvens use efeito imersao com nome do planeta e sem fonte. Sem rede ou síntese de voz."""
+    """Astronomia e física quântica PT/EN. Consulte laboratorio em catalogo_cosmos. Frase ou | por plano. Inspecione antes de validar_apenas=false e tarefa. Fontes por plano (SHA, imagem local ou vazio). Para animar fotos use acervo, movimento_interno obrigatório para vetar fotos estáticas, efeitos por plano (auto, original ou nome de catalogo_cosmos), intensidade de 0.1 a 2. Câmera fixa em fotos e globos. Observacional preserva o registro. Envie uma narração única em audio_narracao. legendas=true usa Whisper local no áudio ou estima tempos pelo roteiro. Use origem_legendas=whisper para exigir transcrição, idioma_voz=pt/en sem tradução, ou legendas_prontas com caminho SRT. descricoes=true ativa chamadas grandes independentes. destaques aceita um texto por plano, "Contexto / Valor" ou vazio para omitir. Para voo entre nuvens use efeito imersao com nome do planeta e sem fonte. Sem rede ou síntese de voz."""
     import filme
     from cosmos_movimento import configurar, medir, politica
 
@@ -712,9 +718,17 @@ def produzir_cosmos(
                 p["interpretacao"] = interpretacao
             anterior = p["mundo"] or (p["tema"] if p["tema"] in PLANETAS else "")
             tempo = segundos_por_cena or max(3, min(12, len(texto.split()) / 2.55 + 0.65))
+            if not segundos_por_cena and p["motor"] == "animacao":
+                tempo = min(12, p["midia"]["duracao"])
             n = round(tempo * fps)
-            if p["motor"] == "filmagem" and n > round(p["midia"]["duracao"] * fps):
-                raise ValueError("Filmagem mais curta que a tomada.")
+            if p["motor"] in ("filmagem", "animacao") and n > round(p["midia"]["duracao"] * fps):
+                raise ValueError("Animação mais curta que a tomada." if p["motor"] == "animacao"
+                                 else "Filmagem mais curta que a tomada.")
+            if p["motor"] == "animacao":
+                if fps != 24:
+                    p["avisos"].append("Clipe de 24 fps. A conversão para 30 fps pode repetir quadros.")
+                if formato != "horizontal":
+                    p["avisos"].append("Clipe horizontal com margens para preservar o campo completo.")
             p.update(texto=texto, inicio=total, quadros=n, semente=seed)
             if p.get("movimento") and saida == "video":
                 medir(p, w, h)

@@ -458,12 +458,13 @@ def catalogo_cosmos(
     revisar_visual: bool = False,
 ) -> dict:
     """Busque por astro, fenômeno ou missão. Use inicio=proximo para paginar. Sem busca, lista coleções.
-    Filtre por classe (imagem, filmagem, ilustracao, arte, textura) ou por coleção do índice visual.
+    Use busca="roteiros" para sequências prontas. Consulte laboratorio.itens para cenas procedurais PT/EN. Filtre por classe (imagem, filmagem, ilustracao, arte, textura, animacao) ou por coleção do índice visual.
     Com revisar_visual=true liste divergências e sugestões incertas do índice treinado.
     O canal imagem_e_fonte combina pixels, título e descrição. O campo visual usa apenas pixels. A aprovação é independente."""
     from cosmos_movimento import TEMAS, opcoes
     from cosmos_atmosfera import PERFIS
     from cosmos_temporal import banco
+    import cosmos_biblioteca as lab
 
     if not 1 <= limite <= 50 or len(busca) > 300:
         raise ValueError("COSMOS_BUSCA: use limite de 1 a 50 e até 300 caracteres.")
@@ -478,9 +479,11 @@ def catalogo_cosmos(
     if (
         inicio < 0
         or len(colecao) > 140
-        or classe not in ("", "imagem", "filmagem", "arte", "ilustracao", "textura")
+        or classe not in ("", "imagem", "filmagem", "arte", "ilustracao", "textura", "animacao")
     ):
         raise ValueError("COSMOS_FILTRO: confira início, classe e coleção.")
+    if normal(busca) in ("roteiros", "storyboards") and not (colecao or classe or revisar_visual):
+        return lab.sequencias(inicio, limite)
     index = busca_v2.indice(modelos())
 
     def match(it):
@@ -516,6 +519,19 @@ def catalogo_cosmos(
                 )
                 if match(r)
             ]
+    chaves = lab.pesquisar(busca) if not (revisar_visual or colecao or classe not in ("", "animacao")) else []
+    clips = ler("SELECT * FROM itens WHERE classe='animacao' AND status='revisado' ORDER BY id")
+    arquivos = {r["id"]: r["sha"] for r in clips}
+    if s and not (revisar_visual or colecao) and classe in ("", "animacao"):
+        ids = {lab.PREFIXO + k for k in chaves}
+        palavras = set(normal(busca).split()) - {"da", "de", "a", "do", "o"}
+        novos = [
+            r for r in clips if r["id"] in ids or (
+                palavras and not r["id"].startswith(lab.PREFIXO) and palavras <= set(r["termos"].split())
+            )
+        ]
+        lista = list({r["sha"]: r for r in novos + lista}.values())
+        hits = set(hits) | {r["tema"] for r in novos}
     if revisar_visual:
 
         def prioridade(it):
@@ -528,6 +544,7 @@ def catalogo_cosmos(
         lista.sort(key=prioridade)
     counts = Counter(index[r["sha"]]["colecao"] for r in lista if r["sha"] in index)
     return dict(
+        laboratorio=lab.listar(chaves, arquivos, inicio, limite),
         exemplos_visuais=busca_v2.cobertura(modelos()) if not inicio and not s else {},
         classificadas=sum("classificacao" in item for item in index.values()),
         encontrados=len(lista),
@@ -548,7 +565,7 @@ def catalogo_cosmos(
                 resumo(x),
                 organizacao=index.get(x["sha"]),
                 perfil=x["_perfil"] if "_perfil" in x else perfil(x["sha"]),
-                efeitos_possiveis=opcoes(x["tema"]) if x["classe"] not in ("filmagem", "textura") else [],
+                efeitos_possiveis=opcoes(x["tema"]) if x["classe"] not in ("filmagem", "animacao", "textura") else [],
             )
             for x in lista[inicio : inicio + limite]
         ],

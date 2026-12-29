@@ -2,6 +2,34 @@
 
 Pass a narration to `produzir_cosmos`. Each sentence, newline or vertical bar starts a shot. The planner recognizes Portuguese and English, maps named targets to the local catalog and reports the renderer, duration, notices, sources and the text it understood. Explicit names take precedence over the optional local intent classifier. Rendering works offline on CPU.
 
+## CPU laboratory and starter sequences
+
+Use `catalogo_cosmos(busca="roteiros")` to page through 24 starting scripts. Each entry supplies a script, style and shot length. Always preflight on the target installation. Some sequences require local observations, textures or the optional 3D shot.
+
+Search `catalogo_cosmos(busca="quantum")`, `"astronomy"`, `"orbital"` or `"dupla fenda"`. The `laboratorio` section has its own count and offset, independent of media matches. Its 30 bilingual recipes run without downloaded models or a media archive. Pass the returned `roteiro` or `english` to `produzir_cosmos`. For example
+
+```json
+{"roteiro":"Interferência de dupla fenda | Dupla fenda com marcação de caminho | Tunelamento quântico","segundos_por_cena":6,"qualidade":"hd","fps":24,"legendas":false,"validar_apenas":true}
+```
+
+Inspect the plan, then submit with `validar_apenas=false` and poll `tarefa`. A procedural plan uses `motor=laboratorio` and redraws at output size. For reusable stock, query `classe="animacao"` and pass the reviewed SHA in `fontes`, or use the exact recipe with `estilo="acervo"`. Stock plays at its native duration by default. A shorter shot extracts the beginning. A longer request fails. Prefer 24 fps horizontal for stock. A 30 fps conversion can repeat frames and square or portrait stock uses padding. Use a procedural plan for native portrait composition. Observational and footage requests cannot use these synthetic clips.
+
+### Reading the images
+
+- The stellar transit uses a numerical dimming curve over a limb-darkened disc. The microlensing curve represents unresolved magnification. The binary solves Kepler's equation. The ring uses a thin point lens. Apparent sizes, speeds, spectra, the gravitational wave spiral and pulsar beams are illustrative.
+- Hydrogen clouds sample real orbital densities. Blue and gold separate signs of the wave function, not charges. A moving section reveals the interior of spherical orbitals. These are views of a distribution, never electron trajectories.
+- Wave panels show a rescaled probability density above and the real component below. The finite barrier uses split-step propagation in one dimension. Some incoming energies can exceed the barrier. The two box experiments mix modes 1 and 2 or 1 and 3.
+- Diffraction screens accumulate seeded samples of idealized intensities. The marked-path example distinguishes the two paths and removes the interference term. The Bloch sphere depicts driven rotation, phase or dephasing. The Bell bar represents equal outcomes for ideal linear polarizers on a Phi-plus pair. It does not measure a Bell inequality.
+
+These illustrations omit quantitative axes and are unsuitable for measurement. Verify scientific claims separately. The lab is excluded from photo-classifier training.
+
+### Optional offline builds
+
+Use a new temporary path for each stage. In the same Python environment as the server, render the lab with `python ponte/cosmos_gerar_laboratorio.py /tmp/new-lab`. To limit the batch append e.g. `--only barrier double` to both commands. Review every clip. Then run `python ponte/cosmos_gerar_laboratorio.py /tmp/new-lab --import-reviewed /path/to/cosmos`. IDs are versioned. The importer checks hashes and decoded frames and rejects conflicting IDs.
+
+The optional terrestrial satellite shot uses local global Earth and cloud maps. Set `CROSSING_COSMOS_ARCHIVE` to your archive and run `python exemplos/cosmos_satelite.py /tmp/new-orbit --blender /path/to/blender` using Blender 4.5 in background mode. Review the shot and map credits before running `python exemplos/cosmos_satelite.py /tmp/new-orbit --import-reviewed`. Request `Satélite 3D sobre a Terra` or `3D satellite over Earth` in automatic mode. Cycles renders a wide background once and a bounded transparent spacecraft pass with the planet still visible to reflections. Compositing uses display-space alpha and a matched sensor shift. This shortcut is limited to this camera path, static background lighting and minimal background parallax. Use a fresh full render for large viewpoint changes or dynamic shadow interactions. Neither build exposes arbitrary scripts over MCP.
+
+
 ## Cockpit journeys
 
 For an illustrative flight, use the default automatic style and include both a cockpit view and a wormhole in the shot list. Try `Vista da cabine da nave em órbita da Terra | Entrada do buraco de minhoca | Travessia do buraco de minhoca | Proxima Cen b em rotação | Vista da cabine da nave chegando em Andrômeda`. Check the local catalog for the named world, Earth maps and galaxy imagery first. The preflight manifest marks participating shots with `viagem`.

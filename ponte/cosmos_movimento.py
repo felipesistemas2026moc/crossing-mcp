@@ -390,6 +390,10 @@ def escolher(itens, modo):
 
 
 def configurar(p, modo, intensidade, fixa):
+    if p["motor"] == "laboratorio":
+        # The experiment moves in a fixed frame. No camera-only photo effect.
+        p["camera_fixa"] = True
+        return
     if p["motor"] not in ("foto", "ambiente"):
         if modo in TEMAS:
             raise ValueError("COSMOS_EFEITO: este efeito requer uma imagem.")

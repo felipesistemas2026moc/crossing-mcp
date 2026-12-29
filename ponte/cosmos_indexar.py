@@ -111,7 +111,8 @@ def referencias(root=None):
 
 
 def entradas(root=None):
-    rows = cat.ler("SELECT * FROM itens ORDER BY sha")
+    # Keep synthetic demonstrations out of the reference classifier.
+    rows = cat.ler("SELECT * FROM itens WHERE classe != 'animacao' ORDER BY sha")
     if not rows:
         raise ValueError("COSMOS_VAZIO")
     all_rows = rows + referencias(root)
