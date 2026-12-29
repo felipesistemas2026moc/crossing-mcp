@@ -463,6 +463,7 @@ def catalogo_cosmos(
     O canal imagem_e_fonte combina pixels, título e descrição. O campo visual usa apenas pixels. A aprovação é independente."""
     from cosmos_movimento import TEMAS, opcoes
     from cosmos_atmosfera import PERFIS
+    from cosmos_temporal import banco
 
     if not 1 <= limite <= 50 or len(busca) > 300:
         raise ValueError("COSMOS_BUSCA: use limite de 1 a 50 e até 300 caracteres.")
@@ -536,6 +537,7 @@ def catalogo_cosmos(
         total=sum(x["total"] for x in stats),
         bytes_total=sum(x["bytes"] for x in stats),
         efeitos=[*TEMAS, "imersao"],
+        referencias_movimento=(banco() or {}).get("resumo", {}),
         imersao=dict(mundos=list(PERFIS), uso="Voo procedural sem fonte e com câmera móvel."),
         interpretacao=pred,
         temas=stats if not s else [x for x in stats if x["tema"] in hits],

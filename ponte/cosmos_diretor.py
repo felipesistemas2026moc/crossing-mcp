@@ -98,9 +98,15 @@ def dividir(roteiro):
 
 def _escolha(texto, anterior, interpretacao=None):
     s = normal(texto)
+    if re.search(r"\b(?:kilonova|quilonova)\b", s):
+        if interpretacao is not None:
+            interpretacao.update(fenomeno="quilonova")
+        return s, "estrela", "estrela", "", None, []
     if re.search(r"\b(movie star|rock star|lancamento de (um )?(livro|produto))\b", s):
         raise ValueError("Especifique um tema astronômico.")
     t, pred = assuntos(s)
+    if not t and re.search(r"\b(solar eruption|coronal loops?|solar prominence)\b", s):
+        t = {"sol"}
     if pred and interpretacao is not None:
         interpretacao.update(pred)
     extra = exoplaneta(s)
@@ -428,6 +434,15 @@ def _plano(
         and re.search(r"\b(foto|fotografia|photo|imagem|image)\b", s)
     ):
         movimento = intencao(s, tema, movimento)
+    from cosmos_temporal import EFEITOS
+    if re.search(r"\b(?:kilonova|quilonova)\b", s):
+        if movimento == "original" or estilo in ("filmagem", "observacional", "simulacao"):
+            raise ValueError("COSMOS_QUILONOVA: use uma ilustração animada ou uma fonte específica.")
+        alertas.append("Quilonova ilustrativa sobre fundo estelar. A fonte identifica somente o fundo.")
+    if estilo == "automatico" and movimento in ("automatico", "obrigatorio"):
+        sugestao = intencao(s, tema, movimento)
+        if sugestao in EFEITOS or sugestao == "quilonova":
+            movimento = sugestao
     arquivo = estilo in ("observacional", "filmagem", "artistico", "acervo") or fonte or movimento in TEMAS
     auto = estilo == "automatico"
     if auto and especifico(s):

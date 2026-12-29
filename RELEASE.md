@@ -1,4 +1,10 @@
-# Crossing MCP 0.3.0-beta.34
+# Crossing MCP 0.3.0-beta.35
+
+## Changes in beta.35
+
+- Six CPU effects for binary stars, kilonovae, expanding ejecta, coronal loops, polar jets and accretion disks. The director recognizes Portuguese and English cues.
+- An offline cutter and a small motion classifier learn timing from reviewed clips. Validation holds out each source family. Individual effects can abstain from automatic use.
+- Explicit requests work with compatible stills even without a trained bank. Archive footage and observational requests retain their original motion. No training media or fitted weights ship with the package.
 
 ## Changes in beta.34
 

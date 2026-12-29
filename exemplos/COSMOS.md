@@ -2,6 +2,29 @@
 
 Pass a narration to `produzir_cosmos`. Each sentence, newline or vertical bar starts a shot. The planner recognizes Portuguese and English, maps named targets to the local catalog and reports the renderer, duration, notices, sources and the text it understood. Explicit names take precedence over the optional local intent classifier. Rendering works offline on CPU.
 
+## Temporal reference studies
+
+On a compatible local archive, try `Supernova em expansão | Erupção solar | Estrelas binárias | Quilonova | Jatos polares do buraco negro | Disco de acreção do buraco negro`. Start with `validar_apenas=true` and inspect the per-shot motion preview. These are illustrative CPU effects. A kilonova follows a merger, polar jets and expanding material in the same shot. A supernova can use the expanding shell independently.
+
+Named effects are `ejecta`, `arcos_coronais` (requires a visible solar limb), `binarias`, `quilonova` (both use a dark stellar background), `disco_relativistico` and `jatos_polares`. A named effect takes priority over learned suggestions. Observational mode and archival video preserve the source. Check `catalogo_cosmos.referencias_movimento` for validation counts and eligible automatic suggestions.
+
+The offline operator can supply a JSON list of reviewed single shots. Keep media below the manifest directory. Give crops and re-encodes of the same original the same `familia`. Each clip requires a local path, start and end seconds, a motion label and provenance.
+
+```json
+[{"arquivo":"study.mp4","inicio":2.1,"fim":5.8,"efeito":"ejecta","familia":"simulation-A","origem":"local study","credito":"Studio","natureza":"simulation","descricao":"Shell expands past the star"}]
+```
+
+```sh
+python -IB ponte/cosmos_clipes.py cut cuts.json clips
+python -IB ponte/cosmos_clipes.py train clips/clipes.json candidate
+```
+
+One row is enough to test cutting. Training requires at least two classes with three independent source families each. Use single shots of 0.8 to 12 seconds. A merger sequence uses the same optional `serie` on three successive intervals of the same video in order `binarias`, `jatos_polares`, `ejecta`. The labels `espiral`, `fluxo`, `plasma` and `nebulosa` transfer timing only to existing scripts. They are excluded from classifier scores. Keep source footage, reports and models private.
+
+The trainer decodes up to 33 uniformly spaced samples per clip and measures optical flow and luminance. With only the basic dependencies it trains a small motion classifier. For a visual candidate, add `--modelos /path/to/models` to the training command and use a fresh output directory. This variant uses local `clip.onnx` and `tokenizer.json`, scores eight frames per clip and learns a calibration layer. The encoder stays frozen. Both variants estimate timing from motion.
+
+The source-grouped validation report in `validacao.json` measures labels on held-out videos. It does not measure still-image retrieval, scientific accuracy or artistic quality. Review errors and render a preview before installing only `temporal-v1.json` in the Cosmos index directory. The live director matches stills to eligible examples by grayscale layout. The chosen classifier scores the reference. Conservative per-class checks, shot geometry and the requested subject limit automatic routing. Without a bank, named effects use built-in timing.
+
 ## First render without an archive
 
 ```json

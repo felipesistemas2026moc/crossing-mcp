@@ -36,6 +36,12 @@ TEMAS = {
     "ondas": "agua terra",
     "campo": "magnetismo emaranhado acelerador molecula fraca",
     "fluxo": "voo_luz luz multiverso",
+    "ejecta": "supernova estrela",
+    "binarias": "estrela",
+    "arcos_coronais": "sol",
+    "jatos_polares": "buraco_negro estrela",
+    "disco_relativistico": "buraco_negro",
+    "quilonova": "estrela",
 }
 ORIGINAIS = ("observacional", "filmagem")
 RESTRITO = r"\b(foto real|imagem real|registro real|filmagem real|video real|filmagem de arquivo|documental|documentario|sem efeitos|sem animacao|documentary|real footage|actual photograph|no effects)\b"
@@ -50,6 +56,12 @@ def intencao(texto, tema, modo):
     if modo not in ("obrigatorio", "automatico"):
         return modo
     for nome, padrao in (
+        ("jatos_polares", r"\b(jatos? (?:de plasma|polar(?:es)?|bipolar(?:es)?|relativisticos?)|polar jets?|bipolar jets?|relativistic jets?)\b"),
+        ("quilonova", r"\b(kilonova|quilonova)\b"),
+        ("binarias", r"\b(estrelas? binarias?|par de estrelas|duas estrelas em orbita|binary stars?|binary system|merging neutron stars)\b"),
+        ("ejecta", r"\b(ejecta|ejeta|ejetados?|expanding shell|em expansao|filamentos em expansao)\b"),
+        ("arcos_coronais", r"\b(arcos? coronais|arco coronal|proeminencia solar|erupcao solar|coronal loops?|solar eruption|solar prominence)\b"),
+        ("disco_relativistico", r"\b(disco de acrecao|disco relativistico|accretion dis[ck]|relativistic dis[ck])\b"),
         ("rotacao", r"\b(rotacao|gira|girando|rotate|rotating|rotation|spinning)\b"),
         ("lente", r"lente gravitacional|gravitational lens"),
         ("mares", r"forcas? de mare|tidal|espaguetifica"),
@@ -123,6 +135,7 @@ def inspecionar(path, tema, titulo, pedido, centro=None, livre=False):
     import cv2 as cv
     import numpy as np
     from cosmos_orbita import ler_foto
+    from cosmos_temporal import EFEITOS, RITMOS, buscar
 
     if pedido == "original":
         return None
@@ -144,14 +157,35 @@ def inspecionar(path, tema, titulo, pedido, centro=None, livre=False):
     r, g, b = cv.split(imagem.astype("f"))
     disco = (
         circulo(lum)
-        if set(candidatos) & {"rotacao", "orbita", "correntes", "vortice", "plasma", "mares"}
+        if set(candidatos) & {"rotacao", "orbita", "correntes", "vortice", "plasma", "mares", "arcos_coronais"}
         else None
     )
     energia = cv.GaussianBlur(lum.astype("f"), (0, 0), max(1, min(w, h) * 0.065))
     yy, xx = np.unravel_index(energia.argmax(), energia.shape)
     pico = [float(xx / w), float(yy / h)]
     centro = centro or [0.5, 0.5]
+    # A named action can use its curated pace even when automatic inference abstains.
+    # Never add a second pair of stars or astrophysical jets to a generic star field.
+    estudos = set(candidatos).intersection(EFEITOS)
+    if not explicito:
+        estudos -= {"binarias", "jatos_polares"}
+        if tema != "supernova":
+            estudos.discard("ejecta")
+        if not re.search("flare|prominence|erupt|corona|loop|filament", titulo):
+            estudos.discard("arcos_coronais")
+        if not re.search("disco|disk|accretion|acrecao|horizon", titulo):
+            estudos.discard("disco_relativistico")
+    ref = buscar(lum, estudos, explicito) if estudos else None
+    if not explicito:
+        candidatos = ([ref["efeito"]] if ref else []) + [
+            k for k in candidatos if k not in EFEITOS and k != "quilonova"
+        ]
     for nome in candidatos:
+        if nome in ("binarias", "quilonova") and not livre:
+            if (lum < 65).mean() < .74 or (lum > 240).mean() > .014:
+                continue
+        if nome == "arcos_coronais" and not disco:
+            continue
         if nome in ("vortice", "correntes") and re.search(
             "surface|superficie|magellan|radar|terrain|crater|topograph|tessera|mons|perspective view|3-d perspective|ring of saturn|saturn a ring",
             titulo,
@@ -284,11 +318,37 @@ def inspecionar(path, tema, titulo, pedido, centro=None, livre=False):
             continue
         if nome in ("espiral", "plasma") and min(*pico, 1 - pico[0], 1 - pico[1]) > 0.14:
             centro = pico
-        if nome in ("choque", "lente", "acrecao", "cinzas"):
+        if nome in ("choque", "lente", "acrecao", "cinzas", "disco_relativistico", "binarias", "jatos_polares", "quilonova"):
             centro = [0.5, 0.5]
+        if nome == "ejecta" and min(*centro, 1-centro[0], 1-centro[1]) < .2:
+            centro = [.5, .5]
         if disco and nome in ("rotacao", "vortice", "correntes", "orbita", "plasma", "mares"):
             centro = disco[:2]
-        return dict(efeito=nome, centro=[round(float(a), 6) for a in centro], disco=disco, versao=1)
+        anim = dict(efeito=nome, centro=[round(float(a), 6) for a in centro], disco=disco, versao=1)
+        if nome in RITMOS:
+            ritmo = buscar(lum, {nome}, True)
+            if ritmo and ritmo["similaridade"] >= .53:
+                anim.update(ritmo, criterio="ritmo_curado")
+        if nome == "arcos_coronais":
+            anim["centro"] = disco[:2]
+            # Brightest visible active area along the limb, with room for the arc.
+            theta = np.linspace(0, 2*np.pi, 120, endpoint=False)
+            dx, dy = np.cos(theta)*disco[2]*min(w,h), np.sin(theta)*disco[2]*min(w,h)
+            ox, oy = disco[0]*w, disco[1]*h
+            inside = (ox+1.38*dx > 0) & (ox+1.38*dx < w) & (oy+1.38*dy > 0) & (oy+1.38*dy < h)
+            if not inside.any():
+                continue
+            luz = energia[np.clip((oy+.87*dy).astype(int),0,h-1), np.clip((ox+.87*dx).astype(int),0,w-1)]
+            anim["angulo"] = float(theta[np.where(inside, luz, -1).argmax()])
+        if ref and ref["efeito"] == nome:
+            anim.update(ref)
+        if nome == "jatos_polares" and tema == "buraco_negro":
+            anim["sombra"] = True
+        if nome == "quilonova":
+            from cosmos_temporal import sequencia
+
+            anim.update(sequencia())
+        return anim
     return None
 
 
@@ -307,7 +367,8 @@ def escolher(itens, modo):
                 )
             ),
         )
-    for item in itens[: 12 if modo != "automatico" else 4]:
+    limite = 48 if modo == "arcos_coronais" else (12 if modo != "automatico" else 4)
+    for item in itens[:limite]:
         if item["classe"] == "filmagem":
             if modo not in TEMAS:
                 return item
@@ -341,9 +402,14 @@ def configurar(p, modo, intensidade, fixa):
     anim = p.get("movimento")
     if anim:
         anim["intensidade"] = intensidade
-        if anim["efeito"] in ("exaustao", "lava", "rotacao"):
+        if anim["efeito"] in ("exaustao", "lava", "rotacao", "arcos_coronais"):
             # Keep the emitting region in frame even in portrait crops.
             cx, cy = anim["centro"]
+            if anim["efeito"] == "arcos_coronais":
+                from math import cos, sin
+
+                cx += cos(anim["angulo"]) * .29
+                cy += sin(anim["angulo"]) * .29
             camera = p.setdefault("camera", dict(modo="foco", chaves=[[0.5, 0.5, 1.01], [0.5, 0.5, 1.06]]))
             a, b = camera["chaves"]
             dx, dy = (b[0] - a[0]) / 2, (b[1] - a[1]) / 2

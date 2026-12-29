@@ -10,6 +10,8 @@ import cv2 as cv
 import numpy as np
 from cosmos_orbita import ruido
 from cosmos_particulas import preparar as particulas
+from cosmos_temporal import EFEITOS, RITMOS
+from cosmos_fenomenos import campos, _tempo
 
 
 def suave(x):
@@ -48,6 +50,8 @@ def preparar(foto, config, w, h, rng):
     raio = disco[2] if disco else 0.31
 
     def quadro(t, scale, x0, y0):
+        if nome in RITMOS and config.get("curva"):
+            t = _tempo(t, config["curva"])
         m = scale * unidade
         ox, oy = x0 + sw * scale * cx, y0 + sh * scale * cy
         x = (ax - ox) / m
@@ -68,7 +72,9 @@ def preparar(foto, config, w, h, rng):
         dx = dy = 0.0
         emissao = None
         cor = (255, 214, 155)
-        if nome == "rotacao":
+        if nome in EFEITOS or nome == "quilonova":
+            dx, dy, emissao, cor = campos(config, x, y, t, a, b, vapor, amp, raio)
+        elif nome == "rotacao":
             dx = projecao(x, y, raio, (t - 0.5) * 0.58 * min(amp, 1.45))
         elif nome in ("correntes", "vortice"):
             vort = nome == "vortice"
@@ -230,6 +236,8 @@ def preparar(foto, config, w, h, rng):
                 cv.INTER_LINEAR,
                 borderMode=limite,
             )
+        if nome in ("quilonova", "binarias"):
+            img = cv.convertScaleAbs(img, alpha=.37)
         if emissao is not None:
             luz = cv.resize(emissao, (w, h))
             for i, valor in enumerate(cor):
