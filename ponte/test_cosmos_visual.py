@@ -225,6 +225,30 @@ class Visual(unittest.TestCase):
         z += 10 * (np.exp(4 * (batch @ old["centros"].T - 1)) @ old["local"])
         np.testing.assert_allclose(vis.prever(batch, old), vis.softmax(z / 3), atol=1e-6)
 
+    def test_center_cap_preserves_singletons_and_is_reproducible(self):
+        target = np.eye(3, dtype="f")[[0] * 14 + [1] + [2] * 15]
+        for budget in (3, 8, 30, 5120):
+            trained = vis.ajustar(self.x, target, np.eye(3, dtype="f"), max_centros=budget)
+            self.assertEqual(set(trained["classes_centros"]), {0, 1, 2})
+            self.assertEqual(len(trained["centros"]), min(len(self.x), budget))
+            again = vis.ajustar(self.x, target, np.eye(3, dtype="f"), max_centros=budget)
+            np.testing.assert_array_equal(trained["centros"], again["centros"])
+        for invalid in (0, 2, 5121, 5.0, True):
+            with self.assertRaisesRegex(ValueError, "COSMOS_CENTROS"):
+                vis.ajustar(self.x, target, np.eye(3, dtype="f"), max_centros=invalid)
+
+    def test_center_limit_reaches_each_fold_and_full_model(self):
+        from unittest.mock import patch
+
+        with patch.object(vis, "ajustar", wraps=vis.ajustar) as fit:
+            _, scores, model, report = idx.treinar(self.x, self.rows, self.meta, max_centros=8)
+        self.assertEqual([call.kwargs["max_centros"] for call in fit.call_args_list], [8] * 6)
+        self.assertEqual(report["max_centros"], 8)
+        self.assertEqual(report["centros_visuais"], len(model["centros"]))
+        self.assertEqual(len(model["centros"]), 8)
+        self.assertEqual(report["avaliadas"], 30)
+        np.testing.assert_allclose(scores.sum(1), 1, atol=1e-6)
+
     def test_contrasts_exclude_private_stills_and_textures(self):
         import cosmos_planos_visuais as shots
 

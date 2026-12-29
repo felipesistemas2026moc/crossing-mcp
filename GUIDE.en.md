@@ -4,7 +4,7 @@
 
 [Direct a 3D performance](ponte/PERFORMANCE.md) · [Edit in Blender](ponte/RIG.md) · [Neural redraw](ponte/REDRAW.md)
 
-**0.3.0-beta.33** · [Get started](README.en.md) · [Example projects](exemplos/planos.json) · [Release](https://github.com/felipesistemas2026moc/crossing-mcp/releases/tag/v0.3.0-beta.33)
+**0.3.0-beta.34** · [Get started](README.en.md) · [Example projects](exemplos/planos.json) · [Release](https://github.com/felipesistemas2026moc/crossing-mcp/releases/tag/v0.3.0-beta.34)
 
 [Run the CPU or GPU benchmark and direct a structured sequence](exemplos/SHOT_GUIDE.md).
 

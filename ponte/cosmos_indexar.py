@@ -15,6 +15,7 @@ import cv2 as cv
 import numpy as np
 import cosmos_atlas as atlas
 import cosmos_catalogo as cat
+from cosmos_visual import DEFAULT_CENTERS, MAX_CENTERS
 
 
 # The camera atlas handles stills. Here a film has multiple observations per asset.
@@ -190,7 +191,7 @@ def classificar(x, y, x_test):
     return x_test @ weights, weights
 
 
-def treinar(x, rows, meta, inteira=None, termos=None, siglip2=None):
+def treinar(x, rows, meta, inteira=None, termos=None, siglip2=None, *, max_centros=DEFAULT_CENTERS):
     import cosmos_visual as vis
 
     valid, keys, fold, masks = vis.grupos(rows, meta)
@@ -219,11 +220,11 @@ def treinar(x, rows, meta, inteira=None, termos=None, siglip2=None):
             continue
         # Both methods use the same targets and test files. Only pixels enter prediction.
         baseline[test], _ = classificar(x[train], y[train], x[test])
-        model = vis.ajustar(features[train], y[train], text)
+        model = vis.ajustar(features[train], y[train], text, max_centros=max_centros)
         scores[test] = vis.prever(features[test], model)
         prior += int((target[test] == y[train].sum(axis=0).argmax()).sum())
         assessed |= test
-    model = vis.ajustar(features[valid], y[valid], text)
+    model = vis.ajustar(features[valid], y[valid], text, max_centros=max_centros)
     # Unreviewed candidates get suggestions only. Do not use in-sample predictions for reviewed media.
     pending = (~valid) & np.array([r["classe"] != "textura" for r in rows])
     if pending.any():
@@ -253,6 +254,8 @@ def treinar(x, rows, meta, inteira=None, termos=None, siglip2=None):
             frequente=prior,
             grupos=len({k for i, k in enumerate(keys) if valid[i]}),
             dobras=5,
+            max_centros=max_centros,
+            centros_visuais=len(model["centros"]),
             **result,
         ),
     )
@@ -271,7 +274,10 @@ def exigir_acerto(report, minimo, canal="contexto"):
             raise ValueError(f"COSMOS_META: {canal} top-1 {subset} {hits}/{n}, required {minimo}% with full coverage")
 
 
-def montar(arquivo, destino, *, refs=None, minimo_por_tema=0, acerto_minimo=0, acerto_visual_minimo=0):
+def montar(
+    arquivo, destino, *, refs=None, minimo_por_tema=0, acerto_minimo=0, acerto_visual_minimo=0,
+    max_centros=DEFAULT_CENTERS,
+):
     from cosmos_busca import registro
     from cosmos_descricoes import DESCRICOES
     import cosmos_planos_visuais as planos
@@ -296,7 +302,7 @@ def montar(arquivo, destino, *, refs=None, minimo_por_tema=0, acerto_minimo=0, a
     import cosmos_visual as vis
 
     counts_per_class = vis.cobertura(rows, meta, DESCRICOES, minimo_por_tema)
-    labels, scores, model, report = treinar(x, rows, meta, inteira, termos, siglip2)
+    labels, scores, model, report = treinar(x, rows, meta, inteira, termos, siglip2, max_centros=max_centros)
     if contrastes is not None:
         features = vis.normalizar(x if inteira is None else x + inteira)
         planos.medir(features, contrastes, rows, meta)
@@ -365,6 +371,11 @@ if __name__ == "__main__":
     parser.add_argument("--destino", type=Path, required=True)
     parser.add_argument("--referencias", type=Path, help="Private labeled stills with manifesto.json")
     parser.add_argument(
+        "--max-centros", type=int, default=DEFAULT_CENTERS, choices=range(1, MAX_CENTERS + 1),
+        metavar=f"1..{MAX_CENTERS}",
+        help="Upper bound on visual centers in each fold and the final model (default %(default)s)",
+    )
+    parser.add_argument(
         "--minimo-por-tema", type=int, default=10, help="Minimum independent samples for each topic"
     )
     parser.add_argument("--siglip2", type=Path, help="Optional SigLIP 2 base patch16 224 ONNX vision model")
@@ -394,6 +405,7 @@ if __name__ == "__main__":
                     features,
                     args.destino,
                     refs=args.referencias,
+                    max_centros=args.max_centros,
                     minimo_por_tema=args.minimo_por_tema,
                     acerto_minimo=args.acerto_minimo,
                     acerto_visual_minimo=args.acerto_visual_minimo,

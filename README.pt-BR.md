@@ -1,7 +1,7 @@
 <p align="center"><img src="desktop/web/brand.svg" width="68" alt=""></p>
 <h1 align="center">Crossing MCP</h1>
 <p align="center"><b>Do roteiro ao vídeo, com a IA que você escolher.</b><br>
-0.3.0-beta.33 · Servidor Linux · Cliente Windows opcional · <a href="README.en.md">English</a></p>
+0.3.0-beta.34 · Servidor Linux · Cliente Windows opcional · <a href="README.en.md">English</a></p>
 
 [**Produza cenas de astronomia por roteiro na CPU**](exemplos/COSMOS.md)
 
@@ -63,7 +63,7 @@ Instale na sua máquina Windows ou Linux. O download inclui código, receitas e 
 
 ## Instale
 
-Use Python 3.12 de 64 bits com venv e pip. [Baixe o código da versão](https://github.com/felipesistemas2026moc/crossing-mcp/archive/refs/tags/v0.3.0-beta.33.zip), extraia em uma pasta gravável e abra o terminal nela. O perfil básico atende ao exemplo 3D sem baixar pesos de IA.
+Use Python 3.12 de 64 bits com venv e pip. [Baixe o código da versão](https://github.com/felipesistemas2026moc/crossing-mcp/archive/refs/tags/v0.3.0-beta.34.zip), extraia em uma pasta gravável e abra o terminal nela. O perfil básico atende ao exemplo 3D sem baixar pesos de IA.
 
 **Windows · PowerShell**
 

@@ -154,6 +154,10 @@ Use original titles and keywords in `titulo` and `termos`. Keep assigned labels 
 
 Pass `--acerto-minimo 86` to require 86% combined top-1 on both the original archive and all eligible examples before writing a new index. Incomplete evaluation also fails this check. Pass `--acerto-visual-minimo` with a percentage to require a separate top-1 minimum on pixels alone for both groups. Both checks can run together and default to zero. Test on new sources before deployment.
 
+The trainer uses up to 3,072 examples as centers for local similarity scoring. If your library is larger, try `--max-centros 5120` when building a candidate index. The report records the limit in `max_centros` and the actual count in `centros_visuais`. The same limit applies to every fold and the final model. The global classifier still trains on all eligible training examples. Validation scores include every eligible test example.
+
+Choose a limit from 1 to 5,120 that covers at least one center per represented topic. Above the limit, sampling first reserves one example per topic, then distributes the remaining slots across the other examples. Memory for the dense kernel grows quadratically with the number of centers. Compare per-topic scores, memory use and accuracy on unseen photos before replacing an existing index.
+
 Call `catalogo_cosmos()` for `exemplos_visuais` and `catalogo_cosmos(revisar_visual=true)` for conflicts or uncertainty. Each prediction gives three suggestions when available and the gap between the two highest scores. Treat a margin below 0.65 as uncertain. The threshold is a review heuristic. Validate it on your own data. Review flags preserve the existing label and approval status.
 
 The third file belongs only in the same workspace's `direcao/` after review. Use `buscar_acervo(colecao="todos", estado="todos", tipo="video")` for private video references. Rebuild after adding media. Labels are suggestions. A study is never a render input and indexing does not approve it. Keep all three files private.

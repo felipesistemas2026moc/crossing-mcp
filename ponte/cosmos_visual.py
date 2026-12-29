@@ -2,6 +2,9 @@
 
 import numpy as np
 
+DEFAULT_CENTERS = 3072
+MAX_CENTERS = 5120
+
 
 def normalizar(v):
     return v / np.maximum(np.linalg.norm(v, axis=1, keepdims=True), 1e-7)
@@ -86,9 +89,13 @@ def combinar(features, text, siglip):
     return combined, prompts
 
 
-def ajustar(x, y, texto):
+def ajustar(x, y, texto, *, max_centros=DEFAULT_CENTERS):
     """Combine a global residual with two scales of RBF and per-topic exemplars."""
     n = len(x)
+    if type(max_centros) is not int or not 1 <= max_centros <= MAX_CENTERS:
+        raise ValueError(f"COSMOS_CENTROS: expected an integer between 1 and {MAX_CENTERS}")
+    if max_centros < np.count_nonzero(y.sum(axis=0)):
+        raise ValueError("COSMOS_CENTROS: need at least one center per represented topic")
     mu = x.mean(0)
     a = x - mu
     prior = np.log((y.sum(axis=0) + 0.2) / n)
@@ -112,10 +119,15 @@ def ajustar(x, y, texto):
         v = update + (update - w) * (j / (j + 3))
         w = update
     # Bound the dense solve. Keep a deterministic stratified set of exemplars.
-    if n > 3072:
+    if n > max_centros:
         classes = y.argmax(1)
-        ids = np.concatenate([np.flatnonzero(classes == i) for i in range(y.shape[1])])
-        ids = ids[np.linspace(0, n - 1, 3072, dtype=int)]
+        # Reserve a center per represented topic before sampling the rest.
+        # Even a singleton between two large classes must survive the cap.
+        groups = [np.flatnonzero(classes == i) for i in np.unique(classes)]
+        first = [g[0] for g in groups]
+        rest = np.concatenate([g[1:] for g in groups])
+        take = np.linspace(0, len(rest) - 1, max_centros - len(first), dtype=int)
+        ids = np.concatenate([first, rest[take]])
         x, y = x[ids], y[ids]
     similarity = x @ x.T
 

@@ -1,4 +1,10 @@
-# Crossing MCP 0.3.0-beta.33
+# Crossing MCP 0.3.0-beta.34
+
+## Changes in beta.34
+
+- The offline Cosmos trainer accepts `--max-centros` for both cross-validation and the final fit. The default remains 3,072. Larger libraries can opt in to 5,120 visual centers.
+- Sampling reserves at least one center per represented topic. The training report includes the requested limit and the number actually retained.
+- Existing indexes remain readable. Rebuild to use the new sampling policy. No private images, labels or model weights ship with this release.
 
 ## Changes in beta.33
 
