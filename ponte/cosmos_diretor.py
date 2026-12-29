@@ -212,6 +212,8 @@ def _escolha(texto, anterior, interpretacao=None):
     if "colisao" in t and t & {"galaxia", "andromeda", "via_lactea"}:
         tema = "colisao"
         motor = "fusao_galactica"
+    if tema == "colisao" and t & {"andromeda", "via_lactea"}:
+        raise ValueError("Não há simulação específica da colisão destas galáxias.")
     if tema == "estrela" and evento:
         tema = motor = "supernova"
     if tema == "nave" and "orbita" not in s and not mundo and "moderna" in s:
@@ -227,9 +229,14 @@ def _escolha(texto, anterior, interpretacao=None):
 
 def _arquivo(tema, s, usados, estilo, exato, semente=0, formato="", movimento="original", fixa=False):
     def lista(k):
-        return candidatos(k, s, usados, estilo == "filmagem", True, semente, formato)
+        return candidatos(k, "" if exato else s, usados, estilo == "filmagem", True, semente, formato)
 
     items = lista(tema)
+    if not items and not exato and tema == "osiris" and "bennu" in s:
+        from cosmos_busca import atributos
+
+        if "amostra" in atributos(s):
+            items = lista("asteroide")
     if (
         not exato
         and tema in ("webb", "hubble")
@@ -334,7 +341,9 @@ def _plano(
 ):
     from cosmos_movimento import TEMAS, escolher, inspecionar, intencao
 
-    from cosmos_atmosfera import planejar
+    from cosmos_atmosfera import planejar, PERFIS
+    from cosmos_contexto import orientar, especifico
+
     alertas = []
     if movimento == "imersao" and fonte:
         raise ValueError("COSMOS_IMERSAO: remova a fonte explícita para gerar nuvens em volume.")
@@ -363,7 +372,14 @@ def _plano(
             raise ValueError("A referência escolhida não foi revisada.")
         s, tema, motor, mundo, extra, corpos = normal(texto), row["tema"], "foto", "", None, []
     else:
-        s, tema, motor, mundo, extra, corpos = _escolha(texto, anterior, interpretacao)
+        visual, alertas = orientar(texto, anterior)
+        s, tema, motor, mundo, extra, corpos = _escolha(visual, anterior, interpretacao)
+        if tema in ("tita", "io", "europa", "encelado", "plutao"):
+            mundo = tema
+        if re.search(r"\b(derreteria|derreteriam|derreter|melt here)\b", s):
+            alertas.append("Contexto planetário. Não mostra a fusão do material.")
+        if especifico(s) and estilo == "simulacao":
+            raise ValueError("COSMOS_IDENTIDADE: use o acervo ou forneça uma mídia deste objeto.")
     if any(x in s for x in ("filmagem real", "video real", "filmagem de arquivo")):
         estilo = "filmagem"
     if (
@@ -380,8 +396,25 @@ def _plano(
     if "fotorrealista" in s and estilo == "automatico":
         estilo = "artistico"
     if not fonte and (movimento == "imersao" or tema in (mundo, "nave", "tita")):
+        if (
+            estilo == "automatico"
+            and movimento == "automatico"
+            and not fixa
+            and mundo in PERFIS
+            and tema == mundo
+            and not especifico(s)
+            and re.search(r"\b(nuvem|nuvens|nevoa|atmosfera|atmosphere|clouds?|gases|gas carbonico)\b", s)
+            and not re.search(
+                r"\b(foto\w*|imagem|image|photos?|orbita\w*|orbit\w*|pous\w*|solo|surface|superficie|vista de fora|panoramica|globo)\b",
+                s,
+            )
+        ):
+            if not re.search(r"\b(entr\w*|desc\w*|atravess\w*|voo|voando|through|fly\w*)\b", s):
+                s += " voo entre nuvens"
+                alertas.append("As nuvens ilustram a atmosfera. A composição química não é simulada.")
         voo = planejar(s, "tita" if tema == "tita" else mundo, movimento, estilo, fonte, fixa, intensidade)
         if voo:
+            voo["avisos"].extend(alertas)
             return voo
     if mundo in GIGANTES and motor == "descida":
         alertas.append("Descida pelas nuvens. Este planeta não tem superfície sólida acessível para pouso.")
@@ -397,6 +430,8 @@ def _plano(
         movimento = intencao(s, tema, movimento)
     arquivo = estilo in ("observacional", "filmagem", "artistico", "acervo") or fonte or movimento in TEMAS
     auto = estilo == "automatico"
+    if auto and especifico(s):
+        arquivo = True
     if auto and tema in PLANETAS.keys() | {
         "galaxia",
         "nebulosa",
@@ -448,6 +483,8 @@ def _plano(
     if arquivo or (auto and (motor == "descida" or tema == "nave" and not mundo or "aneis" in s)):
         if arquivo:
             movimento = intencao(s, tema, movimento)
+            if movimento == "automatico" and "eclipse" in s:
+                movimento = "original"
             if motor == "fratura" and movimento != "original":
                 raise ValueError(
                     "COSMOS_FRATURA: use o estilo simulacao com mapa global para fragmentar o planeta."
@@ -658,7 +695,7 @@ def produzir_cosmos(
             configurar(p, modo, intensidade, camera_fixa)
             if interpretacao:
                 p["interpretacao"] = interpretacao
-            anterior = p["mundo"]
+            anterior = p["mundo"] or (p["tema"] if p["tema"] in PLANETAS else "")
             tempo = segundos_por_cena or max(3, min(12, len(texto.split()) / 2.55 + 0.65))
             n = round(tempo * fps)
             if p["motor"] == "filmagem" and n > round(p["midia"]["duracao"] * fps):
@@ -712,6 +749,7 @@ def produzir_cosmos(
     )
     if not erros:
         from cosmos_texto import configurar as configurar_texto
+
         try:
             configurar_texto(plan, origem_legendas, legendas_prontas, descricoes, destaques)
         except (ValueError, OSError) as exc:

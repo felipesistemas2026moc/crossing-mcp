@@ -121,6 +121,23 @@ Add `--validar-auto` only on an operator-controlled staging archive to enable el
 - Try `A Terra gira. | Um satélite orbita a Terra. | Os anéis de Saturno. | Uma nave orbita Kepler-22 b.` with the maps and exoplanet table installed. A missing topic, required map or required archive entry blocks the batch. A keyword match does not guarantee perfect context or correct mission attribution. Review the plan, especially for negations, complex sentences, multiple targets and specific probes.
 - Rotating spheres, atmospheric passes, fragments, particles, star and black hole effects and conceptual physics are stylized. Giant planets have cloud descents. Rocky terrain is an approximate texture projection. Exoplanets use a named catalog entry with an illustrative surface. Orbital motion, gravity, particle interactions and speculative phenomena are educational graphics without physical calibration. A still with overlays remains a still. Exact vehicle dynamics, seamless landings and arbitrary reconstruction of science footage are outside this beta.
 
+## Local discovery and retraining
+
+`catalogo_cosmos` accepts a topic or a mission, `classe` (imagem, arte, ilustracao, textura or filmagem), `colecao`, `limite` and `inicio`. The first page reports collection counts. Follow `proximo` until null. Two topics alternate in results. A missing match for a named object can return zero results. A comparison can carry a planet across shots. Use explicit subjects and inspect the preflight for ambiguous sentences.
+
+Offline build on Linux after importing and reviewing your own archive, with CLIP ONNX and its matching tokenizer in `MODELS`:
+
+```sh
+mkdir -p "$CANDIDATE"
+.venv/bin/python -IB ponte/cosmos_idioma.py "$CANDIDATE/intencao-v2.npz"
+.venv/bin/python -IB ponte/cosmos_indexar.py --modelos "$MODELS" --destino "$CANDIDATE/busca-v2.sqlite"
+.venv/bin/python -IB ponte/inventario_visual.py --modelos "$MODELS" --destino "$CANDIDATE/inventario-v2.json"
+```
+
+Use a fresh private candidate directory. Test the first two files by setting `CROSSING_COSMOS_INDEX` to it. Otherwise they load beside the local catalog. Search still works without them. The language classifier learns short labeled examples. Visual ranking uses cross-fitted linear scores on frozen embeddings. Files with the same perceptual hash and frames from one film stay together. These scores estimate agreement with existing topic labels, not historical accuracy. Textures are indexed separately. No image or video generator is trained.
+
+The third file belongs only in the same workspace's `direcao/` after review. Use `buscar_acervo(colecao="todos", estado="todos", tipo="video")` for private video references. Rebuild after adding media. Labels are suggestions. A study is never a render input and indexing does not approve it. Keep all three files private.
+
 ## Sources and credit
 
 - [Solar System Scope textures](https://www.solarsystemscope.com/textures/) are credited to Solar System Scope under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The renderer reprojects, lights and animates these maps.

@@ -11,6 +11,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from cosmos_importar import TEMAS, normal, pasta
+import cosmos_busca as busca_v2
 
 PLANETAS = {
     "mercurio": "mercury",
@@ -53,10 +54,10 @@ ALIAS = {
     "buraco_negro": "buraco negro|buracos negros|horizonte de eventos|black hole|event horizon|disco de acrecao",
     "supernova": "supernova|supernovas|supernovae|explosao estelar",
     "galaxia": "galaxia|galaxias|galaxy|galaxies",
-    "nebulosa": "nebulosa|nebulosas|nebula|poeira cosmica|poeira interestelar|gases interestelares|nuvem de gas|gas cosmico|cosmic dust",
-    "sol": "sol|solar flare|erupcao solar|superficie solar|coroa solar|sun",
+    "nebulosa": "nebulosa|nebulosas|nebula|poeira cosmica|poeira interestelar|interstellar dust|gases interestelares|nuvem de gas|gas cosmico|cosmic dust",
+    "sol": "sol|solar flare|erupcao solar|superficie solar|coroa solar|solar corona|sun",
     "estrela": "estrela|estrelas|star|stars|superficie estelar|fusao nuclear",
-    "satelite": "satelite|satelites|satellite",
+    "satelite": "satelite|satelites|satellite|satellites",
     "materia_escura": "materia escura|dark matter",
     "multiverso": "multiverso|multiverse|universos paralelos",
     "tempo": "viagem no tempo|viagem temporal|time travel",
@@ -89,12 +90,12 @@ ALIAS = {
     "aurora": "aurora|auroras|luzes do norte|luzes do sul|northern lights|southern lights",
     "microscopio": "microscopio|microscope",
     "telescopio": "telescopio|telescope",
-    "anel": "aneis de saturno|saturn rings|aneis planetarios|anéis|rings",
+    "anel": "aneis de saturno|saturn rings|aneis planetarios|aneis|rings",
     "gps": "gps|sistema de posicionamento global",
-    "colisao": "colisao|colisoes|colidem|collision|colidindo",
+    "colisao": "colisao|colisoes|colidem|collision|colidindo|collides|collide|colliding",
     "agua": "oceano pacifico|oceanos terrestres|pacific ocean",
     "europa": "lua europa|europa de jupiter|europa clipper",
-    "io": "lua io|io de jupiter|vulcoes de io",
+    "io": "lua io|io de jupiter|vulcoes de io|io",
     "ruptura": "despedacando|despedaca|se parte|fragmentacao|explode|explodindo|explosao|destruicao|shatters|explosion",
 }
 
@@ -105,6 +106,11 @@ def raiz():
         if os.environ.get("CROSSING_COSMOS_ARCHIVE")
         else pasta()
     )
+
+
+def modelos():
+    path = os.environ.get("CROSSING_COSMOS_INDEX")
+    return Path(path).resolve() if path else raiz()
 
 
 def ler(query, args=()):
@@ -179,8 +185,106 @@ def temas(s):
 
 
 def assuntos(s):
+    if re.search(
+        r"\b(lua de mel|estrela (de|do) (cinema|rock|futebol)|movie star|rock star|nuvem de dados|aneis (?:da ginasta|de ginastica|de casamento|de noivado)|wedding rings)\b",
+        s,
+    ):
+        return set(), None
+    if re.search(
+        r"\b(?:estrelas? (?:de|da|do) (?:musica|cinema|tv|teatro|esporte|futebol|rock)|pop stars?|movie stars?|rock stars?)\b",
+        s,
+    ):
+        return set(), None
+    if re.search(r"\b(?:por do sol|sunset)\b", s) and re.search(
+        r"\b(?:festa|casamento|aniversario|wedding|party)\b", s
+    ):
+        return set(), None
+    # Resolve relative descriptions before treating "Sun" as a second scene subject.
+    ordinals = (
+        "primeiro segundo terceiro quarto quinto sexto setimo oitavo".split(),
+        "first second third fourth fifth sixth seventh eighth".split(),
+    )
+    planets = ("mercurio", "venus", "terra", "marte", "jupiter", "saturno", "urano", "netuno")
+    for words in ordinals:
+
+        def planet(m):
+            return planets[words.index(m[1])]
+
+        s = re.sub(
+            r"\b("
+            + "|".join(words)
+            + r") (?:planeta|planet) (?:a partir do sol|em relacao ao sol|do sistema solar|a contar do sol|from the sun|in the solar system)\b",
+            planet,
+            s,
+        )
     found = temas(s)
-    if found == {"estrela"} and re.search(r"\b(bercario de estrelas|star nursery|stellar nursery)\b", s):
+    if re.search(r"\b(?:bercarios? de estrelas|star forming regions?|stellar nurser(?:y|ies))\b", s):
+        found -= {"estrela", "telescopio"}
+        found.add("nebulosa")
+    vehicles = found & {"nave", "sonda", "satelite", "telescopio"}
+    if (
+        vehicles
+        and not (found - vehicles) - {"planeta", "sistema", "sol", "anel"}
+        and not re.search(r"\b(satelite natural|natural satellite)\b", s)
+    ):
+        from cosmos_idioma import expressao, inferir
+
+        candidate = expressao(s, modelos()) or inferir(s, modelos())
+        if (
+            candidate
+            and candidate["tema"] in PLANETAS
+            and not ("sol" in found and not re.search(r"\b(?:mais proximo|closest|from the sun)\b", s))
+        ):
+            if re.search(
+                r"\b(?:fotografa|registra|observa|photographs|observes|captures|para o|para a|towards?)\b", s
+            ):
+                vehicles -= {"sonda", "telescopio"}
+            return vehicles | {candidate["tema"]}, candidate
+    if re.search(
+        r"\b(?:nosso satelite natural|satelite natural da terra|earth s natural satellite|natural satellite of earth)\b",
+        s,
+    ):
+        found -= {"terra", "satelite"}
+        found.add("lua")
+    if re.search(r"\b(divisao de cassini|cassini division)\b", s):
+        found.discard("cassini")
+        found.add("saturno")
+    if re.search(r"\b(eclipse do sol|eclipse da lua)\b", s):
+        found.discard("eclipse")
+    if "io" in found and "vulcao" in found:
+        found.discard("vulcao")
+    if re.search(r"\b(?:lua|moon) (?:tita|titan|io|europa|encelado|enceladus)\b", s):
+        found.discard("lua")
+    tags = busca_v2.atributos(s)
+    if "eclipse_solar" in tags:
+        found.add("sol")
+    if "eclipse_lunar" in tags:
+        found.add("lua")
+    if "mancha" in tags:
+        found.add("jupiter")
+    for name in busca_v2.nomes(s):
+        if name == "bennu" and "amostra" in tags:
+            found.update({"osiris", "asteroide"})
+        else:
+            if name == "bennu" and "osiris" not in s:
+                found.discard("osiris")
+            found.add(busca_v2.NOME[name])
+    if found - {"planeta"} in ({"sistema"}, {"sol"}, {"anel"}) and re.search(
+        r"\b(primeiro|segundo|terceiro|quarto|quinto|sexto|setimo|oitavo|mais proximo|maior planeta|second|third|fourth|largest planet|from the sun)\b",
+        s,
+    ):
+        from cosmos_idioma import inferir
+
+        candidate = inferir(s, modelos())
+        if candidate and candidate["tema"] in PLANETAS:
+            return {candidate["tema"]}, candidate
+    if found in ({"estrela"}, {"satelite"}, {"anel"}, {"anel", "planeta"}, {"sistema", "planeta"}):
+        from cosmos_idioma import expressao
+
+        phrase = expressao(s, modelos())
+        if phrase:
+            return {phrase["tema"]}, phrase
+    if found == {"estrela"} and re.search(r"\bstar nursery\b", s):
         return {"nebulosa"}, None
     if "sonda" in found and re.search(
         r"\b(sonda|probe) (fotografa|registra|observa|captures|photographs)\b", s
@@ -190,9 +294,9 @@ def assuntos(s):
             found.remove("sonda")
     if found and found != {"planeta"}:
         return found, None
-    from cosmos_idioma import inferir
+    from cosmos_idioma import expressao, inferir
 
-    pred = inferir(s, raiz())
+    pred = inferir(s, modelos()) or expressao(s, modelos())
     if found and pred and pred["tema"] not in PLANETAS:
         return found, None
     return ({pred["tema"]}, pred) if pred else (found, None)
@@ -271,6 +375,7 @@ def candidatos(tema, s, usados=(), so_video=False, revisados=False, semente=0, f
         "for",
     }
     out = []
+    indice = busca_v2.indice(modelos()) if rows else {}
     especificos = detalhes(s)
     perfis = {}
     if rows and ler("SELECT 1 FROM sqlite_master WHERE type='table' AND name='perfil_atlas'"):
@@ -290,9 +395,16 @@ def candidatos(tema, s, usados=(), so_video=False, revisados=False, semente=0, f
         tags = normal(it["termos"])
         if not title:
             continue
+        info2 = indice.get(it["sha"])
+        ajuste = busca_v2.pontuar(it, s, info2, revisados)
+        if ajuste is None:
+            continue
         hit = words.intersection(title.split())
         score = (
-            4 * len(hit) + len(words.intersection(tags.split())) + min(3, it["largura"] * it["altura"] / 2e6)
+            ajuste
+            + 4 * len(hit)
+            + len(words.intersection(tags.split()))
+            + min(3, it["largura"] * it["altura"] / 2e6)
         )
         score += (
             15 * (it["status"] in ("revisado", "validado_auto"))
@@ -337,29 +449,70 @@ def resumo(item):
     }
 
 
-def catalogo_cosmos(busca: str = "", limite: int = 8) -> dict:
-    """Inventário de mídias científicas locais e créditos. Candidatos exigem revisão. Busca por assunto ou nome de missão."""
+def catalogo_cosmos(
+    busca: str = "", limite: int = 8, inicio: int = 0, classe: str = "", colecao: str = ""
+) -> dict:
+    """Busque por astro, fenômeno ou missão. Use inicio=proximo para paginar. Sem busca, lista coleções.
+    Filtre por classe (imagem, filmagem, ilustracao, arte, textura) ou por coleção do índice visual.
+    Candidatos exigem revisão. As classificações visuais são estimativas."""
     from cosmos_movimento import TEMAS, opcoes
     from cosmos_atmosfera import PERFIS
 
     if not 1 <= limite <= 50 or len(busca) > 300:
         raise ValueError("COSMOS_BUSCA: use limite de 1 a 50 e até 300 caracteres.")
-    s = normal(busca)
+    s = busca_v2.canonico(normal(busca))
     stats = ler(
         "SELECT tema,classe,status,count(*) AS total,sum(bytes) AS bytes FROM itens GROUP BY tema,classe,status ORDER BY tema"
     )
     hits, pred = assuntos(s) if s else (set(), None)
-    lista = []
-    for t in sorted(hits):
-        lista += candidatos({"telescopio_dados": "materia_escura", "nascimento": "nebulosa"}.get(t, t), s)[
-            :limite
-        ]
-    if s and not lista:
-        lista = ler(
-            "SELECT * FROM itens WHERE (lower(titulo) LIKE ? OR termos LIKE ?) AND status IN ('revisado','candidato','validado_auto') ORDER BY status='candidato',largura DESC LIMIT ?",
-            ("%" + s + "%", "%" + s + "%", limite),
+    from collections import Counter
+    from itertools import zip_longest
+
+    if (
+        inicio < 0
+        or len(colecao) > 140
+        or classe not in ("", "imagem", "filmagem", "arte", "ilustracao", "textura")
+    ):
+        raise ValueError("COSMOS_FILTRO: confira início, classe e coleção.")
+    index = busca_v2.indice(modelos())
+
+    def match(it):
+        return (not classe or it["classe"] == classe) and (
+            not colecao or index.get(it["sha"], {}).get("colecao") == colecao
         )
+
+    if not s:
+        lista = [r for r in ler("SELECT * FROM itens ORDER BY tema,classe,sha") if match(r)]
+    else:
+        groups = []
+        for t in sorted(hits):
+            topic = {"telescopio_dados": "materia_escura", "nascimento": "nebulosa"}.get(t, t)
+            batch = candidatos(topic, s)
+            if (
+                (classe == "textura" or "/textura/" in colecao)
+                and not busca_v2.nomes(s)
+                and not busca_v2.atributos(s) & {"mancha", "eclipse_solar", "eclipse_lunar"}
+            ):
+                batch.extend(
+                    ler("SELECT * FROM itens WHERE tema=? AND classe='textura' ORDER BY sha", (topic,))
+                )
+            groups.append([it for it in batch if match(it)])
+        lista = list({it["sha"]: it for group in zip_longest(*groups) for it in group if it}.values())
+        if not lista and not busca_v2.nomes(s) and not hits and len(s) >= 3:
+            lista = [
+                r
+                for r in ler(
+                    "SELECT * FROM itens WHERE instr(lower(titulo),?) OR instr(termos,?) ORDER BY status='candidato',largura DESC,sha",
+                    (s, s),
+                )
+                if match(r)
+            ]
+    counts = Counter(index[r["sha"]]["colecao"] for r in lista if r["sha"] in index)
     return dict(
+        encontrados=len(lista),
+        inicio=inicio,
+        proximo=inicio + limite if inicio + limite < len(lista) else None,
+        colecoes=dict(sorted(counts.items())) if not inicio else {},
         total=sum(x["total"] for x in stats),
         bytes_total=sum(x["bytes"] for x in stats),
         efeitos=[*TEMAS, "imersao"],
@@ -371,10 +524,11 @@ def catalogo_cosmos(busca: str = "", limite: int = 8) -> dict:
         itens=[
             dict(
                 resumo(x),
+                organizacao=index.get(x["sha"]),
                 perfil=x["_perfil"] if "_perfil" in x else perfil(x["sha"]),
                 efeitos_possiveis=opcoes(x["tema"]) if x["classe"] not in ("filmagem", "textura") else [],
             )
-            for x in lista[:limite]
+            for x in lista[inicio : inicio + limite]
         ],
         aviso="O catálogo da NASA inclui fotos processadas e ilustrações. Confira a página e os créditos de cada item antes da publicação.",
     )

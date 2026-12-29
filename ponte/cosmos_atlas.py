@@ -61,7 +61,7 @@ CENAS = {
 }
 
 
-def encoder(modelo, tokenizer):
+def encoder(modelo, tokenizer, classes=None):
     import onnxruntime as ort
     from tokenizers import Tokenizer
 
@@ -72,7 +72,7 @@ def encoder(modelo, tokenizer):
     tok = Tokenizer.from_file(str(tokenizer))
     tok.enable_truncation(max_length=77)
     tok.enable_padding(length=77, pad_id=49407, pad_token="<|endoftext|>")
-    enc = tok.encode_batch(list(CENAS.values()))
+    enc = tok.encode_batch(list((classes or CENAS).values()))
     dtype = {v.name: np.int32 if "int32" in v.type else np.int64 for v in sess.get_inputs()}
     ids = np.array([a.ids for a in enc], dtype["input_ids"])
     mask = np.array([a.attention_mask for a in enc], dtype["attention_mask"])

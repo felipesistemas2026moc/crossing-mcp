@@ -11,6 +11,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from cosmos_importar import normal
+from cosmos_vocabulario import FRASES
 
 # Short labeled descriptions. The trained network is optional and belongs to the operator.
 EXEMPLOS = {
@@ -48,6 +49,13 @@ for _label, _context in {
     "fora": "cortinas verdes na sala|luz verde no semáforo|luz de palco|teatro de luzes|relevo do mapa|nuvens de chuva|festa das luzes|iluminação verde|berçário de bebês|gramado verde|filme de marcianos|personagem marciano",
 }.items():
     EXEMPLOS[_label] += "|" + _context
+
+
+CLASSES_V1 = sorted(EXEMPLOS)
+for _label, _phrases in FRASES.items():
+    EXEMPLOS[_label] = "|".join(
+        dict.fromkeys(p for p in (EXEMPLOS.get(_label, "") + "|" + _phrases).split("|") if p)
+    )
 
 
 def termos(s):
@@ -98,13 +106,35 @@ def salvar(path):
 def carregar(path, stamp):
     with np.load(path, allow_pickle=False) as f:
         labels = f["labels"].tolist()
-        if labels != sorted(EXEMPLOS):
+        if labels not in (sorted(EXEMPLOS), CLASSES_V1):
             raise ValueError("COSMOS_MODELO: classes incompatíveis.")
         return {w: j for j, w in enumerate(f["vocab"].tolist())}, f["idf"], f["a"], f["b"], labels
 
 
+@lru_cache(maxsize=1)
+def _expressoes():
+    return sorted(
+        ((normal(e), k) for k, v in EXEMPLOS.items() for e in v.split("|") if len(normal(e).split()) >= 2),
+        key=lambda z: -len(z[0]),
+    )
+
+
+def expressao(s, raiz):
+    """Known compound descriptions. Never report a phrase match as neural inference."""
+    if not (raiz / "intencao-v2.npz").is_file() or re.search(
+        r"\b(nao|sem|exceto|not|without|except|evite|ignore|nunca)\b", s
+    ):
+        return None
+    for phrase, label in _expressoes():
+        if " " + phrase + " " in " " + s + " ":
+            return None if label == "fora" else dict(tema=label, modelo="frase", expressao=phrase)
+    return None
+
+
 def inferir(s, raiz):
-    path = raiz / "intencao-v1.npz"
+    path = raiz / "intencao-v2.npz"
+    if not path.is_file():
+        path = raiz / "intencao-v1.npz"
     if not path.is_file():
         return None
     if path.resolve() != path or path.stat().st_size > 4 * 1024**2:
@@ -134,7 +164,9 @@ def inferir(s, raiz):
     # Disallow guesses based on loose fragments from unrelated subjects.
     if not any(len(words & termos(e)) >= min(2, len(words)) for e in EXEMPLOS[label].split("|")):
         return None
-    return dict(tema=label, modelo="intencao-v1", indice=round(score, 4))
+    return dict(
+        tema=label, modelo="intencao-v2" if labels != CLASSES_V1 else "intencao-v1", indice=round(score, 4)
+    )
 
 
 if __name__ == "__main__":

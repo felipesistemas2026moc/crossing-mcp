@@ -1,4 +1,10 @@
-# Crossing MCP 0.3.0-beta.29
+# Crossing MCP 0.3.0-beta.30
+
+## Changes in beta.30
+
+- Expand the trainable Portuguese and English astronomy classifier and keep track of the subject across atmospheric descriptions and comparisons.
+- Add optional local search indexes, visual ranking, mission and event checks, media filters and pagination. Original media and private model weights stay outside the release.
+- Add opt-in discovery for studies, images and video in the current workspace. Review decisions remain separate. See [Cosmos](exemplos/COSMOS.md).
 
 ## Changes in beta.29
 

@@ -84,9 +84,14 @@ def caixa_de_arte(inicio:int=0,quantidade:int=20)->dict:
 
 
 def buscar_acervo(busca:str='',estado:Literal['aprovado','referencia','refazer','duplicado','sem_revisao','todos']='aprovado',
-                  inicio:int=0,quantidade:int=24,categoria:USO|None=None)->dict:
-    """Procure arte, pareceres e nomes originais no acervo privado. Use estado=todos para incluir referências e nomes com extensão para pesquisa exata."""
+                  inicio:int=0,quantidade:int=24,categoria:USO|None=None,
+                  colecao:Literal['curadoria','todos','midia','gerados','exportados','direcao','estudos']='curadoria',
+                  tipo:Literal['foto','video','todos']='todos')->dict:
+    """Procure arte e pareceres. Para fotos e vídeos do inventário visual desta conta use colecao=todos, estado=todos. Filtre por tipo ou pasta. Para o acervo científico use catalogo_cosmos."""
     require(0<=inicio and 1<=quantidade<=60 and len(busca)<=160,'PAGINA: use de 1 a 60 itens.')
+    if colecao!='curadoria' or tipo=='video':
+        from inventario_visual import buscar
+        return buscar(busca,estado,inicio,quantidade,categoria,'todos' if colecao=='curadoria' else colecao,tipo)
     reg=index()
     result=[]
     query=busca.strip().casefold()
