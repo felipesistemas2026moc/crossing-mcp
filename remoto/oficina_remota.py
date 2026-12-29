@@ -226,10 +226,12 @@ def tree(repo, head):
 
 def path_ok(name):
     parts = name.split("/")
+    if parts[:2] == [".github","workflows"] and len(parts)==3 and name.endswith((".yml",".yaml")):
+        parts = parts[1:]
     check(len(name) <= 170 and len(parts) <= 12 and
           all(re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_. -]{0,90}", part)
               and part[-1] not in " ." for part in parts), "CAMINHO: informe um arquivo do projeto.")
-    check(name == "LICENSE" or Path(name).suffix.lower() in {
+    check(name in ("LICENSE","instalacao/Dockerfile","instalacao/Dockerfile.dockerignore") or Path(name).suffix.lower() in {
         ".py", ".js", ".ts", ".html", ".css", ".json", ".md", ".txt", ".toml",
         ".yml", ".yaml", ".sh", ".cmd", ".ps1", ".service", ".socket", ".caddy",
         ".ini", ".cfg", ".svg", ".xml", ".bat", ".rst", ".srt", ".vtt"},
@@ -272,6 +274,13 @@ def oficina_codigo(acao: Literal["estado","listar","ler","historico","diferenca"
     base = oid(repo, "rev-parse", BASE)
     info = dict(branch="muse", revisao=head, base=base, em_producao=False)
     if acao == "estado":
+        from versao import VERSAO
+        for ref, campo in ((head,"versao_oficina"),(base,"versao_base")):
+            v = tree(repo,ref).get("ponte/versao.py")
+            if v:
+                match = re.search(r"""(?m)^VERSAO\s*=\s*["']([0-9a-zA-Z.+-]{1,60})["']""",read(repo,v))
+                info[campo] = match[1] if match else None
+        info.update(versao_servico=VERSAO, mesma_versao=info.get("versao_base")==VERSAO)
         return dict(**info, alterados=git(repo,"diff","--name-only",base,head,"--").decode().splitlines()[:100],
                     uso="Alterações viram commits privados. Sem execução automática ou publicação. "
                         "Para testar filmes agora use oficina_cena, previa, revisar e exportar.")

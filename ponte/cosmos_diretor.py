@@ -125,7 +125,7 @@ def _escolha(texto, anterior, interpretacao=None):
         mundo = "saturno"
     descer = bool(
         re.search(
-            r"\b(pous\w*|aterriss\w*|aluniss\w*|descend\w*|descida|descer|desce|entrar|entrando|atmosfera|nuvens|adentr\w*|landing|descent|atmosphere|superficie)\b",
+            r"\b(pous\w*|aterriss\w*|aluniss\w*|descend\w*|descida|descer|desce|entrar|entrando|atmosfera|nuvens|adentr\w*|atmosferica|atmosferico|nevoa|gases|clouds?|landing|descent|atmosphere|superficie)\b",
             s,
         )
     )
@@ -330,10 +330,14 @@ def _plano(
     interpretacao=None,
     movimento="original",
     fixa=False,
+    intensidade=1.0,
 ):
     from cosmos_movimento import TEMAS, escolher, inspecionar, intencao
 
+    from cosmos_atmosfera import planejar
     alertas = []
+    if movimento == "imersao" and fonte:
+        raise ValueError("COSMOS_IMERSAO: remova a fonte explícita para gerar nuvens em volume.")
     if fonte and not re.fullmatch("[0-9a-f]{64}", fonte):
         import filme
 
@@ -375,6 +379,10 @@ def _plano(
         tema = "perseverance"
     if "fotorrealista" in s and estilo == "automatico":
         estilo = "artistico"
+    if not fonte and (movimento == "imersao" or tema in (mundo, "nave", "tita")):
+        voo = planejar(s, "tita" if tema == "tita" else mundo, movimento, estilo, fonte, fixa, intensidade)
+        if voo:
+            return voo
     if mundo in GIGANTES and motor == "descida":
         alertas.append("Descida pelas nuvens. Este planeta não tem superfície sólida acessível para pouso.")
     if extra:
@@ -577,8 +585,13 @@ def produzir_cosmos(
     efeitos: list[str] | None = None,
     camera_fixa: bool = False,
     intensidade: float = 1.0,
+    descricoes: bool = False,
+    destaques: list[str] | None = None,
+    origem_legendas: Literal["auto", "roteiro", "whisper"] = "auto",
+    legendas_prontas: str = "",
+    idioma_voz: Literal["pt", "en"] = "pt",
 ) -> dict:
-    """Roteiro astronômico PT/EN. Frase ou | por plano. Inspecione antes de validar_apenas=false e tarefa. Fontes por plano (SHA, imagem local ou vazio). Para animar fotos use acervo, movimento_interno obrigatório para vetar fotos estáticas, efeitos por plano (auto, original ou nome de catalogo_cosmos), intensidade de 0.1 a 2. Câmera fixa em fotos e globos. Observacional preserva o registro. Sem rede ou dublagem automática."""
+    """Roteiro astronômico PT/EN. Frase ou | por plano. Inspecione antes de validar_apenas=false e tarefa. Fontes por plano (SHA, imagem local ou vazio). Para animar fotos use acervo, movimento_interno obrigatório para vetar fotos estáticas, efeitos por plano (auto, original ou nome de catalogo_cosmos), intensidade de 0.1 a 2. Câmera fixa em fotos e globos. Observacional preserva o registro. Envie uma narração única em audio_narracao. legendas=true usa Whisper local no áudio ou estima tempos pelo roteiro. Use origem_legendas=whisper para exigir transcrição, idioma_voz=pt/en sem tradução, ou legendas_prontas com caminho SRT. descricoes=true ativa chamadas grandes independentes. destaques aceita um texto por plano, "Contexto / Valor" ou vazio para omitir. Para voo entre nuvens use efeito imersao com nome do planeta e sem fonte. Sem rede ou síntese de voz."""
     import filme
     from cosmos_movimento import configurar, medir, politica
 
@@ -640,6 +653,7 @@ def produzir_cosmos(
                 interpretacao,
                 modo,
                 camera_fixa,
+                intensidade,
             )
             configurar(p, modo, intensidade, camera_fixa)
             if interpretacao:
@@ -689,10 +703,20 @@ def produzir_cosmos(
         largura=w,
         altura=h,
         legendas=legendas,
+        descricoes=descricoes,
+        origem_legendas=origem_legendas,
+        idioma_voz=idioma_voz,
         saida=saida,
         audio_narracao=audio_narracao,
         aviso="Tempos em quadros. Simulações são didáticas, sem escala física. Confira os créditos e as decisões por plano.",
     )
+    if not erros:
+        from cosmos_texto import configurar as configurar_texto
+        try:
+            configurar_texto(plan, origem_legendas, legendas_prontas, descricoes, destaques)
+        except (ValueError, OSError) as exc:
+            erros.append(dict(erro=str(exc) if isinstance(exc, ValueError) else "SRT indisponível."))
+            plan["pronto"] = False
     if validar_apenas or erros:
         return plan
     import tarefas

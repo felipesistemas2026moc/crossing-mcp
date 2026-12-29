@@ -2,7 +2,7 @@
 import re
 from pathlib import Path
 
-VERSAO='0.3.0-beta.28'
+VERSAO='0.3.0-beta.29'
 
 
 def estado():

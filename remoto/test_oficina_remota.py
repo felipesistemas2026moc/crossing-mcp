@@ -175,6 +175,10 @@ async def test(root):
             await call("editar_codigo",other,True,**req,validar_apenas=False)
             assert not (await call("editar_codigo",**req))["gravado"]
             assert (await call("oficina_codigo"))["revisao"]==first
+            for path in ("ponte/cosmos_atmosfera.py","desktop/speech.py","instalacao/Dockerfile",".github/workflows/testes.yml"):
+                check=await call("editar_codigo",revisao=first,mensagem="Teste privado",
+                                 mudancas=[dict(arquivo=path,depois="x=1\n")])
+                assert not check["gravado"]
             for path,code in [("../x.py","x=1"),("ponte/b.py","if"),("ponte/a.json","{")]:
                 await call("editar_codigo",error=True,revisao=first,mensagem="Test",
                            mudancas=[dict(arquivo=path,depois=code)],validar_apenas=False)

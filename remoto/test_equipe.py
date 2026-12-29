@@ -41,6 +41,12 @@ async def test(root):
             assert a-b==s.oficina.CODE and b-c==s.oficina.TOOLS-s.oficina.CODE and c==d
             assert {'animar_ambiente','aplicar_movimento','animar_elenco_neural','exportar_anime_revisado'}<=b
             await rpc(1,'oficina_codigo',True)
+            for i in (0,1,2):
+                await rpc(i,'perfil_crossing',modo='cosmos')
+                nomes=await rpc(i)
+                assert {'produzir_cosmos','catalogo_cosmos','transcrever','legendas_cosmos'}<=nomes
+                assert ('editar_codigo' in nomes)==(i==0)
+                await rpc(i,'perfil_crossing',modo='completo')
             await rpc(2,'treinar_direcao',True)
             await rpc(2,'treinar_direcao',True,capitulo='completo')
             await rpc(1,'perfil_crossing',modo='imagem')

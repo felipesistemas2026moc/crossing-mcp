@@ -165,8 +165,8 @@ def tempos_sintese(voz,roteiro,pronuncias):
             total-=len(p)
     return fala.alinhar(palavras,roteiro,pronuncias,alinhar)
 
-def transcrever(nome,progress,cancel,roteiro='',pronuncias=None,sintese=None):
-    import interpretacao as fala
+def reconhecer(nome,progress,cancel,idioma='pt'):
+    """Recognize a complete track without publishing intermediate subtitle files."""
     from desktop import speech,projects
     if not speech.has_whisper():
         raise ValueError('Instale o modelo ggml-base.bin e um mecanismo Whisper local.')
@@ -179,8 +179,16 @@ def transcrever(nome,progress,cancel,roteiro='',pronuncias=None,sintese=None):
         speech.run(cmd,cancel,raiz)
         if projects.duration(wav)>1800:
             raise ValueError('O áudio excede 30 minutos.')
-        cfg,_=speech.transcribe(dict(audio='assets/voz.wav',estilo={}),raiz,progress,cancel)
-        words=cfg['palavras']
+        cfg,_=speech.transcribe(dict(audio='assets/voz.wav',estilo={}),raiz,progress,cancel,idioma=idioma)
+        return cfg['palavras']
+
+
+def transcrever(nome,progress,cancel,roteiro='',pronuncias=None,sintese=None):
+    import interpretacao as fala
+    from desktop import speech
+    words=reconhecer(nome,progress,cancel)
+    with tempfile.TemporaryDirectory(prefix='travessia-srt-') as d:
+        raiz=Path(d)
         srt=raiz/'legenda.srt'
         srt.write_text(speech.srt(words),'utf-8-sig')
         bruto=publicar(srt,pasta('gerados')/('legenda-'+uid()+'.srt'))

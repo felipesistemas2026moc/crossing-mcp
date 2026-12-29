@@ -1,4 +1,11 @@
-# Crossing MCP 0.3.0-beta.28
+# Crossing MCP 0.3.0-beta.29
+
+## Changes in beta.29
+
+- Add first-person atmospheric flight through seeded cloud volumes on CPU for seven planets and Titan.
+- Time captions with local Whisper, the script or a reviewed SRT. Export and revise subtitles with `legendas_cosmos`. Large per-shot titles work independently.
+- Add the remote `cosmos` discovery profile and report the private workshop base version alongside the running service. Existing editor authorization is required for code changes.
+- [Examples and limits](exemplos/COSMOS.md#documentary-flight-titles-and-subtitles)
 
 ## Changes in beta.28
 

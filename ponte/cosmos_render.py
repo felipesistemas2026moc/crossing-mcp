@@ -12,7 +12,7 @@ import midia
 import numpy as np
 from cosmos_catalogo import caminho, por_sha
 from cosmos_orbita import brilho, ler_foto, rgb, ruido
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image
 
 
 def movimento(p, w, h, maximo=4096):
@@ -169,7 +169,11 @@ def quadros(p, w, h, fps, still):
 
         fn, _ = _espaco(motor, w, h, n, fps, p["semente"])
     else:
-        if motor in ("foto", "ambiente"):
+        if motor == "imersao":
+            from cosmos_atmosfera import preparar
+
+            proc = preparar(p, w, h)
+        elif motor in ("foto", "ambiente"):
             proc = movimento(p, w, h)
         elif p.get("mapas"):
             from cosmos_orbita import preparar
@@ -184,62 +188,6 @@ def quadros(p, w, h, fps, still):
         yield fn(i)
 
 
-def rotulo(p, w, h, legendas):
-    fonte = str(filme.BASE / "fontes/Inter-Regular.ttf")
-    m = min(w, h)
-    pequeno = ImageFont.truetype(fonte, max(11, int(0.027 * m)))
-    texto = p["texto"] if legendas else ""
-    for tamanho in range(max(18, int(m * 0.056)), 8, -1):
-        letra = ImageFont.truetype(fonte, tamanho)
-        linhas = [""]
-        for word in texto.split():
-            line = (linhas[-1] + " " + word).strip()
-            if letra.getlength(line) > w * 0.88:
-                linhas.append(word)
-            else:
-                linhas[-1] = line
-        if max(map(letra.getlength, linhas)) < w * 0.92 and len(linhas) * tamanho * 1.35 <= h * 0.37:
-            break
-    else:
-        raise ValueError("COSMOS_LEGENDA: divida a frase em mais planos ou desative legendas.")
-    base = Image.new("RGBA", (w, h))
-    draw = ImageDraw.Draw(base)
-    suf = "  /  NASA" if p.get("midia", {}).get("pagina", "").startswith("https://images.nasa.gov/") else ""
-    label = p["classe"].upper() + suf
-    draw.text(
-        (0.041 * w, 0.06 * h),
-        label,
-        font=pequeno,
-        anchor="lm",
-        fill="#eef8ff",
-        stroke_width=max(1, m // 640),
-        stroke_fill=(0, 0, 0, 173),
-    )
-    if texto:
-        for j, line in enumerate(reversed(linhas)):
-            draw.text(
-                (w / 2, 0.92 * h - j * tamanho * 1.34),
-                line,
-                font=letra,
-                anchor="ms",
-                fill="white",
-                stroke_width=max(1, int(tamanho * 0.074)),
-                stroke_fill=(3, 6, 11, 222),
-            )
-    rgba = np.asarray(base)
-    y, x = np.nonzero(rgba[:, :, 3])
-    k = rgba[y, x, 3:] / 255.0
-    fg = rgba[y, x, :3] * k
-
-    def aplica(im):
-        if not im.flags.writeable:
-            im = im.copy()
-        im[y, x] = fg + (1 - k) * im[y, x]
-        return im
-
-    return aplica
-
-
 def exportar(plan, progress, cancel):
     from contextlib import closing
 
@@ -248,6 +196,11 @@ def exportar(plan, progress, cancel):
     ident = "cosmos-" + filme.uid()
     dst = filme.pasta("exportados")
     still = plan["saida"] == "imagens"
+    from cosmos_texto import preparar, sobrepor
+    from desktop import speech
+    if cancel():
+        raise InterruptedError()
+    cues = preparar(plan, lambda f, msg: progress(f*.15, msg), cancel)
     outputs = []
     with tempfile.TemporaryDirectory(prefix="crossing-cosmos-") as d:
         tmp = Path(d)
@@ -311,7 +264,7 @@ def exportar(plan, progress, cancel):
             for j, p in enumerate(plan["planos"]):
                 if cancel():
                     raise InterruptedError()
-                overlay = rotulo(p, w, h, plan["legendas"]) if not still else None
+                overlay = sobrepor(p, w, h, fps, cues) if not still or p.get("destaque") else None
                 with closing(quadros(p, w, h, fps, still)) as frames:
                     for img in frames:
                         if cancel():
@@ -320,14 +273,14 @@ def exportar(plan, progress, cancel):
                             raise ValueError("COSMOS_FORMATO: quadro inválido.")
                         if still:
                             f = tmp / f"{ident}-{j + 1:03}.png"
-                            Image.fromarray(img).save(f, compress_level=3)
+                            Image.fromarray(overlay(img, count) if overlay else img).save(f, compress_level=3)
                             outputs.append(f)
                         else:
-                            proc.stdin.write(overlay(img).tobytes())
+                            proc.stdin.write(overlay(img, count).tobytes())
                         count += 1
                         if still or count % 6 == 1:
                             progress(
-                                0.93 * count / (len(plan["planos"]) if still else plan["quadros"]),
+                                0.15 + 0.78 * count / (len(plan["planos"]) if still else plan["quadros"]),
                                 f"Plano {j + 1} de {len(plan['planos'])} · {p['motor']}",
                             )
             if proc:
@@ -353,6 +306,10 @@ def exportar(plan, progress, cancel):
                     pass
         if cancel():
             raise InterruptedError()
+        if cues:
+            srt = tmp / (ident + ".srt")
+            srt.write_text(speech.srt(cues), encoding="utf-8-sig")
+            plan["srt"] = srt.name
         manifest = tmp / (ident + ".json")
         manifest.write_text(
             json.dumps(
@@ -374,7 +331,7 @@ def exportar(plan, progress, cancel):
         )
         escritos = []
         try:
-            for f in outputs + [manifest]:
+            for f in outputs + ([srt] if cues else []) + [manifest]:
                 escritos.append(midia.publicar(f, dst / f.name))
         except BaseException:
             for ref in escritos:
@@ -382,7 +339,11 @@ def exportar(plan, progress, cancel):
             raise
         return dict(
             arquivo=escritos[0],
-            arquivos=escritos[:-1],
+            arquivos=escritos[:len(outputs)],
+            legendas=escritos[-2] if cues else None,
+            metodo_legendas=plan["metodo_legendas"],
+            trechos_legenda=len(cues),
+            correspondencia_roteiro=plan.get("correspondencia_roteiro"),
             manifesto=escritos[-1],
             quadros=count,
             planos=len(plan["planos"]),

@@ -73,15 +73,16 @@ def politica(texto, estilo, modo, efeito, intensidade):
         "",
         "auto",
         "original",
+        "imersao",
         *TEMAS,
     ):
         raise ValueError("COSMOS_EFEITO: consulte efeitos em catalogo_cosmos.")
-    pedido = efeito if efeito in TEMAS else ""
+    pedido = efeito if efeito in TEMAS or efeito == "imersao" else ""
     if estilo in ORIGINAIS or re.search(RESTRITO, texto) or modo == "desligado" or efeito == "original":
         if pedido or modo == "obrigatorio" and (efeito == "original" or estilo != "filmagem"):
             raise ValueError("COSMOS_ORIGINAL: animação incompatível com a preservação solicitada.")
         return "original"
-    if pedido and estilo == "simulacao":
+    if pedido and pedido != "imersao" and estilo == "simulacao":
         raise ValueError(
             "COSMOS_EFEITO: use acervo ou uma imagem fornecida para dirigir efeitos sobre fotos."
         )

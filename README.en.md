@@ -1,9 +1,11 @@
 <p align="center"><img src="desktop/web/brand.svg" width="68" alt=""></p>
 <h1 align="center">Crossing MCP</h1>
 <p align="center"><b>Plan shots, connect ComfyUI and render MP4s from your MCP client.</b><br>
-0.3.0-beta.28 · Linux server · Optional Windows client · <a href="README.pt-BR.md">Português do Brasil</a></p>
+0.3.0-beta.29 · Linux server · Optional Windows client · <a href="README.pt-BR.md">Português do Brasil</a></p>
 
 [**Render an astronomy script on CPU**](exemplos/COSMOS.md)
+
+Fly through planetary cloud layers, use local Whisper timing and turn scene titles and subtitles on or off independently. [Try the two-shot example](exemplos/COSMOS.md#documentary-flight-titles-and-subtitles).
 
 [**Reuse a 2D motion across characters**](exemplos/MOTION_2D.md)
 
@@ -56,7 +58,7 @@ Start on your own Windows or Linux computer. The installer sets up a local Pytho
 
 ## Install
 
-Use 64-bit Python 3.12 with venv and pip. [Download the release source code](https://github.com/felipesistemas2026moc/crossing-mcp/archive/refs/tags/v0.3.0-beta.28.zip), extract it to a writable folder and open a terminal there. The basic profile runs the 3D example without downloading model weights.
+Use 64-bit Python 3.12 with venv and pip. [Download the release source code](https://github.com/felipesistemas2026moc/crossing-mcp/archive/refs/tags/v0.3.0-beta.29.zip), extract it to a writable folder and open a terminal there. The basic profile runs the 3D example without downloading model weights.
 
 **Windows · PowerShell**
 

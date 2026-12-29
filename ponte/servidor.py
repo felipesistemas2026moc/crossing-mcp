@@ -35,7 +35,7 @@ import producao, editorial
 from versao import VERSAO
 import inteligencia
 import interpretacao as fala
-import cosmos_diretor, cosmos_catalogo
+import cosmos_diretor, cosmos_catalogo, cosmos_texto
 
 RAPIDO=frozenset({'perfil_crossing','produzir_autonomo','produzir_roteiro','produzir_cosmos','motores_autonomos','tarefa','cancelar',
                   'buscar_acervo','atualizar_acervo','importar_midia','gerar_imagem','ler_material'})
@@ -48,7 +48,7 @@ class CrossingLocal(MCPRestrito):
         return tools
 
 mcp=CrossingLocal('Crossing',log_level='ERROR',instructions=(
-    'Para roteiros de astronomia e física use produzir_cosmos. Consulte catalogo_cosmos para fontes e créditos. '+
+    'Para astronomia e física use produzir_cosmos e catalogo_cosmos. Respeite legendas e descricoes separadamente. Para legendas sincronizadas use uma narração única no idioma original e Whisper. Confira o SRT em legendas_cosmos. Use imersao para voos entre nuvens. '+
     ('Use voz enviada pelo cliente ou gravação própria. Não gere dublagem local. Use audio_narracao ou crie um filme sem locução. ' if f.voz_cliente() else '')+
     'Para vídeo use produzir_autonomo com a descrição e segundos. Para prévia use qualidade=previa. Use perfil_crossing(rapido) para reduzir a lista. Para uma imagem chame gerar_imagem com descrição visual em inglês. '
     'Use motores_autonomos e produzir_autonomo para geração local em uma chamada, inclusive com vídeo e referências por ator. Acompanhe com tarefa. Explique impedimentos e qualquer conversão. Nunca substitua geração neural por montagem sem aprovação. '
@@ -713,6 +713,7 @@ mcp.tool()(decupagem_ia.produzir_roteiro)
 mcp.tool()(curador_auto.atualizar_acervo)
 mcp.tool()(autonomia.produzir_autonomo)
 mcp.tool()(cosmos_diretor.produzir_cosmos)
+mcp.tool()(cosmos_texto.legendas_cosmos)
 mcp.tool()(cosmos_catalogo.catalogo_cosmos)
 mcp.tool()(autonomia.motores_autonomos)
 estudio_acao.registrar(mcp)

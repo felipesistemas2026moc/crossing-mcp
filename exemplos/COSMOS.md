@@ -20,6 +20,32 @@ Inspect `pronto`, `erros`, `planos` and the notices for each shot. Send the same
 - Supply a recording in `audio_narracao` for optional narration. With automatic timing, the director distributes the duration by estimated reading time. It does not align individual words. With fixed timing, a longer recording blocks the job and a shorter one ends in silence. Without audio the film is silent.
 - Use one target per sentence, up to 80 shots, 450 characters per shot, 1–12 seconds each and ten minutes overall. The seed controls the procedural random streams. Output dimensions can exceed the source resolution.
 
+## Documentary flight, titles and subtitles
+
+Try this CPU example without an image archive. The first shot descends into a cloud bank and the second travels between clouds. The renderer integrates density and light at 32 depths per frame in a seeded 3D field with bounded internal resolution. These are artistic reconstructions.
+
+```json
+{
+  "roteiro": "Entramos na atmosfera de Vênus. | A nave atravessa as nuvens de Vênus.",
+  "efeitos": ["imersao", "imersao"],
+  "qualidade": "previa",
+  "segundos_por_cena": 5,
+  "semente": 243225,
+  "legendas": true,
+  "descricoes": true,
+  "destaques": ["Segundo planeta / Vênus", "Atmosfera / Nuvens"],
+  "validar_apenas": true
+}
+```
+
+Check `pronto`, resubmit with `validar_apenas=false` and poll `tarefa`. Requests such as “Fly through the clouds of Neptune” also select the flight renderer. See `catalogo_cosmos` for supported worlds. Fixed cameras, explicit sources and observational footage are incompatible with forced flights.
+
+Set `legendas` (video captions, on by default) and `descricoes` (large titles, off by default) independently. Source labels remain visible. Omit `destaques` for automatic headings, or send one string per scene. Use `Context / Value` for two levels and an empty string to skip a shot.
+
+Supply one continuous recording in `audio_narracao` and set `idioma_voz` to `pt` or `en`. The renderer preserves the voice. It cannot separate speakers or repair pronunciation. Automatic timing uses local Whisper when available and reports estimates when using the script. Set `origem_legendas` to `whisper` to require transcription, or `roteiro` to estimate timing. Review names, numbers and script mismatch warnings.
+
+The job result includes `legendas` (SRT path), `metodo_legendas` and `trechos_legenda`. Read the SRT with `legendas_cosmos(arquivo=...)`, following `proximo` via `inicio`. Submit corrected text with `legendas_cosmos(srt=...)`. Use the returned file in `legendas_prontas` with `origem_legendas="auto"`.
+
 ## Optional local archive
 
 The public release contains code only. An operator can populate a small catalog on the render host. Run from the repository root in its Python environment. Point `TRAVESSIA_MCP_HOME` at the same media directory used by the MCP process. With no environment setting, the importer writes to `Filmes/cosmos`. A deployment with multiple workspaces can instead expose a dedicated, read-only catalog to the workers via `CROSSING_COSMOS_ARCHIVE`. Only share material that every permitted client may see. Keep private uploads in their own workspaces. Prepare and review new catalogs offline before mounting them.

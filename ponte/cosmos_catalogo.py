@@ -340,6 +340,7 @@ def resumo(item):
 def catalogo_cosmos(busca: str = "", limite: int = 8) -> dict:
     """Inventário de mídias científicas locais e créditos. Candidatos exigem revisão. Busca por assunto ou nome de missão."""
     from cosmos_movimento import TEMAS, opcoes
+    from cosmos_atmosfera import PERFIS
 
     if not 1 <= limite <= 50 or len(busca) > 300:
         raise ValueError("COSMOS_BUSCA: use limite de 1 a 50 e até 300 caracteres.")
@@ -361,7 +362,8 @@ def catalogo_cosmos(busca: str = "", limite: int = 8) -> dict:
     return dict(
         total=sum(x["total"] for x in stats),
         bytes_total=sum(x["bytes"] for x in stats),
-        efeitos=list(TEMAS),
+        efeitos=[*TEMAS, "imersao"],
+        imersao=dict(mundos=list(PERFIS), uso="Voo procedural sem fonte e com câmera móvel."),
         interpretacao=pred,
         temas=stats if not s else [x for x in stats if x["tema"] in hits],
         exoplanetas=len(extras()),

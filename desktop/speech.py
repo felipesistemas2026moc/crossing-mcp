@@ -155,7 +155,8 @@ def has_whisper():
     import importlib.util
     return MODEL.is_file() and (WHISPER.is_file() or importlib.util.find_spec('pywhispercpp') is not None)
 
-def transcribe(config,root,progress,cancel):
+def transcribe(config,root,progress,cancel,idioma='pt'):
+    if idioma not in ('pt','en'): raise ValueError('Idioma de transcrição inválido.')
     if not has_whisper(): raise ValueError("Modelo de transcrição local ausente.")
     src=projects.media(root,config.get('audio',''))
     with tempfile.TemporaryDirectory(prefix='travessia-fala-') as d:
@@ -164,9 +165,9 @@ def transcribe(config,root,progress,cancel):
         progress(.04,'Convertendo para fala mono')
         convert(src,wav,16000,folder,cancel)
         limit=projects.duration(wav)
-        progress(.10,'Reconhecendo fala em português')
+        progress(.10,'Reconhecendo fala em '+('português' if idioma=='pt' else 'inglês'))
         if WHISPER.is_file():
-            run([WHISPER,'-m',MODEL,'-f',wav,'-of',folder/'fala','-l','pt','-oj','-ml','1','-sow','-pp','-ng',
+            run([WHISPER,'-m',MODEL,'-f',wav,'-of',folder/'fala','-l',idioma,'-oj','-ml','1','-sow','-pp','-ng',
                  '-t',str(min(6,os.cpu_count() or 2))],cancel,folder,
                 lambda p:progress(.1+.85*p,'Sincronizando as palavras'),max(600,limit*6+60))
             raw=json.loads((folder/'fala.json').read_text('utf-8'))
@@ -175,7 +176,7 @@ def transcribe(config,root,progress,cancel):
             from pywhispercpp.model import Model
             with wave.open(str(wav),'rb') as pcm:
                 data=np.frombuffer(pcm.readframes(pcm.getnframes()),dtype='<i2').astype(np.float32)/32768
-            model=Model(str(MODEL), language='pt', n_threads=3, print_progress=False,
+            model=Model(str(MODEL), language=idioma, translate=False, n_threads=3, print_progress=False,
                         print_realtime=False, token_timestamps=True,max_len=1,split_on_word=True)
             trechos=model.transcribe(data,abort_callback=cancel)
             if cancel():raise InterruptedError()
