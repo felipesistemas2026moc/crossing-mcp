@@ -114,6 +114,121 @@ class Visual(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "digest"):
                 idx.referencias(root)
 
+    def test_source_never_uses_the_answer(self):
+        import cosmos_evidencias as ev
+
+        for i, row in enumerate(self.rows):
+            row["titulo"] = ["Solar flare", "Earth from orbit", "Mars crater"][i % 3]
+        labels, scores, _, _ = idx.treinar(self.x, self.rows, self.meta, termos=self.prompts)
+        combined, covered, model, stats = ev.treinar(self.rows, self.meta, labels, scores)
+        self.assertTrue(covered.all())
+        self.assertEqual(stats["contexto"]["todos"]["total"], 30)
+        self.assertGreaterEqual(stats["contexto"]["todos"]["acertos"], 28)
+        self.rows[0].update(tema="terra", arquivo="moon.jpg", id="mercury", autor="Mars")
+        changed = ev.treinar(self.rows, self.meta, labels, scores)[0]
+        np.testing.assert_allclose(changed[0], combined[0], atol=1e-6)
+        _, unchanged, used = ev.prever([ev.representar("", None, labels)], model, scores[:1])
+        self.assertFalse(used[0])
+        np.testing.assert_array_equal(unchanged, scores[:1])
+
+    def test_descriptions_trained_in_fold_only(self):
+        import cosmos_evidencias as ev
+
+        labels = ["sol", "terra", "marte"]
+        self.rows[0]["titulo"] = "phraseunique phraseunique"
+        self.rows[5]["titulo"] = self.rows[0]["titulo"]
+        self.rows[2].update(status="candidato", titulo="candidateonly")
+        self.rows[1].update(classe="textura", titulo="textureonly")
+        raw = self.x.copy()
+        raw[[0, 5]] = [0.2, 0.3, 0.5]
+        raw[1] = 0
+        predicted, flag, model, report = ev.treinar(self.rows, self.meta, labels, raw)
+        self.assertFalse(flag[0] or flag[5])
+        np.testing.assert_array_equal(predicted[[0, 5]], raw[[0, 5]])
+        self.assertIn("phraseunique", model["vocabulario"])
+        self.assertEqual(report["contexto"]["todos"]["total"], 28)
+        self.assertEqual(report["texto"]["todos"]["total"], 0)
+        self.assertFalse(predicted[1].any())
+
+    def test_threshold_includes_uncertain_and_original_assets(self):
+        report = dict(
+            amostras=200,
+            contexto=dict(acervo=dict(total=100, acertos=86), todos=dict(total=200, acertos=172)),
+        )
+        idx.exigir_acerto(report, 86)
+        for key in ("acervo", "todos"):
+            group = report["contexto"][key]
+            group["acertos"] -= 1
+            with self.assertRaisesRegex(ValueError, "COSMOS_META"):
+                idx.exigir_acerto(report, 86)
+            group["acertos"] += 1
+        report["amostras"] += 1
+        with self.assertRaisesRegex(ValueError, "COSMOS_META"):
+            idx.exigir_acerto(report, 86)
+
+    def test_specific_event_in_description(self):
+        import cosmos_evidencias as ev
+
+        labels = ["galaxia", "colisao", "estrela", "buraco_negro"]
+        self.assertEqual(ev.especificidade("Interacting galaxies", "", labels), [0, 1.7, 0, 0])
+        self.assertEqual(
+            ev.especificidade("Earth observations from the space shuttle", "", ["terra", "nave"]), [1.5, 0]
+        )
+        self.assertEqual(ev.especificidade("Hubble", "a black hole", labels), [0, 0, 0, 0.6])
+        self.assertEqual(ev.especificidade("Galaxy cluster", "", labels), [0, 0, 0, 0])
+
+    def test_observer_and_subject_are_different(self):
+        import cosmos_evidencias as ev
+
+        labels = ["saturno", "cassini", "jupiter", "juno", "foguete"]
+        moon = ev.especificidade("Saturn photographed by Cassini", "", labels)
+        self.assertGreater(moon[0], moon[1])
+        self.assertGreater(ev.especificidade("Atmosfera de Júpiter vista por Juno", "", labels)[2], 0)
+        self.assertEqual(ev.especificidade("Juno spacecraft en route to Jupiter", "", labels)[2], 0)
+        self.assertEqual(ev.especificidade("Jupiter's moon Io", "", labels)[2], 0)
+        self.assertGreater(ev.especificidade("Cassini rollout for launch", "", labels)[4], 0)
+
+    def test_legacy_index_order_and_integrity(self):
+        import sqlite3
+        from contextlib import closing
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            for number in (2, 3, 4):
+                path = root / f"busca-v{number}.sqlite"
+                with closing(sqlite3.connect(path)) as db, db:
+                    db.execute(f"PRAGMA user_version={number}")
+                    db.execute("CREATE TABLE busca(sha TEXT,dados TEXT)")
+                    db.execute("INSERT INTO busca VALUES('q',?)", (json.dumps({"version": number}),))
+                self.assertEqual(search.indice(root)["q"]["version"], number)
+
+    def test_visual_fusion_preserves_clip_prior(self):
+        aux = np.tile(np.arange(768, dtype="f"), (len(self.x), 1))
+        fused, anchors = vis.combinar(self.x, self.x.T, aux)
+        np.testing.assert_allclose(fused @ anchors, self.x @ self.x.T, atol=1e-5)
+        np.testing.assert_allclose(np.linalg.norm(fused, axis=1), np.ones(len(self.x)), atol=1e-5)
+        for bad in (aux[:-1], aux + np.nan):
+            with self.assertRaisesRegex(ValueError, "SIGLIP"):
+                vis.combinar(self.x, self.x.T, bad)
+
+    def test_siglip_pixel_normalization_and_dimension_check(self):
+        from PIL import Image
+        from unittest.mock import Mock
+
+        with tempfile.TemporaryDirectory() as temp:
+            file = Path(temp) / "img.png"
+            Image.new("RGB", (240, 116), "red").save(file)
+            fake = Mock()
+            fake.run.return_value = [np.ones((1, 768), dtype="f")]
+            out = vis.amostra_siglip(fake, file)
+            img = fake.run.call_args.args[1]["pixel_values"]
+            self.assertEqual(img.shape, (1, 3, 224, 224))
+            np.testing.assert_allclose(img[0, :, 0, 0], [1, -1, -1])
+            self.assertAlmostEqual(float(np.linalg.norm(out)), 1.0, places=5)
+            fake.run.return_value = [np.zeros((1, 512), dtype="f")]
+            with self.assertRaisesRegex(ValueError, "SIGLIP"):
+                vis.amostra_siglip(fake, file)
+
     def test_invalid(self):
         for matrix in (self.x[:-1], self.x + np.nan):
             with self.assertRaises(ValueError):

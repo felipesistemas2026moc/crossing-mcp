@@ -460,7 +460,7 @@ def catalogo_cosmos(
     """Busque por astro, fenômeno ou missão. Use inicio=proximo para paginar. Sem busca, lista coleções.
     Filtre por classe (imagem, filmagem, ilustracao, arte, textura) ou por coleção do índice visual.
     Com revisar_visual=true liste divergências e sugestões incertas do índice treinado.
-    As sugestões visuais não alteram o tema ou a aprovação original."""
+    O canal imagem_e_fonte combina pixels, título e descrição. O campo visual usa apenas pixels. A aprovação é independente."""
     from cosmos_movimento import TEMAS, opcoes
     from cosmos_atmosfera import PERFIS
 

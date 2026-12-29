@@ -196,7 +196,7 @@ def baixar(url,p,n,sha,cancel,notificar):
     if aux.exists() and aux.stat().st_size>n:raise ValueError('Arquivo parcial inválido.')
     pos=aux.stat().st_size if aux.exists() else 0
     if pos<n:
-        req=urllib.request.Request(url,headers={'User-Agent':'Crossing/0.3.0-beta.31','Range':f'bytes={pos}-'} if pos else {'User-Agent':'Crossing/0.3.0-beta.31'})
+        req=urllib.request.Request(url,headers={'User-Agent':'Crossing/0.3.0-beta.32','Range':f'bytes={pos}-'} if pos else {'User-Agent':'Crossing/0.3.0-beta.32'})
         with urllib.request.urlopen(req,timeout=80) as r:
             if not r.geturl().startswith('https://'):raise ValueError('Transporte inválido.')
             if r.status==200:pos=0

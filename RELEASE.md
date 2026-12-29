@@ -1,4 +1,11 @@
-# Crossing MCP 0.3.0-beta.31
+# Crossing MCP 0.3.0-beta.32
+
+## Changes in beta.32
+
+- Cosmos trains a source classifier from original titles and descriptive terms. It combines that evidence with visual scores, keeps a separate image prediction and falls back to pixels when descriptions are missing.
+- Optional local SigLIP 2 features complement CLIP on CPU. The index builder reports pixel, source and combined results separately across five folds and 66 topics.
+- Visual conflicts go to review. No suggestion changes an approval or a source topic.
+- See [Cosmos](exemplos/COSMOS.md) to validate a private v4 index. The server can still read v2 and v3. No private assets or model weights are distributed.
 
 ## Changes in beta.31
 

@@ -97,7 +97,7 @@ def registro(item, visual):
 @lru_cache(maxsize=2)
 def _indice(path, stamp):
     with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
-        if db.execute("PRAGMA user_version").fetchone()[0] not in (2, 3):
+        if db.execute("PRAGMA user_version").fetchone()[0] not in (2, 3, 4):
             raise ValueError("COSMOS_INDICE: incompatible schema")
         return {sha: json.loads(d) for sha, d in db.execute("SELECT sha,dados FROM busca")}
 
@@ -105,14 +105,22 @@ def _indice(path, stamp):
 @lru_cache(maxsize=2)
 def _cobertura(path, stamp):
     with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
-        if db.execute("PRAGMA user_version").fetchone()[0] != 3:
+        if db.execute("PRAGMA user_version").fetchone()[0] not in (3, 4):
             return {}
         row = db.execute("SELECT avaliacao FROM classificador").fetchone()
         return json.loads(row[0]).get("exemplos", {}) if row else {}
 
 
+def _arquivo(root):
+    for version in (4, 3):
+        path = root / f"busca-v{version}.sqlite"
+        if path.exists():
+            return path
+    return root / "busca-v2.sqlite"
+
+
 def cobertura(root):
-    path = root / "busca-v3.sqlite"
+    path = _arquivo(root)
     if not path.is_file() or path.resolve() != path:
         return {}
     st = path.stat()
@@ -120,9 +128,7 @@ def cobertura(root):
 
 
 def indice(root):
-    path = root / "busca-v3.sqlite"
-    if not path.exists():
-        path = root / "busca-v2.sqlite"
+    path = _arquivo(root)
     if not path.is_file():
         return {}
     if path.resolve() != path:
@@ -183,6 +189,8 @@ def pontuar(item, s, meta, estrito=False):
         # Cross-fitted visual score is only a tie-breaker. It cannot override explicit identities.
         score += 2 * max(-1, min(1, meta.get("afinidade", 0)))
         audit = meta.get("classificacao", {})
+        if audit.get("motivo") == "conflito_visual" and item.get("status") == "validado_auto":
+            score -= 2
         if audit.get("motivo") == "divergencia" and item.get("status") == "validado_auto":
             # Preserve hard matches (identity, exact asset, mission) and manual reviews.
             score -= min(3, 0.5 + 3 * max(0, audit.get("margem", 0)))

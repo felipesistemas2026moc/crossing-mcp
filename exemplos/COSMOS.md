@@ -130,11 +130,11 @@ Offline build on Linux after importing and reviewing your own archive, with CLIP
 ```sh
 mkdir -p "$CANDIDATE"
 .venv/bin/python -IB ponte/cosmos_idioma.py "$CANDIDATE/intencao-v2.npz"
-.venv/bin/python -IB ponte/cosmos_indexar.py --modelos "$MODELS" --destino "$CANDIDATE/busca-v3.sqlite"
+.venv/bin/python -IB ponte/cosmos_indexar.py --modelos "$MODELS" --destino "$CANDIDATE/busca-v4.sqlite"
 .venv/bin/python -IB ponte/inventario_visual.py --modelos "$MODELS" --destino "$CANDIDATE/inventario-v2.json"
 ```
 
-Start with a fresh private candidate directory. Set `CROSSING_COSMOS_INDEX` to it for preflight. Without this setting, the server looks beside the catalog and can still load a v2 index. Use the v3 filename only after validation.
+Start with a fresh private candidate directory. Set `CROSSING_COSMOS_INDEX` to it for preflight. Without this setting, the server looks beside the catalog and can still load v2 and v3 indexes. Use the v4 filename only after validation.
 
 ### Visual coverage and review
 
@@ -143,6 +143,14 @@ The command checks for ten distinct examples in every topic defined by `cosmos_d
 Optionally add `--referencias /private/stills` to the index command. This directory contains private JPEG or PNG files named by their SHA-256 digest and a UTF-8 `manifesto.json` array. Each entry requires `arquivo` (digest and extension), `sha`, `tema`, `titulo`, `autor`, `pagina` and `licenca`. Keep attribution and source records. Only include material you are authorized to use. These samples are for training and cross-validation only. They never appear among search or render results. Supply this directory on each rebuild.
 
 The classifier combines two views when useful, class descriptions and a local similarity model on frozen CLIP embeddings. Five held-out folds compare the new classifier with a linear baseline on identical samples. The report separates original assets, private examples, reviewed records, videos and per-topic results. Compare the old and new candidates on the original records too. High agreement with catalog labels cannot establish scientific accuracy. This step trains a classifier only.
+
+For an optional second visual encoder, pass `--siglip2 /path/to/vision_model_quantized.onnx`. The tested [SigLIP 2 ONNX vision graph](https://huggingface.co/onnx-community/siglip2-base-patch16-224-ONNX/blob/dedd1e35000301332db9d8d769b3c0f9d5af72ad/onnx/vision_model_quantized.onnx) has SHA-256 `5f2b401c1a4fc095702a5d45348e17ad46c4f87064085365b43c6e8eaa5c0070`. Only the private index builder needs this file. Use a trusted local graph with a 224 × 224 input and a 768-dimensional pooled output.
+
+The v4 report separates `visual` (pixels and generic class prompts), `texto` (source text where available) and `contexto` (combined with fallback to pixels). Inspect `acervo` and `todos` in each channel. Divide `acertos` by `total` for top-1 accuracy. The per-topic mean gives each topic equal weight. Flagged records stay in the denominator. Matching perceptual hashes share a fold. A video contributes one item. Keep a separate, never-trained sample for testing new sources.
+
+Use original titles and keywords in `titulo` and `termos`. Keep assigned labels out of these fields. Vocabulary, word weights and class predictors are fitted inside each training fold. Captions may name the subject directly, so combined accuracy cannot measure image recognition in isolation. When available, `classificacao.visual` retains the separate pixel result. A confident visual disagreement triggers review even when the combined result matches the catalog.
+
+Pass `--acerto-minimo 86` to require 86% combined top-1 on both the original archive and all eligible examples before writing a new index. Incomplete evaluation also fails this check. The optional guard operates on the combined score. Inspect the separate `visual` results and test on new sources before deployment.
 
 Call `catalogo_cosmos()` for `exemplos_visuais` and `catalogo_cosmos(revisar_visual=true)` for conflicts or uncertainty. Each prediction gives three suggestions when available and the gap between the two highest scores. Treat a margin below 0.65 as uncertain. The threshold is a review heuristic. Validate it on your own data. Review flags preserve the existing label and approval status.
 

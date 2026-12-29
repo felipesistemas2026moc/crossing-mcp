@@ -98,6 +98,8 @@ def referencias(root=None):
                     tema=entry["tema"],
                     classe="referencia",
                     status="referencia_visual",
+                    titulo=entry["titulo"],
+                    termos=entry.get("termos") or "",
                     largura=im.width,
                     altura=im.height,
                     fonte=path,
@@ -117,16 +119,26 @@ def entradas(root=None):
     return all_rows
 
 
-def extrair(modelos, arquivo, refs=None):
+def extrair(modelos, arquivo, refs=None, siglip2=None):
     """Compute temporary features once, including native cadence and integrity checks."""
     cv.setNumThreads(2)
     pred = atlas.encoder(modelos / "clip.onnx", modelos / "tokenizer.json")
     items = entradas(refs)
+    import cosmos_visual as vis
+
+    aux = vis.preparar_siglip2(siglip2) if siglip2 is not None else None
+    extra_features = []
     vectors, full, meta, ids = [], [], [], []
     keys = list(atlas.CENAS)
     for i, row in enumerate(items, 1):
         source = row["fonte"] if row["status"] == "referencia_visual" else cat.caminho(row)
         video = row["classe"] == "filmagem"
+        if aux is not None:
+            extra_features.append(
+                vis.amostra_siglip(aux, source, video)
+                if row["classe"] != "textura"
+                else np.zeros(768, dtype="f")
+            )
         both = row["classe"] != "textura" and max(row["largura"], row["altura"]) >= 1.1 * min(
             row["largura"], row["altura"]
         )
@@ -160,6 +172,7 @@ def extrair(modelos, arquivo, refs=None):
         np.savez_compressed(
             out,
             ids=ids,
+            **({"siglip2": np.stack(extra_features)} if aux is not None else {}),
             x=np.stack(vectors),
             inteira=np.stack(full),
             temas=temas,
@@ -174,7 +187,7 @@ def classificar(x, y, x_test):
     return x_test @ weights, weights
 
 
-def treinar(x, rows, meta, inteira=None, termos=None):
+def treinar(x, rows, meta, inteira=None, termos=None, siglip2=None):
     import cosmos_visual as vis
 
     valid, keys, fold, masks = vis.grupos(rows, meta)
@@ -192,6 +205,7 @@ def treinar(x, rows, meta, inteira=None, termos=None):
     text = np.stack([termos.get(k, np.zeros(x.shape[1], "f")) for k in labels], axis=1)
     if text.shape != (x.shape[1], len(labels)) or not np.isfinite(text).all():
         raise ValueError("COSMOS_TEXTO: incompatible embeddings")
+    features, text = vis.combinar(features, text, siglip2)
     scores = np.zeros_like(y)
     baseline = np.zeros_like(y)
     prior = 0
@@ -241,7 +255,20 @@ def treinar(x, rows, meta, inteira=None, termos=None):
     )
 
 
-def montar(arquivo, destino, *, refs=None, minimo_por_tema=0):
+def exigir_acerto(report, minimo):
+    """Check top-1 on all eligible items and on the original archive independently."""
+    if not 0 <= minimo <= 100:
+        raise ValueError("COSMOS_META: percentage must be between 0 and 100")
+    if not minimo:
+        return
+    for subset in ("acervo", "todos"):
+        result = report["contexto"][subset]
+        n, hits = result["total"], result["acertos"]
+        if not n or hits * 100 < minimo * n or (subset == "todos" and n != report["amostras"]):
+            raise ValueError(f"COSMOS_META: top-1 {subset} {hits}/{n}, required {minimo}% with full coverage")
+
+
+def montar(arquivo, destino, *, refs=None, minimo_por_tema=0, acerto_minimo=0):
     from cosmos_busca import registro
     from cosmos_descricoes import DESCRICOES
 
@@ -251,6 +278,7 @@ def montar(arquivo, destino, *, refs=None, minimo_por_tema=0):
             raise ValueError("COSMOS_INDICE: archive changed during analysis")
         x = src["x"]
         inteira = src["inteira"] if "inteira" in src else None
+        siglip2 = src["siglip2"] if "siglip2" in src else None
         termos = dict(zip(src["temas"].tolist(), src["textos"], strict=True)) if "temas" in src else {}
         meta = [json.loads(m) for m in src["metadados"]]
     if len(x) != len(rows) or len(meta) != len(rows) or not np.isfinite(x).all():
@@ -259,22 +287,36 @@ def montar(arquivo, destino, *, refs=None, minimo_por_tema=0):
     import cosmos_visual as vis
 
     counts_per_class = vis.cobertura(rows, meta, DESCRICOES, minimo_por_tema)
-    labels, scores, model, report = treinar(x, rows, meta, inteira, termos)
+    labels, scores, model, report = treinar(x, rows, meta, inteira, termos, siglip2)
+    report["codificadores"] = ["clip", "siglip2"] if siglip2 is not None else ["clip"]
     report.update(exemplos=counts_per_class, minimo=min(counts_per_class.values()))
+    import cosmos_evidencias as ev
+
+    pixels = scores
+    scores, has_source, source_model, channels = ev.treinar(rows, meta, labels, pixels)
     confident = vis.confianca(scores)
+    visual_confident = vis.confianca(pixels)
     payload = BytesIO()
-    np.savez_compressed(payload, **model)
-    report.update(modelo="visual-v3", descricoes=len(set(labels) & set(termos)))
+    np.savez_compressed(payload, **model, **{"fonte_" + k: v for k, v in source_model.items()})
+    report.update(modelo="cosmos-v4", descricoes=len(set(labels) & set(termos)), **channels)
+    exigir_acerto(report, acerto_minimo)
     counts = Counter()
     values = []
-    for r, m, v, conf in zip(rows, meta, scores, confident):
+    for i, (r, m, v, conf) in enumerate(zip(rows, meta, scores, confident, strict=True)):
         if r["status"] == "referencia_visual":
             continue
         d = registro(r, m)
         counts[d["colecao"]] += 1
         d["afinidade"] = round(float(v[labels.index(r["tema"])]), 5) if r["tema"] in labels else 0
         if r["classe"] != "textura" and v.sum() > 0:
-            d["classificacao"] = vis.descrever(v, labels, not conf, r["tema"])
+            info = vis.descrever(v, labels, not conf, r["tema"])
+            info["canal"] = "imagem_e_fonte" if has_source[i] else "imagem"
+            info["visual"] = vis.descrever(pixels[i], labels, not visual_confident[i], r["tema"])
+            if visual_confident[i] and info["sugestoes"][0] != info["visual"]["sugestoes"][0]:
+                info["revisar"] = True
+                if info["motivo"] == "concordancia":
+                    info["motivo"] = "conflito_visual"
+            d["classificacao"] = info
         values.append((r["sha"], json.dumps(d, ensure_ascii=False, allow_nan=False)))
     report.update(
         arquivos=len(values),
@@ -285,7 +327,7 @@ def montar(arquivo, destino, *, refs=None, minimo_por_tema=0):
     destino.touch(exist_ok=False)
     try:
         with closing(sqlite3.connect(destino)) as db, db:
-            db.execute("PRAGMA user_version=3")
+            db.execute("PRAGMA user_version=4")
             db.execute("CREATE TABLE busca (sha TEXT PRIMARY KEY, dados TEXT NOT NULL)")
             db.executemany("INSERT INTO busca VALUES (?,?)", values)
             db.execute("CREATE TABLE classificador (temas TEXT, avaliacao TEXT, pesos BLOB)")
@@ -311,12 +353,27 @@ if __name__ == "__main__":
     parser.add_argument(
         "--minimo-por-tema", type=int, default=10, help="Minimum independent samples for each topic"
     )
+    parser.add_argument("--siglip2", type=Path, help="Optional SigLIP 2 base patch16 224 ONNX vision model")
+    parser.add_argument(
+        "--acerto-minimo",
+        type=int,
+        default=0,
+        choices=range(101),
+        metavar="0..100",
+        help="Required cross-fitted combined top-1 percentage for archive and all samples",
+    )
     args = parser.parse_args()
     with TemporaryDirectory() as temp:
         features = Path(temp) / "features.npz"
-        extrair(args.modelos, features, args.referencias)
+        extrair(args.modelos, features, args.referencias, args.siglip2)
         print(
             json.dumps(
-                montar(features, args.destino, refs=args.referencias, minimo_por_tema=args.minimo_por_tema)
+                montar(
+                    features,
+                    args.destino,
+                    refs=args.referencias,
+                    minimo_por_tema=args.minimo_por_tema,
+                    acerto_minimo=args.acerto_minimo,
+                )
             )
         )

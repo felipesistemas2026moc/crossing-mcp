@@ -12,6 +12,80 @@ def softmax(z):
     return w / np.maximum(w.sum(axis=1, keepdims=True), 1e-8)
 
 
+def preparar_siglip2(arquivo):
+    """Use a local ONNX vision tower. This never downloads or executes model code."""
+    import onnxruntime as ort
+
+    opts = ort.SessionOptions()
+    opts.intra_op_num_threads = 3
+    opts.inter_op_num_threads = 1
+    opts.add_session_config_entry("session.intra_op.allow_spinning", "0")
+    sess = ort.InferenceSession(str(arquivo), sess_options=opts, providers=["CPUExecutionProvider"])
+    if [i.name for i in sess.get_inputs()] != ["pixel_values"] or "pooler_output" not in [
+        o.name for o in sess.get_outputs()
+    ]:
+        raise ValueError("COSMOS_SIGLIP: expected pixel_values and pooler_output")
+    return sess
+
+
+def amostra_siglip(sess, path, filmagem=False):
+    """Each clip produces exactly one descriptor, matching the CLIP timestamps."""
+    import cv2 as cv
+    from PIL import Image, ImageOps
+
+    def frames():
+        if filmagem:
+            cap = cv.VideoCapture(str(path))
+            try:
+                n = int(cap.get(cv.CAP_PROP_FRAME_COUNT))
+                if not 0 < n <= 100000:
+                    raise ValueError("COSMOS_SIGLIP: invalid film")
+                targets = set(np.linspace(0, n - 1, min(n, 8), dtype=int))
+                for i in range(n):
+                    if not cap.grab():
+                        raise ValueError("COSMOS_SIGLIP: unreadable frame")
+                    if i in targets:
+                        ok, frame = cap.retrieve()
+                        if not ok:
+                            raise ValueError("COSMOS_SIGLIP: decode error")
+                        yield Image.fromarray(frame[:, :, ::-1])
+            finally:
+                cap.release()
+        else:
+            with Image.open(path, formats=["JPEG", "PNG"]) as im:
+                if im.width * im.height > 48_000_000:
+                    raise ValueError("COSMOS_SIGLIP: dimensions")
+                im.draft("RGB", (448, 448))
+                im.thumbnail((768, 768))
+                photo = ImageOps.exif_transpose(im)
+                if "A" in photo.getbands() or "transparency" in photo.info:
+                    photo = Image.alpha_composite(
+                        Image.new("RGBA", photo.size, "white"), photo.convert("RGBA")
+                    )
+                yield photo.convert("RGB")
+
+    vectors = []
+    for img in frames():
+        pix = np.asarray(img.resize((224, 224), Image.Resampling.BILINEAR), dtype="f") / 127.5 - 1
+        batch = np.ascontiguousarray(pix.transpose(2, 0, 1)[None])
+        v = sess.run(["pooler_output"], {"pixel_values": batch})[0]
+        if v.shape != (1, 768) or not np.isfinite(v).all() or np.linalg.norm(v) < 1e-7:
+            raise ValueError("COSMOS_SIGLIP: invalid descriptor")
+        vectors.append(normalizar(v)[0])
+    return normalizar(np.mean(vectors, axis=0, keepdims=True))[0]
+
+
+def combinar(features, text, siglip):
+    """Add visual features while keeping the text prior in the original CLIP space."""
+    if siglip is None:
+        return features, text
+    if siglip.shape != (len(features), 768) or not np.isfinite(siglip).all():
+        raise ValueError("COSMOS_SIGLIP: incompatible matrix")
+    combined = np.hstack((np.float32(0.7**0.5) * features, np.float32(0.3**0.5) * normalizar(siglip)))
+    prompts = np.vstack((text / np.float32(0.7**0.5), np.zeros((768, text.shape[1]), dtype="f")))
+    return combined, prompts
+
+
 def ajustar(x, y, texto):
     """Balanced multinomial residuals on CLIP prompts plus a local RBF classifier."""
     n = len(x)
