@@ -104,6 +104,8 @@ def pixel_clip(rgb):
 
 
 def amostra(path, *, completa=False):
+    from cosmos_movimento import circulo
+
     with Image.open(Path(path), formats=["JPEG", "PNG"]) as im:
         w, h = im.size
         if not (0 < w * h <= 48_000_000):
@@ -120,7 +122,8 @@ def amostra(path, *, completa=False):
     if completa:
         # Include context outside the square crop. Only the encoder sees this resize.
         pix = [pix, pixel_clip(img.resize((224, 224), Image.Resampling.BICUBIC))]
-    gray = cv.resize(np.asarray(img.convert("L")), (128, 128), interpolation=cv.INTER_AREA).astype("f")
+    luminance = np.asarray(img.convert("L"))
+    gray = cv.resize(luminance, (128, 128), interpolation=cv.INTER_AREA).astype("f")
     freq = cv.dct(gray)[:8, :8].flatten()
     phash = np.packbits(freq > np.median(freq[1:])).tobytes().hex()
     # Local contrast and detail guide framing. Limit the influence of overlaid labels at the edges.
@@ -131,6 +134,7 @@ def amostra(path, *, completa=False):
     x, y = [round(float(mm[k] / mm["m00"] / 127), 4) for k in ("m10", "m01")]
     return pix, dict(
         centro=[x, y],
+        disco_inteiro=circulo(luminance) is not None,
         phash=phash,
         contraste=round(float(gray.std()), 2),
         detalhe=round(float(edges.mean()), 2),

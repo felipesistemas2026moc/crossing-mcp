@@ -87,7 +87,7 @@ def combinar(features, text, siglip):
 
 
 def ajustar(x, y, texto):
-    """Balanced multinomial residuals on CLIP prompts plus a local RBF classifier."""
+    """Combine a global residual with two scales of RBF and per-topic exemplars."""
     n = len(x)
     mu = x.mean(0)
     a = x - mu
@@ -117,17 +117,42 @@ def ajustar(x, y, texto):
         ids = np.concatenate([np.flatnonzero(classes == i) for i in range(y.shape[1])])
         ids = ids[np.linspace(0, n - 1, 3072, dtype=int)]
         x, y = x[ids], y[ids]
-    gram = np.exp(4 * (x @ x.T - 1))
-    gram.flat[:: len(x) + 1] += 0.25
-    return dict(pesos=w + 200 * text, vies=0.6 * prior - mu @ w, centros=x, local=np.linalg.solve(gram, y))
+    similarity = x @ x.T
+
+    def solve(scale):
+        gram = np.exp(scale * (similarity - 1))
+        gram.flat[:: len(x) + 1] += 0.25
+        return np.linalg.solve(gram, y)
+
+    # Counter the frequency advantage of common topics in nearest-example matching.
+    represented = y.sum(axis=0) > 0
+    return dict(
+        pesos=w + 200 * text,
+        vies=np.where(represented, -0.4, 0.6).astype("f") * prior - mu @ w,
+        centros=x,
+        local=solve(4),
+        detalhe=solve(12),
+        classes_centros=y.argmax(axis=1),
+    )
 
 
 def prever(x, modelo):
     out = x @ modelo["pesos"] + modelo["vies"]
+    extended = "detalhe" in modelo
+    if extended:
+        groups = modelo["classes_centros"]
+        indices = [(j, np.flatnonzero(groups == j)) for j in np.unique(groups)]
     for i in range(0, len(x), 256):
-        kernel = np.exp(4 * (x[i : i + 256] @ modelo["centros"].T - 1))
-        out[i : i + 256] += 10 * (kernel @ modelo["local"])
-    return softmax(out / 3)
+        similarity = x[i : i + 256] @ modelo["centros"].T
+        kernel = np.exp(4 * (similarity - 1))
+        block = out[i : i + 256]
+        block += 10 * (kernel @ modelo["local"])
+        if extended:
+            block += 15 * ((kernel**3) @ modelo["detalhe"])
+            for j, ids in indices:
+                block[:, j] += 17.5 * similarity[:, ids].max(axis=1)
+    # Preserve the calibration of saved single-scale classifiers.
+    return softmax(out / (4 if extended else 3))
 
 
 def confianca(scores):

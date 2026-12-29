@@ -39,7 +39,14 @@ ASSUNTOS = {
     "anel": r"rings?|aneis|anel",
     "noturno": r"noite|noturn\w*|night\w*|city lights",
     "anotacao": r"annotated|labeled|labelled|diagram\w*|anotad\w*|infographic\w*|infografico|mapa|map",
-    "global": r"full disk|globo|globe|hemispheric|whole planet|global|disco inteiro",
+    "global": r"full disk|globo|globe|hemispheric|whole planet|global|disco inteiro|lua cheia|full moon|planeta inteiro",
+    "horizonte": r"horizonte(?! de eventos)|limb|(?<!event )horizon",
+    "plataforma": r"plataforma|launch pad|launchpad",
+    "extraveicular": r"extraveicular|caminhada espacial|spacewalk\w*|extravehicular|eva",
+    "interior": r"dentro da (?:estacao|nave|iss)|interior da (?:estacao|nave|iss)|inside the (?:iss|space station|spacecraft)|cabin",
+    "erupcao_solar": r"erup\w* solar\w*|protuberancia\w* solar\w*|solar (?:flare|prominence|eruption)s?",
+    "dunas": r"dun[ea]s?",
+    "cauda": r"cauda|tail",
     "detalhe": r"detalhe\w*|close up|closeup|close|zoom|recorte",
     "panoramica": r"panoram\w*|wide field|wide view|campo amplo",
     "espiral": r"espira\w*|spiral\w*",
@@ -97,7 +104,7 @@ def registro(item, visual):
 @lru_cache(maxsize=2)
 def _indice(path, stamp):
     with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
-        if db.execute("PRAGMA user_version").fetchone()[0] not in (2, 3, 4):
+        if db.execute("PRAGMA user_version").fetchone()[0] not in (2, 3, 4, 5):
             raise ValueError("COSMOS_INDICE: incompatible schema")
         return {sha: json.loads(d) for sha, d in db.execute("SELECT sha,dados FROM busca")}
 
@@ -105,14 +112,14 @@ def _indice(path, stamp):
 @lru_cache(maxsize=2)
 def _cobertura(path, stamp):
     with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
-        if db.execute("PRAGMA user_version").fetchone()[0] not in (3, 4):
+        if db.execute("PRAGMA user_version").fetchone()[0] not in (3, 4, 5):
             return {}
         row = db.execute("SELECT avaliacao FROM classificador").fetchone()
         return json.loads(row[0]).get("exemplos", {}) if row else {}
 
 
 def _arquivo(root):
-    for version in (4, 3):
+    for version in (5, 4, 3):
         path = root / f"busca-v{version}.sqlite"
         if path.exists():
             return path
@@ -135,6 +142,24 @@ def indice(root):
         raise ValueError("COSMOS_INDICE: invalid path")
     st = path.stat()
     return _indice(path, (st.st_ino, st.st_mtime_ns, st.st_size))
+
+
+def enquadrar(tema, query, planos):
+    """Bound visual preferences independently of query length. Hard filters run first."""
+    if not planos:
+        return 0
+    wanted = query.intersection(planos)
+    if "superficie" in wanted and tema in ("perseverance", "curiosity") and "solo_rover" in planos:
+        wanted = (wanted - {"superficie"}) | {"solo_rover"}
+    if "erupcao_solar" in wanted:
+        wanted = wanted - {"lava"}
+    if "dunas" in wanted:
+        wanted = wanted - {"superficie"}
+    if "plataforma" in wanted and "lancamento" in wanted:
+        wanted = wanted - {"lancamento"}
+    if not wanted:
+        return 0
+    return 7 * sum(max(-1, min(1, planos[k])) for k in sorted(wanted)) / len(wanted)
 
 
 def pontuar(item, s, meta, estrito=False):
@@ -175,11 +200,23 @@ def pontuar(item, s, meta, estrito=False):
     if estrito and "anotacao" in tags and "anotacao" not in query:
         return None
     score = 8 * len(tags & query) + 2 * len(query & atributos(text))
-    if item["tema"] in {"io", "lua", "tita", "europa", "encelado"}:
+    if item["tema"] in {"io", "lua", "tita", "europa", "encelado"} and not (
+        item["tema"] == "lua" and "global" in query and meta and meta.get("planos")
+    ):
         score += 8 * (item["tema"] in title.split())
     score += 12 * len(set(ids) & set(nomes(title)))
     score -= 6 * len((tags - query) & {"equipe", "instrumento", "anotacao", "amostra"})
     if meta:
+        planos = meta.get("planos")
+        if planos and "global" in query and "disco_inteiro" in meta:
+            # A circular crater can resemble a planet in a square center crop.
+            # Verify the limb in the original aspect ratio before rewarding a full disk.
+            from cosmos_movimento import DISCOS
+
+            if item["tema"] in DISCOS.split():
+                limb = 1 if meta["disco_inteiro"] else -0.5
+                planos = {**planos, "global": 0.75 * limb + 0.25 * planos.get("global", 0)}
+        score += enquadrar(item["tema"], query, planos)
         labels = meta.get("visuais", [])
         for q in query:
             if q in labels:

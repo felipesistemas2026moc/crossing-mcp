@@ -310,7 +310,13 @@ def ajustar(docs, y):
     coef = x.T @ np.linalg.solve(g, y)
     a = np.asarray([v for _, v, _ in docs], dtype="f")
     concepts = np.linalg.solve(a.T @ a + 4 * np.eye(a.shape[1], dtype="f"), a.T @ y)
-    return dict(vocabulario=np.asarray(keys, dtype=str), idf=idf, lexico=coef, conceitos=concepts)
+    return dict(
+        vocabulario=np.asarray(keys, dtype=str),
+        idf=idf,
+        lexico=coef,
+        conceitos=concepts,
+        peso_visual=np.float32(1.8),
+    )
 
 
 def prever(docs, modelo, pixels):
@@ -329,7 +335,10 @@ def prever(docs, modelo, pixels):
     combined = pixels.copy()
     # Use a softer scale for the two correlated channels. Missing descriptions
     # preserve the original visual probabilities and uncertainty exactly.
-    combined[present] = vis.softmax((np.log(np.maximum(1e-25, pixels[present])) + signal[present]) / 2)
+    weight = float(modelo.get("peso_visual", 1))
+    combined[present] = vis.softmax(
+        (weight * np.log(np.maximum(1e-25, pixels[present])) + signal[present]) / (1 + weight)
+    )
     return vis.softmax(signal / 2), combined, present
 
 

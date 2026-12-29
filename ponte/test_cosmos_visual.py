@@ -194,13 +194,78 @@ class Visual(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            for number in (2, 3, 4):
+            for number in (2, 3, 4, 5):
                 path = root / f"busca-v{number}.sqlite"
                 with closing(sqlite3.connect(path)) as db, db:
                     db.execute(f"PRAGMA user_version={number}")
                     db.execute("CREATE TABLE busca(sha TEXT,dados TEXT)")
                     db.execute("INSERT INTO busca VALUES('q',?)", (json.dumps({"version": number}),))
                 self.assertEqual(search.indice(root)["q"]["version"], number)
+
+    def test_image_floor_is_independent_of_source_descriptions(self):
+        perfect = dict(total=100, acertos=100)
+        report = dict(
+            amostras=100,
+            contexto=dict(todos=perfect, acervo=perfect),
+            visual=dict(todos=perfect, acervo=dict(total=100, acertos=75)),
+        )
+        idx.exigir_acerto(report, 86)
+        idx.exigir_acerto(report, 75, "visual")
+        with self.assertRaisesRegex(ValueError, "visual top-1 acervo"):
+            idx.exigir_acerto(report, 76, "visual")
+
+    def test_multiscale_and_legacy_predictions(self):
+        trained = vis.ajustar(self.x, self.x, np.eye(3, dtype="f"))
+        batch = np.tile(self.x, (10, 1))
+        scores = vis.prever(batch, trained)
+        np.testing.assert_array_equal(scores.argmax(1), batch.argmax(1))
+        np.testing.assert_allclose(scores.sum(1), 1, atol=1e-6)
+        old = {key: trained[key] for key in ("pesos", "vies", "centros", "local")}
+        z = batch @ old["pesos"] + old["vies"]
+        z += 10 * (np.exp(4 * (batch @ old["centros"].T - 1)) @ old["local"])
+        np.testing.assert_allclose(vis.prever(batch, old), vis.softmax(z / 3), atol=1e-6)
+
+    def test_contrasts_exclude_private_stills_and_textures(self):
+        import cosmos_planos_visuais as shots
+
+        diff = np.zeros((len(shots.PLANOS), 3), dtype="f")
+        diff[0] = [1, 0, -1]
+        self.rows[-1]["classe"] = "referencia"
+        self.rows[-2]["classe"] = "textura"
+        shots.medir(self.x, diff, self.rows, self.meta)
+        self.assertNotIn("planos", self.meta[-1])
+        self.assertNotIn("planos", self.meta[-2])
+        self.assertGreater(self.meta[0]["planos"]["global"], self.meta[2]["planos"]["global"])
+        before = [m.copy() for m in self.meta]
+        self.x[-2:] = 100
+        shots.medir(self.x, diff, self.rows, self.meta)
+        self.assertEqual(before, self.meta)
+        with self.assertRaisesRegex(ValueError, "COSMOS_PLANOS"):
+            shots.medir(self.x, diff[:-1], self.rows, self.meta)
+
+    def test_shot_intent_cannot_override_identity(self):
+        item = dict(tema="foguete", titulo="Saturn V", termos="")
+        pad = dict(planos=dict(lancamento=-1, plataforma=1))
+        fire = dict(planos=dict(lancamento=1, plataforma=-1))
+        def rank(q, m):
+            return search.pontuar(item, q, m, True)
+
+        self.assertIsNone(rank("falcon 9 na plataforma", pad))
+        self.assertGreater(rank("na plataforma de lancamento", pad), rank("na plataforma de lancamento", fire))
+        self.assertGreater(rank("decolagem", fire), rank("decolagem", pad))
+        self.assertEqual(rank("saturn v", pad), rank("saturn v", {}))
+        self.assertNotIn("horizonte", search.atributos("horizonte de eventos"))
+        self.assertNotIn("horizonte", search.atributos("event horizon"))
+        self.assertEqual(search.enquadrar("terra", {"global", "gelo"}, {"global": 5, "gelo": 9}), 7)
+
+    def test_full_disk_beats_circular_terrain_without_changing_cached_scores(self):
+        item = dict(tema="marte", titulo="Mars", termos="")
+        crop = dict(planos={"global": 0.9}, disco_inteiro=False)
+        planet = dict(planos={"global": 0.4}, disco_inteiro=True)
+        query = "disco inteiro de marte"
+        self.assertGreater(search.pontuar(item, query, planet), search.pontuar(item, query, crop))
+        self.assertEqual(crop["planos"], {"global": 0.9})
+        self.assertEqual(search.pontuar(item, "marte", crop), search.pontuar(item, "marte", planet))
 
     def test_visual_fusion_preserves_clip_prior(self):
         aux = np.tile(np.arange(768, dtype="f"), (len(self.x), 1))

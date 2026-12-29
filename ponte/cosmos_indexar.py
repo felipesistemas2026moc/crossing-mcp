@@ -166,6 +166,7 @@ def extrair(modelos, arquivo, refs=None, siglip2=None):
             print(i, len(items), flush=True)
     del pred
     from cosmos_descricoes import vetores
+    import cosmos_planos_visuais as planos
 
     temas, textos = vetores(modelos)
     with arquivo.open("xb") as out:
@@ -177,6 +178,8 @@ def extrair(modelos, arquivo, refs=None, siglip2=None):
             inteira=np.stack(full),
             temas=temas,
             textos=textos,
+            planos=list(planos.PLANOS),
+            contrastes=planos.vetores(modelos),
             metadados=meta,
         )
 
@@ -255,22 +258,23 @@ def treinar(x, rows, meta, inteira=None, termos=None, siglip2=None):
     )
 
 
-def exigir_acerto(report, minimo):
+def exigir_acerto(report, minimo, canal="contexto"):
     """Check top-1 on all eligible items and on the original archive independently."""
     if not 0 <= minimo <= 100:
         raise ValueError("COSMOS_META: percentage must be between 0 and 100")
     if not minimo:
         return
     for subset in ("acervo", "todos"):
-        result = report["contexto"][subset]
+        result = report[canal][subset]
         n, hits = result["total"], result["acertos"]
         if not n or hits * 100 < minimo * n or (subset == "todos" and n != report["amostras"]):
-            raise ValueError(f"COSMOS_META: top-1 {subset} {hits}/{n}, required {minimo}% with full coverage")
+            raise ValueError(f"COSMOS_META: {canal} top-1 {subset} {hits}/{n}, required {minimo}% with full coverage")
 
 
-def montar(arquivo, destino, *, refs=None, minimo_por_tema=0, acerto_minimo=0):
+def montar(arquivo, destino, *, refs=None, minimo_por_tema=0, acerto_minimo=0, acerto_visual_minimo=0):
     from cosmos_busca import registro
     from cosmos_descricoes import DESCRICOES
+    import cosmos_planos_visuais as planos
 
     rows = entradas(refs)
     with np.load(arquivo, allow_pickle=False) as src:
@@ -281,6 +285,11 @@ def montar(arquivo, destino, *, refs=None, minimo_por_tema=0, acerto_minimo=0):
         siglip2 = src["siglip2"] if "siglip2" in src else None
         termos = dict(zip(src["temas"].tolist(), src["textos"], strict=True)) if "temas" in src else {}
         meta = [json.loads(m) for m in src["metadados"]]
+        contrastes = None
+        if "contrastes" in src or "planos" in src:
+            if "planos" not in src or src["planos"].tolist() != list(planos.PLANOS) or "contrastes" not in src:
+                raise ValueError("COSMOS_PLANOS: descriptor order changed")
+            contrastes = src["contrastes"]
     if len(x) != len(rows) or len(meta) != len(rows) or not np.isfinite(x).all():
         raise ValueError("COSMOS_INDICE: malformed features")
     from io import BytesIO
@@ -288,6 +297,9 @@ def montar(arquivo, destino, *, refs=None, minimo_por_tema=0, acerto_minimo=0):
 
     counts_per_class = vis.cobertura(rows, meta, DESCRICOES, minimo_por_tema)
     labels, scores, model, report = treinar(x, rows, meta, inteira, termos, siglip2)
+    if contrastes is not None:
+        features = vis.normalizar(x if inteira is None else x + inteira)
+        planos.medir(features, contrastes, rows, meta)
     report["codificadores"] = ["clip", "siglip2"] if siglip2 is not None else ["clip"]
     report.update(exemplos=counts_per_class, minimo=min(counts_per_class.values()))
     import cosmos_evidencias as ev
@@ -298,8 +310,10 @@ def montar(arquivo, destino, *, refs=None, minimo_por_tema=0, acerto_minimo=0):
     visual_confident = vis.confianca(pixels)
     payload = BytesIO()
     np.savez_compressed(payload, **model, **{"fonte_" + k: v for k, v in source_model.items()})
-    report.update(modelo="cosmos-v4", descricoes=len(set(labels) & set(termos)), **channels)
+    report.update(modelo="cosmos-v5", descricoes=len(set(labels) & set(termos)), **channels)
+    report["planos_visuais"] = len(planos.PLANOS) if contrastes is not None else 0
     exigir_acerto(report, acerto_minimo)
+    exigir_acerto(report, acerto_visual_minimo, "visual")
     counts = Counter()
     values = []
     for i, (r, m, v, conf) in enumerate(zip(rows, meta, scores, confident, strict=True)):
@@ -327,7 +341,7 @@ def montar(arquivo, destino, *, refs=None, minimo_por_tema=0, acerto_minimo=0):
     destino.touch(exist_ok=False)
     try:
         with closing(sqlite3.connect(destino)) as db, db:
-            db.execute("PRAGMA user_version=4")
+            db.execute("PRAGMA user_version=5")
             db.execute("CREATE TABLE busca (sha TEXT PRIMARY KEY, dados TEXT NOT NULL)")
             db.executemany("INSERT INTO busca VALUES (?,?)", values)
             db.execute("CREATE TABLE classificador (temas TEXT, avaliacao TEXT, pesos BLOB)")
@@ -362,6 +376,14 @@ if __name__ == "__main__":
         metavar="0..100",
         help="Required cross-fitted combined top-1 percentage for archive and all samples",
     )
+    parser.add_argument(
+        "--acerto-visual-minimo",
+        type=int,
+        default=0,
+        choices=range(101),
+        metavar="0..100",
+        help="Independent minimum for image-only top-1 on the archive and all samples",
+    )
     args = parser.parse_args()
     with TemporaryDirectory() as temp:
         features = Path(temp) / "features.npz"
@@ -374,6 +396,7 @@ if __name__ == "__main__":
                     refs=args.referencias,
                     minimo_por_tema=args.minimo_por_tema,
                     acerto_minimo=args.acerto_minimo,
+                    acerto_visual_minimo=args.acerto_visual_minimo,
                 )
             )
         )

@@ -1,4 +1,11 @@
-# Crossing MCP 0.3.0-beta.32
+# Crossing MCP 0.3.0-beta.33
+
+## Changes in beta.33
+
+- Cosmos v5 adds alternate visual descriptions, a two-scale similarity classifier and a closest-example comparison for each topic.
+- The director scores 23 visual contrasts for framing and action. It can distinguish a rocket on a pad from one in flight, or a planet's full disk from surface terrain.
+- The offline builder supports an independent image-only accuracy requirement. Previous v2 through v4 indexes remain readable. Rebuild to enable contrast scoring.
+- See [Cosmos](exemplos/COSMOS.md) for private validation. Classifier weights and media remain local.
 
 ## Changes in beta.32
 

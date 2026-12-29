@@ -70,6 +70,49 @@ DESCRICOES = {
 }
 
 
+# A second angle for visually diverse categories. Blend per topic, never per file.
+OUTRAS_VISTAS = {
+    "agua": "satellite photograph of lakes rivers deltas, sea and ocean water currents",
+    "andromeda": "the Andromeda galaxy, Messier 31, in ultraviolet light",
+    "asteroide": "detailed close up of the rocky crater covered surface of an asteroid",
+    "astronauta": "an astronaut performing a science experiment inside the ISS laboratory",
+    "aurora": "aurora australis on the dark horizon from the space station",
+    "buraco_negro": "artist impression of a supermassive black hole and relativistic jets",
+    "cassini": "Cassini Huygens spacecraft in a cleanroom at NASA",
+    "cometa": "the nucleus of a comet with jets of gas and dust in deep space",
+    "curiosity": "NASA's Mars Curiosity rover robotic arm with a drill sampling Martian rocks",
+    "encelado": "Cassini image of the icy fractured terrain of Enceladus",
+    "estrela": "a globular star cluster, thousands of stars observed with Hubble",
+    "europa": "Europa the icy moon with intersecting brown lines",
+    "exoplaneta": "artist concept of a distant extrasolar planet",
+    "foguete": "a launch vehicle booster in the rocket assembly building",
+    "galaxia": "galaxies in deep space photographed by a space telescope",
+    "galileo": "Galileo spacecraft antenna",
+    "hubble": "Hubble Space Telescope servicing mission in space",
+    "io": "close up photograph of volcanoes and calderas on Io",
+    "iss": "a view of the international space station from an approaching shuttle",
+    "juno": "Juno Jupiter mission spacecraft being assembled",
+    "jupiter": "the giant planet Jupiter imaged by JunoCam",
+    "lua": "the Moon during Apollo lunar exploration missions",
+    "marte": "Mars orbiter image of the Martian surface from above",
+    "nebulosa": "a star forming region full of clouds of interstellar dust",
+    "nave": "NASA photograph of a Space Shuttle gliding along the runway or a cargo spacecraft in orbit",
+    "osiris": "OSIRIS-REx spacecraft collecting an asteroid sample",
+    "perseverance": "the NASA Perseverance rover and its Mars helicopter",
+    "satelite": "a spacecraft with solar panels undergoing testing in the cleanroom",
+    "saturno": "Cassini photograph of the ringed planet Saturn",
+    "sol": "a NASA image of the solar surface, sunspots and solar eruptions",
+    "sonda": "a robotic space probe in a laboratory",
+    "supernova": "a Chandra X-ray image of a supernova remnant",
+    "telescopio": "a large telescope on a mountain under a night sky",
+    "terra": "an orbital photograph of the curved blue horizon of planet Earth",
+    "venus": "Venus atmosphere from space",
+    "via_lactea": "panoramic map of the center of the Milky Way",
+    "vulcao": "aerial photograph of the crater and lava flows of a volcanic mountain",
+    "webb": "James Webb Space Telescope being assembled with its gold mirror",
+}
+
+
 def vetores(modelos):
     import numpy as np
     from cosmos_atlas import encoder
@@ -83,4 +126,14 @@ def vetores(modelos):
         somente_texto=True,
     )
     v = np.stack([emb[[i for i, (t, _) in enumerate(prompts) if t == k]].mean(axis=0) for k in labels])
+    v /= np.maximum(np.linalg.norm(v, axis=1, keepdims=True), 1e-7)
+    outros = encoder(
+        modelos / "clip.onnx",
+        modelos / "tokenizer.json",
+        OUTRAS_VISTAS,
+        somente_texto=True,
+    )
+    for tema, alt in zip(OUTRAS_VISTAS, outros, strict=True):
+        i = labels.index(tema)
+        v[i] = 0.6 * v[i] + 0.4 * alt
     return labels, v / np.maximum(np.linalg.norm(v, axis=1, keepdims=True), 1e-7)
